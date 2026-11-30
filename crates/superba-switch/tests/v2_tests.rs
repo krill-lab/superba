@@ -946,6 +946,122 @@ async fn a_dead_router_blocks_router_mode_switches() {
     ));
 }
 
+/// Ticket 16234: router mode stored as on, Codex on the official login, and
+/// the router gone behind it (its service removed, a stale `runtime.json`
+/// left: the endpoint still reads, nothing answers).
+async fn stale_router_mode(w: &World, sw: &Switcher) {
+    router_on(sw).await;
+    superba_switch::router::RouterControl::uninstall(w.router.as_ref())
+        .await
+        .unwrap();
+    let mut state = w.config.state.lock().unwrap();
+    state.auth = superba_core::AuthShape::ChatGpt {
+        email: Some("me@example.com".into()),
+        account_id: Some("acct-live".into()),
+    };
+    state.openai_base_url = None;
+}
+
+#[tokio::test]
+async fn a_switch_with_router_mode_on_and_no_router_connects_directly_and_turns_it_off() {
+    let w = World::new();
+    let sw = w.switcher();
+    stale_router_mode(&w, &sw).await;
+    let view = sw.router_status().await.unwrap();
+    assert!(view.settings.enabled && !view.installed && !view.running && !view.codex_routed);
+
+    let plan = sw.plan(req("work")).await.unwrap();
+    assert!(!plan.primary.is_blocked(), "{:?}", plan.primary);
+    assert!(token(&plan).1.starts_with(OVERSEAS), "{:?}", token(&plan));
+    let warnings = warning_keys(&plan);
+    assert!(
+        warnings.contains(&"switch.warn.router_gone".to_owned()),
+        "{warnings:?}"
+    );
+    assert!(!warnings.contains(&"switch.warn.router_mode".to_owned()));
+    let outcome = sw
+        .execute(
+            plan,
+            ExecuteOptions {
+                allow_full_restart: true,
+                ..ExecuteOptions::default()
+            },
+            Arc::new(SafeDefaults),
+            Arc::new(NoEvents),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome.status,
+        superba_core::OutcomeStatus::Switched,
+        "{:?}",
+        outcome.notices
+    );
+    let view = sw.router_status().await.unwrap();
+    assert!(!view.settings.enabled, "router mode is stored as off");
+    assert!(!view.codex_routed);
+}
+
+#[tokio::test]
+async fn an_explicit_router_on_switch_still_needs_the_router() {
+    let w = World::new();
+    let sw = w.switcher();
+    stale_router_mode(&w, &sw).await;
+    let mut request = req("work");
+    request.intent = SwitchIntent::Router { enable: true };
+    let plan = sw.plan(request).await.unwrap();
+    assert!(matches!(
+        plan.primary,
+        RestartKind::Blocked { ref reasons }
+            if reasons.iter().any(|r| matches!(r, BlockReason::RouterUnavailable { .. }))
+    ));
+}
+
+#[tokio::test]
+async fn the_watchdog_turns_off_router_mode_with_no_router_behind_it() {
+    let w = World::new();
+    let sw = w.switcher();
+    stale_router_mode(&w, &sw).await;
+    let before = w.config.state.lock().unwrap().clone();
+    // Within the grace period nothing changes (an install may be under way).
+    let tick = sw.router_watch().await.unwrap();
+    assert_eq!(tick.state, RouterWatchState::Inactive);
+    assert!(tick.notes.is_empty(), "{tick:?}");
+    w.clock.advance(Duration::from_secs(10));
+    assert!(sw.router_watch().await.unwrap().notes.is_empty());
+    assert!(sw.router_status().await.unwrap().settings.enabled);
+    w.clock.advance(Duration::from_secs(15));
+    let tick = sw.router_watch().await.unwrap();
+    assert_eq!(tick.state, RouterWatchState::Inactive);
+    assert!(tick.outcome.is_none(), "nothing is switched");
+    let keys: Vec<&str> = tick.notes.iter().map(|n| n.text.key.as_str()).collect();
+    assert_eq!(keys, ["switch.router_mode.stale_off"]);
+    assert!(!sw.router_status().await.unwrap().settings.enabled);
+    assert_eq!(
+        *w.config.state.lock().unwrap(),
+        before,
+        "Codex is not touched"
+    );
+    // Said once.
+    w.clock.advance(Duration::from_secs(30));
+    assert!(sw.router_watch().await.unwrap().notes.is_empty());
+}
+
+#[tokio::test]
+async fn the_watchdog_leaves_router_mode_on_while_its_service_is_installed() {
+    let w = World::new();
+    let sw = w.switcher();
+    stale_router_mode(&w, &sw).await;
+    // Installed but down: its service manager restarts it.
+    *w.router.installed.lock().unwrap() = true;
+    sw.router_watch().await.unwrap();
+    w.clock.advance(Duration::from_secs(60));
+    let tick = sw.router_watch().await.unwrap();
+    assert_eq!(tick.state, RouterWatchState::Inactive);
+    assert!(tick.notes.is_empty(), "{tick:?}");
+    assert!(sw.router_status().await.unwrap().settings.enabled);
+}
+
 #[tokio::test]
 async fn remote_hosts_stay_direct_in_router_mode() {
     let w = World::new();

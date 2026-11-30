@@ -359,3 +359,34 @@ async fn revocation_is_refused_while_the_routers_configuration_cannot_be_read() 
             .allow_plain_http
     );
 }
+
+#[tokio::test]
+async fn withdrawing_the_last_members_turns_router_mode_off_with_the_router() {
+    // Ticket 16234: the router lost its last members and was uninstalled, but
+    // router mode stayed on, so every later switch to a key provider planned
+    // a route through the missing router and was blocked.
+    let base = url::Url::parse("http://192.168.1.20:8080/v1").unwrap();
+    let w = World::new();
+    let sw = Switcher::with_tuning(w.deps(), Tuning::default());
+    let mut site = superba_switch::new_compatible_site("lan".into(), "LAN", &base).unwrap();
+    site.allow_plain_http = true;
+    sw.save_site(site.clone()).await.unwrap();
+    let mut profile = krill_profile("lan", None, AuthMode::ApiKey);
+    profile.site_id = site.id.clone();
+    sw.save_profile(profile, Some(Secret::new(upstream::KEY)))
+        .await
+        .unwrap();
+    sw.router_install(RouterInstallRequest {
+        members: vec!["lan".into()],
+    })
+    .await
+    .unwrap();
+    sw.router_set_enabled(true).await.unwrap();
+    site.allow_plain_http = false;
+    sw.save_site(site).await.unwrap();
+    assert!(w.calls().contains(&"router.uninstall".to_owned()));
+    let view = sw.router_status().await.unwrap();
+    assert!(view.settings.members.is_empty());
+    assert!(!view.installed);
+    assert!(!view.settings.enabled, "nothing is left to route through");
+}

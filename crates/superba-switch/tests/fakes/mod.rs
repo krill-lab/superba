@@ -1067,6 +1067,17 @@ impl RouterControl for FakeRouter {
         self.info()
     }
 
+    /// Like the manager: `None` when no router can be running (not installed,
+    /// not answering), else the members of the stored configuration.
+    async fn running_members(&self) -> Result<Option<Vec<superba_switch::router::RoutedMember>>> {
+        if !*self.installed.lock().unwrap() && !*self.up.lock().unwrap() {
+            return Ok(None);
+        }
+        Ok(self
+            .configuration()
+            .map(|c| superba_switch::router::RoutedMember::of_config(&c)))
+    }
+
     async fn uninstall(&self) -> Result<()> {
         push(&self.log, "router.uninstall");
         *self.up.lock().unwrap() = false;
