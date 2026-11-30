@@ -183,6 +183,13 @@ fn lookup_prefers_the_profile_override_then_the_table_then_the_base_model() {
         .ratio_by_profile
         .insert(profile.clone(), Multiplier::from_f64(0.2).unwrap());
     assert_eq!(ratio_of(&settings, &profile).as_f64(), 0.2);
+    // Support ticket 16234: a ratio out of range (as an old calibration
+    // stored it) is ignored, × 1 applies.
+    settings.ratio_by_profile.insert(
+        profile.clone(),
+        Multiplier::from_f64(350_680_000.0).unwrap(),
+    );
+    assert_eq!(ratio_of(&settings, &profile), Multiplier::ONE);
     assert_eq!(
         tier_multiplier(&entry(), Some("priority")),
         Multiplier::from_f64(2.0).unwrap()

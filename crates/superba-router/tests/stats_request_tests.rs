@@ -599,3 +599,39 @@ fn anthropic_one_hour_cache_writes_are_read_and_priced() {
         Some(Usd::from_micros(1080))
     );
 }
+
+/// Support ticket 16234: a ratio out of range (a calibration stored
+/// × 350,680,000) is not passed to the router, and one still in a router
+/// configuration an earlier Superba wrote is ignored: × 1 applies.
+#[test]
+fn out_of_range_ratios_price_at_list() {
+    let mut s = RouterStatsSettings::default();
+    let absurd = Multiplier::from_f64(350_680_000.0).unwrap();
+    s.prices.ratio_by_profile.insert("krill".into(), absurd);
+    s.prices
+        .ratio_by_profile
+        .insert("relay".into(), Multiplier::from_ppm(300_000));
+    let cfg = StatsConfig::from_settings(&s, PriceTable::default(), superba_core::Locale::En);
+    assert_eq!(
+        cfg.prices.ratio_by_member,
+        [("relay".to_owned(), Multiplier::from_ppm(300_000))].into()
+    );
+    let mut table = PriceTable::default();
+    table.entries.insert("gpt-x".into(), entry());
+    let mut prices = PriceConfig {
+        table,
+        ..PriceConfig::default()
+    };
+    prices.ratio_by_member.insert("krill".into(), absurd);
+    assert_eq!(
+        superba_router::stats::price::ratio(&prices, "krill"),
+        Multiplier::ONE
+    );
+    let u = Usage {
+        input: 100_000,
+        output: 0,
+        ..Usage::default()
+    };
+    let (c, _) = estimate(&prices, "krill", &["gpt-x"], &u, None, None).unwrap();
+    assert_eq!(c, usd(0.125));
+}
