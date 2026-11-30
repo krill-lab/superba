@@ -753,7 +753,7 @@ zh_basis = "67d38a6e01371eb2"
 
 ["config:tui.keymap.composer.redo"]
 en = "Redo an undone composer edit."
-en_source = "openai/codex rust-v0.171.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "d700b2b8850e967a"
 zh = ""
 
@@ -775,7 +775,7 @@ zh_basis = "bbc6560ff872984a"
 
 ["config:tui.keymap.composer.undo"]
 en = "Undo the last edit to the composer draft."
-en_source = "openai/codex rust-v0.171.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "c539ab84221f1c4a"
 zh = ""
 
@@ -939,7 +939,7 @@ zh_basis = "939152b8e04e338b"
 
 ["config:tui.keymap.global.choose_cloud_environment"]
 en = "Choose a saved environment for a new Cloud conversation."
-en_source = "openai/codex rust-v0.171.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "e9049c071c978ef3"
 zh = ""
 
@@ -1351,7 +1351,7 @@ zh_basis = "2c25697eaa13da17"
 
 ["config:tui.keymap.pager.mark_markdown"]
 en = "Mark Markdown structure under the caret in transcript selection mode."
-en_source = "openai/codex rust-v0.171.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "f274db9be6c28bba"
 zh = ""
 
@@ -2264,7 +2264,7 @@ zh_basis = "cf5e278fa690a4be"
 
 ["config:tui.status_line_provider"]
 en = 'Local status line selection. Set to "default" for built-in items or specify an MCP server and tool.'
-en_source = "openai/codex rust-v0.171.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "ee936ee8c791848c"
 zh_name = "状态栏内容来源"
 zh = "依据源码推断，选择终端界面（TUI）状态栏的内容来源：字符串 `default` 表示使用内置状态栏项目，或写成含 `server` 和 `tool` 的表，指定由某个 MCP 服务器的工具提供。项目内 `.codex/config.toml` 和内置默认值中的该项会被忽略（仍校验格式），各配置层之间整体覆盖而不合并字段。0.171.0-alpha.5 只读取并保存该选择，尚未见按它渲染状态栏的代码。"

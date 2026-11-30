@@ -63,7 +63,7 @@ zh_basis = "91ed8d9c0e7512bf"
 
 ["config:features.token_budget.context_window_as_tool_output"]
 en = "Render the context window and its hints as an agent.thread_hint tool output."
-en_source = "openai/codex rust-v0.171.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "31b3856d8f86cfea"
 zh = ""
 

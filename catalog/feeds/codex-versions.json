@@ -36,7 +36,15 @@
       "prerelease": true,
       "bundled_by": [
         "26.1120.50957"
-      ]
+      ],
+      "sha256": {
+        "aarch64-apple-darwin": "2f903678f0aa5dbb0bb8fdafcbaa45847948d78482e97901aa302886363012b6",
+        "aarch64-pc-windows-msvc": "5e8cfc27a2e96ce4536b3ff449dfeab992a745b1d41cbd36aabd6fc1fa1ceff1",
+        "aarch64-unknown-linux-musl": "07ba3e5f103025e8fd086f0f3778828ff8f2d5db0a5830f0797a4978da5d3368",
+        "x86_64-apple-darwin": "988e0b477c6ceb3d33c5f4b6e9a01602494efa3259ff74237b5ade6888e80908",
+        "x86_64-pc-windows-msvc": "6d3be3ea2e3f759f77f23b543ee882aae6433dc6a6cd260788c2e8793d616eac",
+        "x86_64-unknown-linux-musl": "8f82b94582a03e76dcc74ed8caf216815ed1328259c72aae9402042762460581"
+      }
     },
     {
       "version": "0.170.0",

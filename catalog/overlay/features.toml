@@ -1448,7 +1448,7 @@ zh_basis = ""
 ["feature:tui_extensions_statusline"]
 en_name = "Custom status line"
 en = "Restart the TUI, then use /statusline."
-en_source = "openai/codex rust-v0.171.0: codex-rs/features/src/lib.rs (experimental menu text)"
+en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/features/src/lib.rs (experimental menu text)"
 en_hash = "6353ee961eafd6e2"
 zh_name = "扩展状态栏渲染"
 zh = "依据源码推断，将终端状态栏切换为 TUI 扩展渲染器，继续使用已配置的状态项目和颜色设置；关闭时使用原生渲染器。开发中，默认关闭。"
