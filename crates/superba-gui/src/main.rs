@@ -101,7 +101,10 @@ fn main() -> ExitCode {
     } else {
         superba_gui::instance::Request::Show
     };
-    let _instance_lock = match superba_gui::instance::claim(context.data_dir.root(), request) {
+    // At the anchor, like the endpoint file the running window listens on: after
+    // a data move the root is elsewhere, and a lock there would let a second
+    // window start (support ticket 16240).
+    let _instance_lock = match superba_gui::instance::claim(context.data_dir.anchor(), request) {
         Ok(Some(lock)) => lock,
         Ok(None) => return ExitCode::SUCCESS,
         Err(e) => {

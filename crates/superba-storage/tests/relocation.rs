@@ -395,3 +395,38 @@ fn system_targets_and_unwritable_targets_are_refused() {
     }
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
 }
+
+/// Support ticket 16240: the running GUI holds `gui-instance.lock` (and has
+/// written `gui-instance.json`) at the anchor for its whole life. A move neither
+/// copies nor removes them; on Windows the lock is mandatory and reading the
+/// file failed the move with os error 33.
+#[test]
+fn a_move_leaves_the_running_guis_instance_files_at_the_anchor() {
+    let (_temp, ctx) = fixture();
+    let old = ctx.data_dir.root();
+    fs::write(old.join("profiles.json"), "{}").unwrap();
+    fs::write(old.join("gui-instance.json"), "{\"pid\":1}").unwrap();
+    let instance = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(old.join("gui-instance.lock"))
+        .unwrap();
+    instance.try_lock().unwrap();
+    let target = old.parent().unwrap().join("moved");
+    let _lock = DataLock::exclusive(old).unwrap();
+    let mut move_ = PreparedMove::prepare(&ctx, &target).unwrap();
+    move_.begin(false).unwrap();
+    move_.copy(&accept()).unwrap();
+    move_.publish().unwrap();
+    let moved = &move_.journal.target;
+    assert!(moved.join("profiles.json").is_file());
+    assert!(!moved.join("gui-instance.lock").exists());
+    assert!(!moved.join("gui-instance.json").exists());
+    superba_storage::cleanup_source(old, old).unwrap();
+    assert!(!old.join("profiles.json").exists());
+    assert!(old.join("gui-instance.lock").is_file());
+    assert!(old.join("gui-instance.json").is_file());
+    instance.unlock().unwrap();
+}

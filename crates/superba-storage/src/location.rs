@@ -207,6 +207,11 @@ impl MoveJournal {
     }
 }
 
+/// Files that stay at the anchor and are never copied or removed by a move: the
+/// locator, the coordination locks and the running GUI's endpoint and instance
+/// lock. The GUI holds `gui-instance.lock` for its whole life; on Windows that
+/// lock is mandatory, so reading it to copy fails with ERROR_LOCK_VIOLATION
+/// (os error 33) (support ticket 16240).
 pub(crate) fn fixed_file(path: &Path) -> bool {
     matches!(
         path.to_str(),
@@ -215,8 +220,28 @@ pub(crate) fn fixed_file(path: &Path) -> bool {
                 | LOCK_FILE
                 | MOVE_FILE
                 | "gui-instance.json"
+                | "gui-instance.lock"
                 | crate::relocation::OWNER_FILE
                 | "state.lock"
         )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_guis_instance_files_are_fixed_at_the_anchor() {
+        for name in [
+            "gui-instance.json",
+            "gui-instance.lock",
+            "state.lock",
+            LOCK_FILE,
+        ] {
+            assert!(fixed_file(Path::new(name)), "{name}");
+        }
+        assert!(!fixed_file(Path::new("profiles.json")));
+        assert!(!fixed_file(Path::new("tmp/gui-instance.lock")));
+    }
 }
