@@ -6,18 +6,21 @@
 //! The renderer (app 26.1103+) is an Rspack build. Chunks under
 //! `webview/assets/` export `__webpack_modules__`, with factories written as
 //! methods (`id(e,t,n){...}`) or parenthesized functions
-//! (`id:(function(e,t,n){...})`). The runtime copies them into its module
-//! table when the chunk loads. The same module may ship in several chunks.
+//! (`id:(function(e,t,n){...})`, app 26.1120: about one factory in nine, a
+//! chunk uses one form). The runtime copies them into its module table when
+//! the chunk loads; `Function.prototype.toString` of a method includes its key,
+//! that of a parenthesized function starts at `function`. The same module may
+//! ship in several chunks.
 //!
-//! The gates (verified on app 26.1106) all compare the sign-in method with a
-//! fixed list (`chatgpt`, `personalAccessToken`, `amazonBedrock`), so an
-//! API-key sign-in never gets the speed tier:
+//! The gates (verified on app 26.1106, 26.1111 and 26.1120) all compare the
+//! sign-in method with a fixed list (`chatgpt`, `personalAccessToken`,
+//! `amazonBedrock`), so an API-key sign-in never gets the speed tier:
 //!
 //! | Gate | What it decides |
 //! |---|---|
 //! | [`GateKind::UiAccess`] | the composer hook that yields `serviceTierAccess` (the speed menu) |
 //! | [`GateKind::Requirements`] | reading the service-tier requirements for a host |
-//! | [`GateKind::QueueDefault`] | `readServiceTier`: whether the configured tier applies to a turn |
+//! | [`GateKind::QueueDefault`] | `readServiceTier`: whether the configured tier applies to a turn (26.1120 adds the thread's model provider as an argument) |
 //! | [`GateKind::QueueExplicit`] | whether the tier chosen in the composer is sent with a turn |
 //!
 //! Each patch keeps the original condition and adds `|| allow(host, method)`,

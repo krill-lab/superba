@@ -1316,13 +1316,19 @@ around without touching the app's files (`superba_appctl::speedmenu`):
 
 1. **Plan, once per app build** (`plan`, cached per `app.asar` stamp under
    `cache/speed-menu/`). The renderer is an Rspack build: each chunk under
-   `webview/assets/` exports `__webpack_modules__ = {id(e,t,n){...}}`. Chunks holding
-   the anchors are read from the asar (`asar`, ~0.5 s for 760 MB) and split into
-   factories with a small lexer (`jslex`; on app 26.1106 its split equals V8's
-   `Function.prototype.toString` for all 52 633 factories). Four rules find the gates
-   (UI access, requirements, configured tier, chosen tier). Each must match in exactly
-   one module, in every copy of it; a module ships in several chunks, minified
-   differently in each, and every copy becomes a variant. A patch keeps the original
+   `webview/assets/` exports `__webpack_modules__ = {id(e,t,n){...}}`; in app 26.1120
+   some chunks write `{id:(function(e,t,n){...})}` instead (6 024 of 56 634 factories,
+   one form per chunk). Chunks holding the anchors are read from the asar (`asar`,
+   ~0.5 s for 760 MB) and split into factories with a small lexer (`jslex`). The
+   fingerprint is what `Function.prototype.toString` returns in the page: the method
+   with its key, or the function without key and parentheses; the patched copy goes
+   back in the factory's own form. The split equals that text for every factory (app
+   26.1106 checked against V8, 26.1111 and 26.1120 against a JavaScript parser). Four
+   rules find the gates (UI access, requirements, configured tier, chosen tier; in
+   26.1120 the configured tier's call also passes the thread's model provider, read
+   from the same manager). Each must match in exactly one module, in every copy of
+   it; a module ships in several chunks, minified differently in each, and every
+   copy becomes a variant. A patch keeps the original
    condition and adds `|| globalThis.__superbaSpeedMenu.allow(host, method)`. The
    page policy is true only for host `local` with `apikey`/`apiKey`. Copilot checks
    stay in front. Anything unexpected means no plan, and the app runs unchanged.

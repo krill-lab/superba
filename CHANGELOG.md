@@ -5,6 +5,11 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Fixed
+- ChatGPT 26.1120 (GitHub issue 36, PR #37 by 90ji): the speed menu (Fast) is back with an API key, and forced message predictions work again. App 26.1120 writes part of its renderer code in a form Superba could not read, so it planned nothing for that build and the log said "cannot split webview/assets/async/163341….js"; its queued-turn check also changed and would not have matched. Superba now reads both forms and the new check; a build planned before is planned again at the next start of ChatGPT from Superba. Checked on app 26.1120.50957 (Linux) and 26.1111.21308; the reporter confirmed the Fast entry on the Windows build 26.1120.6357.
+
 ## [0.1.2-alpha.3] - 2026-11-18
 
 ### Added
