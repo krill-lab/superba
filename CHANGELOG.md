@@ -5,6 +5,11 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Fixed
+- Cost estimates of hundreds of millions of dollars after "Calibrate from billing…" (support ticket 16234): a two-request "你好" turn through the router showed ≈ $11,784,881.56 in the stats line, and the Overview showed $297 million for a day that cost $2.03. The calibration divided the provider's bill for whole UTC days, including usage from before the router was installed, by the few requests the router had logged since, and calibrating again compounded the stored ratio, which could reach × 350,680,000. Calibration now compares only the days the router logged in full (from the day after it first carried the provider's requests, and only days with no request the price table cannot price), estimates them again from their tokens at list price instead of the costs stored with the old ratio, so calibrating twice gives the same ratio, and suggests nothing below 20 requests or $1 at list price on those days. A ratio outside × 0.000001 to × 100, typed or calibrated, is refused, and the dialog says why. After updating, a ratio saved out of range is ignored (estimates use × 1): the Models page says so next to "Prices & calibration…", where it can be set again. Request-log rows recorded with such a ratio are priced again from their tokens when the updated router starts (Superba restarts it after an update), so the Usage page, the Overview's 今日 and 本月, and `spb router stats` show list-price estimates instead of millions. Costs the range allows are left as recorded, and stats lines already written into past answers stay as they are.
+
 ## [0.1.2-alpha.4] - 2026-11-30
 
 ### Changed
