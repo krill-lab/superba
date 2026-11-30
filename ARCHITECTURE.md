@@ -498,6 +498,19 @@ Superba run a router-off switch to the applied profile (`router_fall_back`:
 `SwitchIntent::Router { enable: false }`, write-only when it would need a full
 restart, drifted keys kept except the routing keys). Router mode is stored as off
 only when that switch succeeds, so a failed attempt is retried at a later tick.
+Router mode never outlives its router (support ticket 16234). An uninstall
+because no member is left (`Switcher::uninstall_emptied_router`: a member
+deleted or changed, a site's providers withdrawn; the Router page's removal of
+the last member) stores it as off too. While it is on but the router is gone
+(`Switcher::router_gone`: the service is not installed and nothing answers), a
+profile switch connects directly (`switch.warn.router_gone`) and stores router
+mode as off after it succeeded; an explicit router-on switch, and a router that
+is installed but down, still block with `router_unavailable`. A watchdog tick
+that finds nothing routed and the router gone turns the stored mode off after
+the same grace period (a note, Codex untouched). The Router page and the
+sidebar's dot read what Codex uses (`codex_uses_router`), not the stored flag;
+with the flag on and nothing routed the page's 关闭路由… only stores it as off,
+like `spb router disable`.
 
 **The router's port** (user bug 65; `superba_router::port`). A first
 configuration gets a stable per-user port: the candidates are every port of
