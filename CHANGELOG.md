@@ -5,7 +5,10 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.4] - 2026-11-30
+
+### Changed
+- Codex settings catalog up to Codex 0.174.0-alpha.9, with 0.169.1, 0.170.0, 0.171.0, 0.172.0 and the 0.171.0-alpha.13.2 bundled in ChatGPT 26.1120 (catalog serial 34, feeds serial 17). All 1213 settings and feature flags have current Chinese names and explanations, none missing or stale; entries whose stage or default changed upstream (`concurrent_reasoning_summaries`, `mcp_connection_sharing`, `mcp_lazy_stdio_startup`) or that upstream removed (`skill_search`, `code_mode_host_grpc`, `hosted_search_policy`) say so.
 
 ### Fixed
 - ChatGPT 26.1120 (GitHub issue 36, PR #37 by 90ji): the speed menu (Fast) is back with an API key, and forced message predictions work again. App 26.1120 writes part of its renderer code in a form Superba could not read, so it planned nothing for that build and the log said "cannot split webview/assets/async/163341….js"; its queued-turn check also changed and would not have matched. Superba now reads both forms and the new check; a build planned before is planned again at the next start of ChatGPT from Superba. Checked on app 26.1120.50957 (Linux) and 26.1111.21308; the reporter confirmed the Fast entry on the Windows build 26.1120.6357.
