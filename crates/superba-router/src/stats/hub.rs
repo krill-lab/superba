@@ -166,6 +166,7 @@ impl StatsHub {
         let mut rec = lock(&self.recorder);
         if let Some(r) = rec.as_ref() {
             r.set_retention(retention);
+            r.reprice(&cfg.prices);
             return Ok(());
         }
         if !cfg.record {
@@ -175,6 +176,7 @@ impl StatsHub {
             return Ok(());
         };
         let (r, max_id) = Recorder::start(paths, retention, self.written.clone())?;
+        r.reprice(&cfg.prices);
         self.next_row.fetch_max(max_id, Ordering::SeqCst);
         *rec = Some(r);
         Ok(())

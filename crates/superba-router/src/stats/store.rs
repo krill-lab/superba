@@ -2,7 +2,9 @@
 //! through a bounded channel ([`QUEUE`] entries; a full queue drops the row and
 //! counts it, the proxy never waits), are inserted in one transaction per
 //! [`BATCH_WINDOW`] or [`BATCH_ROWS`] rows, and retention runs at start and
-//! hourly. Numbers only: no headers or bodies are ever stored.
+//! hourly. Numbers only: no headers or bodies are ever stored. Costs are
+//! stored as computed when the request finished; only costs no valid ratio
+//! can produce are computed again ([`reprice_impossible`]).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,8 +14,13 @@ use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, params};
 use superba_core::{
-    ClearReport, ClearRequest, RequestAttempt, RequestRow, RequestTiming, Result, Timestamp,
+    ClearReport, ClearRequest, Multiplier, PriceSettings, RequestAttempt, RequestRow,
+    RequestTiming, Result, Timestamp,
 };
+
+use super::PriceConfig;
+use super::price;
+use super::usage::Usage;
 
 use crate::paths::RouterPaths;
 use crate::store::{USAGE_SCHEMA, clear_on, enum_name, open_write, sql_err, status_columns};
@@ -48,6 +55,7 @@ pub(crate) struct StoredRow {
 enum Cmd {
     Row(Box<StoredRow>),
     Retention(Retention),
+    Reprice(Box<PriceConfig>),
     Clear(ClearRequest, std::sync::mpsc::Sender<Result<ClearReport>>),
     Shutdown,
 }
@@ -89,6 +97,7 @@ impl Recorder {
                     usage: conn,
                     retention,
                     written,
+                    repriced: None,
                 }
                 .run(&rx)
             })
@@ -113,6 +122,13 @@ impl Recorder {
     /// New retention limits.
     pub fn set_retention(&self, retention: Retention) {
         let _ = self.tx.try_send(Cmd::Retention(retention));
+    }
+
+    /// Prices of the configuration in use: stored costs no valid ratio can
+    /// produce are computed again with them ([`reprice_impossible`]; once per
+    /// change of prices).
+    pub fn reprice(&self, prices: &PriceConfig) {
+        let _ = self.tx.try_send(Cmd::Reprice(Box::new(prices.clone())));
     }
 
     /// Delete rows after everything queued so far is written.
@@ -147,6 +163,8 @@ struct Writer {
     usage: Connection,
     retention: Retention,
     written: Arc<AtomicU64>,
+    /// The prices the log was last checked with.
+    repriced: Option<PriceConfig>,
 }
 
 impl Writer {
@@ -168,6 +186,21 @@ impl Writer {
                 }
                 Ok(Cmd::Retention(r)) => {
                     self.retention = r;
+                    false
+                }
+                Ok(Cmd::Reprice(prices)) => {
+                    if self.repriced.as_ref() != Some(&*prices) {
+                        self.flush(&mut rows);
+                        first_pending = None;
+                        match reprice_impossible(&mut self.usage, &prices) {
+                            Ok(0) => {}
+                            Ok(n) => {
+                                tracing::info!(rows = n, "request log: impossible costs repriced")
+                            }
+                            Err(e) => tracing::warn!(error = %e, "request log repricing failed"),
+                        }
+                        self.repriced = Some(*prices);
+                    }
                     false
                 }
                 Ok(Cmd::Clear(req, reply)) => {
@@ -227,6 +260,95 @@ impl Writer {
             tracing::warn!(error = %e, "request log retention failed");
         }
     }
+}
+
+/// Compute again the stored costs that no valid ratio can produce: above
+/// [`PriceSettings::MAX_RATIO`] times the request's cost at list price (× 1,
+/// its tokens and answered tier at the member's price now). Support ticket
+/// 16234: a calibration in 0.1.2-alpha.4 and earlier could store a ratio of
+/// hundreds of millions, and the rows recorded with it kept costs of millions
+/// of dollars after the ratio was ignored. Such a row gets the cost at the
+/// ratio in effect now (× 1 for a ratio that is ignored) and that price's
+/// basis; every other row keeps its cost. Rows without usage or a price now
+/// are left alone. Returns the rows changed.
+pub(crate) fn reprice_impossible(
+    conn: &mut Connection,
+    prices: &PriceConfig,
+) -> rusqlite::Result<usize> {
+    struct Stored {
+        id: i64,
+        member: String,
+        models: Vec<String>,
+        tier: Option<String>,
+        usage: Usage,
+        started_ms: i64,
+        cost: i64,
+    }
+    let tx = conn.transaction()?;
+    let stored: Vec<Stored> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, member_id, model, upstream_model, response_model, \
+             response_service_tier, input_tokens, cached_tokens, cache_write_tokens, \
+             output_tokens, started_ms, cost_micros FROM requests \
+             WHERE cost_micros > 0 AND input_tokens IS NOT NULL",
+        )?;
+        let u = |v: Option<i64>| v.and_then(|v| u64::try_from(v).ok());
+        stmt.query_map([], |r| {
+            let models: Vec<String> = [r.get::<_, Option<String>>(2)?, r.get(3)?, r.get(4)?]
+                .into_iter()
+                .flatten()
+                .collect();
+            Ok(Stored {
+                id: r.get(0)?,
+                member: r.get(1)?,
+                models,
+                tier: r.get(5)?,
+                usage: Usage {
+                    input: u(r.get(6)?).unwrap_or(0),
+                    cached: u(r.get(7)?),
+                    cache_write: u(r.get(8)?),
+                    output: u(r.get(9)?).unwrap_or(0),
+                    ..Usage::default()
+                },
+                started_ms: r.get(10)?,
+                cost: r.get(11)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?
+    };
+    let mut changed = 0;
+    {
+        let mut update = tx
+            .prepare_cached("UPDATE requests SET cost_micros = ?1, price_rev = ?2 WHERE id = ?3")?;
+        for s in &stored {
+            let models: Vec<&str> = s.models.iter().map(String::as_str).collect();
+            let tier = s.tier.as_deref();
+            let Some(entry) = price::lookup(prices, &s.member, &models) else {
+                continue;
+            };
+            let Some(list) =
+                price::cost(entry, &s.usage, tier, Multiplier::ONE, Some(s.started_ms))
+            else {
+                continue;
+            };
+            if s.cost <= PriceSettings::MAX_RATIO.apply(list).micros() {
+                continue;
+            }
+            let Some((cost, basis)) = price::estimate(
+                prices,
+                &s.member,
+                &models,
+                &s.usage,
+                tier,
+                Some(s.started_ms),
+            ) else {
+                continue;
+            };
+            changed += update.execute(params![cost.micros(), basis, s.id])?;
+        }
+    }
+    tx.commit()?;
+    Ok(changed)
 }
 
 fn opt_i64(v: Option<u64>) -> Option<i64> {
@@ -315,4 +437,90 @@ fn insert_rows(conn: &mut Connection, rows: &[StoredRow]) -> rusqlite::Result<()
         }
     }
     tx.commit()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use superba_core::{PriceEntry, PriceTable, Usd};
+
+    /// gpt-x at $1.25 / $0.125 cached / $10 per 1M tokens, Krill's ratio as
+    /// the ticket stored it (out of range, so × 1 applies).
+    fn prices() -> PriceConfig {
+        let mut entries = BTreeMap::new();
+        entries.insert(
+            "gpt-x".to_owned(),
+            PriceEntry {
+                input: Usd::from_dollars(1.25).unwrap(),
+                cached_input: Some(Usd::from_dollars(0.125).unwrap()),
+                output: Usd::from_dollars(10.0).unwrap(),
+                ..PriceEntry::default()
+            },
+        );
+        PriceConfig {
+            table: PriceTable {
+                rev: "2026-11-01".into(),
+                entries,
+            },
+            ratio_by_member: [
+                (
+                    "krill".to_owned(),
+                    Multiplier::from_f64(350_680_000.0).unwrap(),
+                ),
+                ("relay".to_owned(), Multiplier::from_f64(0.5).unwrap()),
+            ]
+            .into(),
+            overrides: BTreeMap::new(),
+        }
+    }
+
+    fn insert(conn: &Connection, id: i64, member: &str, model: &str, cost: i64) {
+        conn.execute(
+            "INSERT INTO requests (id, started_ms, member_id, member_name, transport, client, \
+             status_kind, model, input_tokens, cached_tokens, cache_write_tokens, output_tokens, \
+             cost_micros, price_rev) \
+             VALUES (?1, 1764400000000, ?2, ?2, 'http', 'desktop', 'ok', ?3, 158669, 158208, 0, \
+             6, ?4, '2026-11-01')",
+            params![id, member, model, cost],
+        )
+        .unwrap();
+    }
+
+    fn cost(conn: &Connection, id: i64) -> i64 {
+        conn.query_row(
+            "SELECT cost_micros FROM requests WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    /// Support ticket 16234: "你好", 158,669 in (158,208 cached) / 6 out,
+    /// stored at × 350,680,000. Only costs no valid ratio can produce are
+    /// computed again (at × 1 here, the stored ratio being ignored); a cost
+    /// within × 100 of the list price, and a row without a price, keep theirs.
+    #[test]
+    fn impossible_stored_costs_are_repriced() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = RouterPaths::from_dir(dir.path());
+        let mut conn = open_write(&paths.usage_db(), USAGE_SCHEMA).unwrap();
+        // 461 × $1.25 + 158,208 × $0.125 + 6 × $10 per 1M = $0.020412.
+        let list = 20_412;
+        let absurd = Multiplier::from_f64(350_680_000.0)
+            .unwrap()
+            .apply(Usd::from_micros(list))
+            .micros();
+        insert(&conn, 1, "krill", "gpt-x", absurd);
+        insert(&conn, 2, "relay", "gpt-x", list / 2);
+        insert(&conn, 3, "krill", "gpt-x", list * 100);
+        insert(&conn, 4, "krill", "unknown", absurd);
+        assert_eq!(reprice_impossible(&mut conn, &prices()).unwrap(), 1);
+        assert_eq!(cost(&conn, 1), list);
+        assert_eq!(cost(&conn, 2), list / 2);
+        assert_eq!(cost(&conn, 3), list * 100);
+        assert_eq!(cost(&conn, 4), absurd);
+        // Done once: nothing left to change.
+        assert_eq!(reprice_impossible(&mut conn, &prices()).unwrap(), 0);
+    }
 }

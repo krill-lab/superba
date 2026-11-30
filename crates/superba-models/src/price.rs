@@ -148,13 +148,10 @@ fn without_date_suffix(model: &str) -> Option<&str> {
     None
 }
 
-/// The profile's price ratio (1x when unset).
+/// The profile's price ratio (1x when unset or out of range,
+/// [`PriceSettings::ratio`]).
 pub fn ratio_of(settings: &PriceSettings, profile: &ProfileId) -> Multiplier {
-    settings
-        .ratio_by_profile
-        .get(profile)
-        .copied()
-        .unwrap_or(Multiplier::ONE)
+    settings.ratio(profile)
 }
 
 /// The tier a response's `service_tier` is priced as: `None` for Standard

@@ -150,10 +150,12 @@ impl StatsConfig {
             line,
             prices: PriceConfig {
                 table,
+                // An out-of-range ratio is not passed on (× 1 applies).
                 ratio_by_member: settings
                     .prices
                     .ratio_by_profile
                     .iter()
+                    .filter(|(_, r)| superba_core::PriceSettings::is_valid_ratio(**r))
                     .map(|(p, r)| (router_id(p.as_str()), *r))
                     .collect(),
                 overrides: settings
