@@ -22,7 +22,8 @@ use crate::design::widgets::{Button, Table, Text, dialog, dialog_body};
 use crate::pages::Cx;
 use crate::pages::router::db::Loader;
 use crate::pages::router::prices::{
-    Calibration, load_calibration, parse_ratio, providers, ratio_of, table_rows, with_ratio,
+    Calibration, ignored_ratio_text, load_calibration, parse_ratio, providers, ratio_of,
+    suggestion_text, table_rows, with_ratio,
 };
 use crate::runtime::ReadTask;
 
@@ -237,6 +238,12 @@ pub(super) fn open_button(ui: &mut Ui, cx: &Cx<'_>, tools: &mut PriceTools) {
     {
         tools.open = true;
     }
+    // A stored ratio out of range (ignored, × 1 used; support ticket 16234):
+    // said here too, so it is seen without opening the dialog.
+    if !tools.settings(cx).prices.invalid_ratios().is_empty() {
+        ui.label(Text::caption(cx.tr.t("prices.ratio_ignored_short"), cx.pal).color(cx.pal.red))
+            .on_hover_text(cx.tr.t("prices.ratio_ignored_tip"));
+    }
 }
 
 /// The 「价格与校准」 dialog: the price table in use, then one row per
@@ -432,6 +439,11 @@ fn ratio_rows(ui: &mut Ui, cx: &Cx<'_>, tools: &mut PriceTools) {
                 }
             });
         });
+        if text.is_none()
+            && let Some(w) = ignored_ratio_text(cx.tr, &stats, &id)
+        {
+            ui.add(egui::Label::new(Text::caption(w, cx.pal).color(cx.pal.red)).wrap());
+        }
         let valid = text.as_deref().and_then(parse_ratio);
         if let Some(t) = &text
             && valid.is_none()
@@ -479,23 +491,16 @@ fn calibration_view(ui: &mut Ui, cx: &Cx<'_>, tools: &mut PriceTools) {
         cx.pal,
     ));
     let ratio = c.ratio();
+    let text = Text::small(suggestion_text(cx.tr, &c), cx.pal);
     ui.add(
-        egui::Label::new(Text::small(
-            match ratio {
-                Some(r) => cx.tr.f(
-                    "prices.calibrate_result",
-                    &[
-                        ("billed", &c.billed.amount(2)),
-                        ("est", &c.estimated.amount(2)),
-                        ("ratio", &r),
-                    ],
-                ),
-                None => cx.tr.t("prices.calibrate_no_data"),
-            },
-            cx.pal,
-        ))
+        egui::Label::new(if ratio.is_some() {
+            text
+        } else {
+            text.color(cx.pal.red)
+        })
         .wrap(),
     );
+    ui.add(egui::Label::new(Text::caption(cx.tr.t("prices.calibrate_window"), cx.pal)).wrap());
     ui.add(egui::Label::new(Text::caption(cx.tr.t("prices.calibrate_note"), cx.pal)).wrap());
     ui.horizontal(|ui| {
         if ui

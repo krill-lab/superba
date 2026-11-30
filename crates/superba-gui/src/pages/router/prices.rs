@@ -6,10 +6,13 @@
 //! at a fraction of list price; default × 1) for every key-based provider, in
 //! the router or not (costs of requests from Codex's session files use it too,
 //! review ux-visual #4) and, for providers with a usage API
-//! (Krill), "calibrate from billing": ratio = billed / estimated over the last
-//! 7 days, shown before it is saved. Per-model absolute prices are edited on the
+//! (Krill), "calibrate from billing": ratio = billed / estimate at list price
+//! (× 1, from the logged tokens) over the days of the last 7 that the router
+//! logged in full ([`compare`]), within the range typed ratios have, shown
+//! before it is saved. Per-model absolute prices are edited on the
 //! Models page. Every cost in the log is an estimate (`≈`).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use egui::{Align, Layout, Ui};
@@ -17,11 +20,11 @@ use egui::{Align, Layout, Ui};
 use crate::design::tokens::{size, space};
 use crate::design::widgets::Table;
 use superba_core::{
-    AccountRequest, Error, FeedsStatus, Multiplier, PriceTable, ProfileId, RequestRow,
-    RequestStatus, Result, RouterStatsSettings, StatsGroupBy, StatsQuery, SwitchService,
-    UsageQuery, Usd,
+    AccountRequest, Error, FeedsStatus, Multiplier, PriceSettings, PriceTable, ProfileId,
+    RequestQuery, RequestRow, RequestSort, RequestSortKey, RequestSource, RequestStatus, Result,
+    RouterStatsSettings, SwitchService, Timestamp, UsageQuery, UsageReport, Usd,
 };
-use superba_models::price::{PriceBasis, source_label};
+use superba_models::price::{self, PriceBasis, UsageTokens, source_label};
 
 use super::db::Loader;
 use super::requests::{DASH, cost_text};
@@ -102,23 +105,23 @@ pub fn cost_lines(tr: &Tr, row: &RequestRow) -> Vec<InfoLine> {
     lines
 }
 
-/// The ratio of `profile` (× 1 when not set).
+/// The ratio of `profile` in effect (× 1 when not set, or when the stored one
+/// is out of range, [`PriceSettings::ratio`]).
 pub fn ratio_of(stats: &RouterStatsSettings, profile: &ProfileId) -> Multiplier {
-    stats
-        .prices
-        .ratio_by_profile
-        .get(profile)
-        .copied()
-        .unwrap_or(Multiplier::ONE)
+    stats.prices.ratio(profile)
 }
 
-/// `stats` with the ratio of `profile` set (× 1 removes the entry).
+/// `stats` with the ratio of `profile` set (× 1 removes the entry). Stored
+/// ratios that are out of range (ignored anyway) are dropped on the way.
 pub fn with_ratio(
     stats: &RouterStatsSettings,
     profile: &ProfileId,
     ratio: Multiplier,
 ) -> RouterStatsSettings {
     let mut next = stats.clone();
+    next.prices
+        .ratio_by_profile
+        .retain(|_, r| PriceSettings::is_valid_ratio(*r));
     if ratio == Multiplier::ONE {
         next.prices.ratio_by_profile.remove(profile);
     } else {
@@ -128,56 +131,231 @@ pub fn with_ratio(
 }
 
 /// Parse a ratio typed by the user: `0.3`, `×0.3`, `x 0.3`, `30%`. Must be
-/// above 0 and at most 100.
+/// within [`PriceSettings::MIN_RATIO`]..=[`PriceSettings::MAX_RATIO`] (above 0,
+/// at most 100).
 pub fn parse_ratio(text: &str) -> Option<Multiplier> {
     let t = text.trim().trim_start_matches(['×', 'x', 'X']).trim();
     let value = match t.strip_suffix('%') {
         Some(p) => p.trim().parse::<f64>().ok()? / 100.0,
         None => t.parse::<f64>().ok()?,
     };
-    (value > 0.0 && value <= 100.0)
+    (value > 0.0)
         .then(|| Multiplier::from_f64(value))
         .flatten()
-        .filter(|m| m.ppm() > 0)
+        .filter(|m| PriceSettings::is_valid_ratio(*m))
 }
 
-/// The ratio that makes the estimate match the bill: costs in the log were
-/// computed with `current`, so the list-price estimate is `estimated / current`
-/// and the new ratio is `billed / (estimated / current)`. `None` without data.
-pub fn calibrated_ratio(billed: Usd, estimated: Usd, current: Multiplier) -> Option<Multiplier> {
-    if billed.micros() <= 0 || estimated.micros() <= 0 || current.ppm() == 0 {
-        return None;
+/// Fewest priced router requests on the compared days for a suggestion.
+pub const MIN_CALIBRATION_REQUESTS: u64 = 20;
+
+/// Smallest estimate at list price (× 1) on the compared days for a
+/// suggestion: below it the bill's rounding alone moves the ratio.
+pub const MIN_CALIBRATION_ESTIMATE: Usd = Usd::from_micros(1_000_000);
+
+/// Pages of router rows read for one comparison at most
+/// ([`CALIBRATION_PAGE_ROWS`] each).
+const CALIBRATION_PAGES: usize = 20;
+
+/// Rows per page (the request log's own limit).
+const CALIBRATION_PAGE_ROWS: u32 = 10_000;
+
+/// What a billing comparison suggests.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Suggestion {
+    /// Billed ÷ estimate at list price, within the valid range.
+    Ratio(Multiplier),
+    /// No bill, or no router request, on any day that can be compared.
+    NoData,
+    /// Fewer than [`MIN_CALIBRATION_REQUESTS`] requests or an estimate below
+    /// [`MIN_CALIBRATION_ESTIMATE`] on the compared days.
+    TooLittle,
+    /// Billed ÷ estimate (the value) is outside
+    /// [`PriceSettings::MIN_RATIO`]..=[`PriceSettings::MAX_RATIO`]: the bill
+    /// and the log do not describe the same requests.
+    OutOfRange(f64),
+}
+
+/// The suggestion for a bill of `billed` against `estimated` at list price
+/// (× 1, never the costs stored with the old ratio, so calibrating again does
+/// not compound) over `requests` priced requests of the same days.
+pub fn suggest(billed: Usd, estimated: Usd, requests: u64) -> Suggestion {
+    if billed.micros() <= 0 || estimated.micros() <= 0 || requests == 0 {
+        return Suggestion::NoData;
     }
-    let ratio = billed.as_dollars() * current.as_f64() / estimated.as_dollars();
-    Multiplier::from_f64((ratio * 1e4).round() / 1e4).filter(|m| m.ppm() > 0)
+    if requests < MIN_CALIBRATION_REQUESTS || estimated < MIN_CALIBRATION_ESTIMATE {
+        return Suggestion::TooLittle;
+    }
+    let ratio = billed.as_dollars() / estimated.as_dollars();
+    match Multiplier::from_f64((ratio * 1e4).round() / 1e4)
+        .filter(|m| PriceSettings::is_valid_ratio(*m))
+    {
+        Some(m) => Suggestion::Ratio(m),
+        None => Suggestion::OutOfRange(ratio),
+    }
 }
 
-/// Billed vs estimated cost of one provider over the last days.
+/// Cost of a logged request at list price (× 1): its tokens and answered
+/// service tier at `profile`'s price (its own price for the model, else the
+/// table's), whatever ratio its stored cost was computed with. `None` without
+/// usage or a price.
+pub fn list_cost(
+    row: &RequestRow,
+    profile: &ProfileId,
+    table: &PriceTable,
+    settings: &PriceSettings,
+) -> Option<Usd> {
+    let input = row.input_tokens?;
+    let entry = [&row.model, &row.upstream_model, &row.response_model]
+        .into_iter()
+        .flatten()
+        .find_map(|m| price::lookup(table, settings, profile, m).ok().flatten())?;
+    let tokens = UsageTokens {
+        input,
+        cached: row.cached_tokens.unwrap_or(0),
+        cache_write: row.cache_write_tokens.unwrap_or(0),
+        output: row.output_tokens.unwrap_or(0),
+        at_ms: Some(row.started_at.as_millis()),
+        ..UsageTokens::default()
+    };
+    price::cost(
+        &entry,
+        &tokens,
+        row.service_tier_answered.as_deref(),
+        Multiplier::ONE,
+    )
+    .ok()
+}
+
+/// One UTC day of a billing comparison.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalibrationDay {
+    /// `YYYY-MM-DD` (UTC, the usage API's daily buckets).
+    pub day: String,
+    /// The router's requests of the day at list price (× 1).
+    pub estimated: Option<Usd>,
+    /// Priced router requests of the day.
+    pub requests: u64,
+    /// The bill of the day.
+    pub billed: Option<Usd>,
+    /// The day is compared: the router log covers all of it (it is after the
+    /// day of the provider's first logged request), it has priced requests
+    /// and none without a price, and the bill has a cost for it.
+    pub compared: bool,
+}
+
+/// Billed vs estimated cost of one provider over the days both cover.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Calibration {
     /// Profile (router member).
     pub profile: ProfileId,
     /// Its name.
     pub name: String,
-    /// Billed cost (`cost_usd` of the usage API).
+    /// Billed cost of the compared days (`cost_usd` of the usage API).
     pub billed: Usd,
-    /// Local estimate (with the current ratio).
+    /// Estimate of the compared days at list price (× 1).
     pub estimated: Usd,
-    /// The ratio the estimate used.
+    /// Priced router requests of the compared days.
+    pub requests: u64,
+    /// The ratio in effect now.
     pub current: Multiplier,
-    /// Per UTC day: (`YYYY-MM-DD`, estimated, billed).
-    pub days: Vec<(String, Option<Usd>, Option<Usd>)>,
+    /// Every day of the bill, oldest first.
+    pub days: Vec<CalibrationDay>,
 }
 
 impl Calibration {
-    /// The suggested ratio.
+    /// What the comparison suggests.
+    pub fn suggestion(&self) -> Suggestion {
+        suggest(self.billed, self.estimated, self.requests)
+    }
+
+    /// The suggested ratio (`None` when there is no valid one).
     pub fn ratio(&self) -> Option<Multiplier> {
-        calibrated_ratio(self.billed, self.estimated, self.current)
+        match self.suggestion() {
+            Suggestion::Ratio(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// Number of compared days.
+    pub fn compared_days(&self) -> usize {
+        self.days.iter().filter(|d| d.compared).count()
     }
 }
 
-/// Load billing (the provider's usage API; rate-limited, so only on request) and
-/// the local estimate over the same UTC days.
+/// Compare the daily bill of `usage` with the router's `rows` of `profile`
+/// over the same range, day by day. Only days the router log covers whole are
+/// compared: a bill also counts usage that did not go through the router (the
+/// days before it was installed, the hours of the day it was installed), so
+/// the day of `first_logged` (the provider's first request in the log) and
+/// earlier days are left out, as are days without a router request and days
+/// with a request the price table cannot price.
+#[allow(clippy::too_many_arguments)]
+pub fn compare(
+    profile: ProfileId,
+    name: String,
+    current: Multiplier,
+    usage: &UsageReport,
+    rows: &[RequestRow],
+    first_logged: Option<Timestamp>,
+    table: &PriceTable,
+    settings: &PriceSettings,
+) -> Calibration {
+    let key = |t: Timestamp| {
+        let (y, m, d) = t.utc_date();
+        format!("{y:04}-{m:02}-{d:02}")
+    };
+    // Per day: (estimate, priced requests, requests with usage but no price).
+    let mut local: BTreeMap<String, (Usd, u64, u64)> = BTreeMap::new();
+    for row in rows {
+        let e = local.entry(key(row.started_at)).or_default();
+        match list_cost(row, &profile, table, settings) {
+            Some(c) => {
+                e.0 = e.0.saturating_add(c);
+                e.1 += 1;
+            }
+            None if row.input_tokens.is_some() || row.output_tokens.is_some() => e.2 += 1,
+            None => {}
+        }
+    }
+    let covered_after = first_logged.map(|t| t.utc_day_start().as_millis());
+    let days: Vec<CalibrationDay> = usage
+        .daily
+        .iter()
+        .map(|d| {
+            let day = key(d.start);
+            let (est, requests, unpriced) = local.get(&day).copied().unwrap_or_default();
+            let whole = covered_after.is_some_and(|f| d.start.utc_day_start().as_millis() > f);
+            CalibrationDay {
+                estimated: (requests > 0).then_some(est),
+                requests,
+                billed: d.cost,
+                compared: whole && requests > 0 && unpriced == 0 && d.cost.is_some(),
+                day,
+            }
+        })
+        .collect();
+    let compared = || days.iter().filter(|d| d.compared);
+    let billed = compared()
+        .filter_map(|d| d.billed)
+        .fold(Usd::ZERO, Usd::saturating_add);
+    let estimated = compared()
+        .filter_map(|d| d.estimated)
+        .fold(Usd::ZERO, Usd::saturating_add);
+    let requests = compared().map(|d| d.requests).sum();
+    Calibration {
+        profile,
+        name,
+        billed,
+        estimated,
+        requests,
+        current,
+        days,
+    }
+}
+
+/// Load billing (the provider's usage API; rate-limited, so only on request:
+/// daily UTC buckets, the finest it has) and the router's requests of the same
+/// days, and [`compare`] them at the price table in use.
 pub async fn load_calibration(
     service: Arc<dyn SwitchService>,
     profile: ProfileId,
@@ -196,46 +374,63 @@ pub async fn load_calibration(
         (None, Some(e)) => return Err(e),
         (None, None) => return Err(Error::other("the provider sent no usage report")),
     };
-    let stats = service
-        .router_stats(StatsQuery {
-            source: None,
-            from: Some(usage.start),
-            to: Some(usage.end),
-            by: StatsGroupBy::Day,
+    let table = service.price_table().await?;
+    let settings = service.profile_set().await?.settings.router.stats.prices;
+    let query =
+        |from: Option<Timestamp>, to: Option<Timestamp>, descending: bool, limit| RequestQuery {
+            from,
+            to,
             member: Some(profile.clone()),
-            utc_offset_minutes: 0,
-            ..StatsQuery::default()
-        })
-        .await?;
-    let billed = usage.total_cost.unwrap_or_else(|| {
-        usage
-            .daily
-            .iter()
-            .filter_map(|d| d.cost)
-            .fold(Usd::ZERO, Usd::saturating_add)
-    });
-    let days = usage
-        .daily
-        .iter()
-        .map(|d| {
-            let (y, m, day) = d.start.utc_date();
-            let key = format!("{y:04}-{m:02}-{day:02}");
-            let est = stats
-                .buckets
-                .iter()
-                .find(|b| b.key == key)
-                .map(|b| b.totals.cost);
-            (key, est, d.cost)
-        })
-        .collect();
-    Ok(Calibration {
+            source: Some(RequestSource::Router),
+            limit,
+            sort: RequestSort {
+                key: RequestSortKey::Time,
+                descending,
+            },
+            ..RequestQuery::default()
+        };
+    // The provider's first request in the log (any time).
+    let first_logged = service
+        .router_requests(query(None, None, false, 1))
+        .await?
+        .rows
+        .first()
+        .map(|r| r.started_at);
+    // Every router request of the range, newest first, a page at a time.
+    let mut rows: Vec<RequestRow> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut to = usage.end;
+    for _ in 0..CALIBRATION_PAGES {
+        let page = service
+            .router_requests(query(
+                Some(usage.start),
+                Some(to),
+                true,
+                CALIBRATION_PAGE_ROWS,
+            ))
+            .await?;
+        let before = rows.len();
+        rows.extend(page.rows.into_iter().filter(|r| seen.insert(r.id)));
+        let Some(oldest) = rows.iter().map(|r| r.started_at).min() else {
+            break;
+        };
+        if !page.truncated || rows.len() == before {
+            break;
+        }
+        // Rows of the oldest one's millisecond may continue on the next page;
+        // the ids already read are skipped.
+        to = Timestamp::from_millis(oldest.as_millis() + 1);
+    }
+    Ok(compare(
         profile,
         name,
-        billed,
-        estimated: stats.totals.cost,
         current,
-        days,
-    })
+        &usage,
+        &rows,
+        first_logged,
+        &table,
+        &settings,
+    ))
 }
 
 /// Edits and reads of the price section.
@@ -330,6 +525,83 @@ pub fn poll_calibration(state: &mut State) {
     }
 }
 
+/// A ratio that may be far outside the valid range, for the refusal text
+/// (`350680000`, `0.00002`, `152.3`).
+fn ratio_value_text(ratio: f64) -> String {
+    if !ratio.is_finite() {
+        return "∞".to_owned();
+    }
+    if ratio >= 1000.0 {
+        return format!("{ratio:.0}");
+    }
+    let s = format!("{ratio:.6}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "0" {
+        format!("{ratio:e}")
+    } else {
+        s.to_owned()
+    }
+}
+
+/// What a billing comparison says: the suggested ratio, or why there is none
+/// (nothing comparable, too little data, or out of range).
+pub fn suggestion_text(tr: &Tr, c: &Calibration) -> String {
+    let money = |u: Usd| u.amount(2);
+    let (min, max) = (PriceSettings::MIN_RATIO, PriceSettings::MAX_RATIO);
+    match c.suggestion() {
+        Suggestion::Ratio(r) => tr.f(
+            "prices.calibrate_result",
+            &[
+                ("days", &c.compared_days()),
+                ("billed", &money(c.billed)),
+                ("est", &money(c.estimated)),
+                ("n", &c.requests),
+                ("ratio", &r),
+            ],
+        ),
+        Suggestion::NoData => tr.t("prices.calibrate_no_data"),
+        Suggestion::TooLittle => tr.f(
+            "prices.calibrate_too_little",
+            &[
+                ("n", &c.requests),
+                ("est", &money(c.estimated)),
+                ("min_n", &MIN_CALIBRATION_REQUESTS),
+                ("min_est", &money(MIN_CALIBRATION_ESTIMATE)),
+            ],
+        ),
+        Suggestion::OutOfRange(ratio) => tr.f(
+            "prices.calibrate_out_of_range",
+            &[
+                ("billed", &money(c.billed)),
+                ("est", &money(c.estimated)),
+                ("ratio", &ratio_value_text(ratio)),
+                ("min", &min),
+                ("max", &max),
+            ],
+        ),
+    }
+}
+
+/// The warning under a provider whose stored ratio is out of range (ignored,
+/// × 1 used), `None` for a valid or missing one.
+pub fn ignored_ratio_text(
+    tr: &Tr,
+    stats: &RouterStatsSettings,
+    profile: &ProfileId,
+) -> Option<String> {
+    let stored = *stats.prices.ratio_by_profile.get(profile)?;
+    (!PriceSettings::is_valid_ratio(stored)).then(|| {
+        tr.f(
+            "prices.ratio_ignored",
+            &[
+                ("ratio", &stored),
+                ("min", &PriceSettings::MIN_RATIO),
+                ("max", &PriceSettings::MAX_RATIO),
+            ],
+        )
+    })
+}
+
 /// Body of the calibration dialog.
 pub fn calibrate_dialog(
     ui: &mut Ui,
@@ -345,23 +617,14 @@ pub fn calibrate_dialog(
         cx.pal,
     ));
     let ratio = c.ratio();
-    let money = |u: Usd| u.amount(2);
     dialog_body(ui, |ui| {
+        let text = Text::small(suggestion_text(cx.tr, c), cx.pal);
         ui.add(
-            egui::Label::new(Text::small(
-                match ratio {
-                    Some(r) => cx.tr.f(
-                        "prices.calibrate_result",
-                        &[
-                            ("billed", &money(c.billed)),
-                            ("est", &money(c.estimated)),
-                            ("ratio", &r),
-                        ],
-                    ),
-                    None => cx.tr.t("prices.calibrate_no_data"),
-                },
-                cx.pal,
-            ))
+            egui::Label::new(if ratio.is_some() {
+                text
+            } else {
+                text.color(cx.pal.red)
+            })
             .wrap(),
         );
         let table = Table::new(&[1.0, 1.0, 1.0]).right_aligned(&[1, 2]);
@@ -375,22 +638,26 @@ pub fn calibrate_dialog(
         );
         let dollars =
             |u: Option<Usd>| u.map_or_else(|| "—".into(), |u| format!("${}", u.amount(2)));
-        for (i, (day, est, billed)) in c.days.iter().enumerate() {
+        // Days left out of the comparison keep the muted text colour.
+        for (i, d) in c.days.iter().enumerate() {
             table.row(ui, size::ROW, i + 1 == c.days.len(), |ui, col| {
-                ui.label(
-                    Text::small(
-                        match col {
-                            0 => day.clone(),
-                            1 => dollars(*est),
-                            _ => dollars(*billed),
-                        },
-                        cx.pal,
-                    )
-                    .color(cx.pal.text),
+                let text = Text::small(
+                    match col {
+                        0 => d.day.clone(),
+                        1 => dollars(d.estimated),
+                        _ => dollars(d.billed),
+                    },
+                    cx.pal,
                 );
+                ui.label(if d.compared {
+                    text.color(cx.pal.text)
+                } else {
+                    text
+                });
             });
         }
         ui.add_space(space::S);
+        ui.add(egui::Label::new(Text::caption(cx.tr.t("prices.calibrate_window"), cx.pal)).wrap());
         ui.add(egui::Label::new(Text::caption(cx.tr.t("prices.calibrate_note"), cx.pal)).wrap());
     });
     ui.add_space(space::S);
