@@ -159,6 +159,7 @@ shared_home = "These hosts share one home directory: {hosts}. Write it once and 
 windows_force_quit = "ChatGPT was not opened by Superba, so Superba cannot ask it to quit: on Windows it keeps running in the notification area when its window closes. Superba ends its processes right away instead (force quit), without waiting; unsaved input in ChatGPT may be lost."
 line_fallback = "Line {first} cannot be used ({reason}); {line}, the next line of this profile, is used instead."
 router_mode = "Traffic for {site} goes through Superba's local router (127.0.0.1:{port}), a process on this computer, with the site's own key. Remote hosts stay direct."
+router_gone = "Router mode is on, but the local router is not installed and does not answer ({detail}): {site} is connected directly, and router mode is turned off after the switch. Turn it on again on the Router page when you want it."
 mixed_login = "Mixed login: ChatGPT keeps your official account ({email}) for remote control, Codex Cloud and the app's ChatGPT features; only model traffic for {site} goes through the local router (127.0.0.1:{port})."
 mixed_login_no_login = "Mixed login is on, but no official ChatGPT login is saved for this computer: the router is used with its own token this time. Sign in to ChatGPT once (official account), then switch again."
 setting_skipped = "Setting {path} is not written: {reason}"
@@ -380,6 +381,10 @@ who_stored = "Codex {version} from Superba's store"
 [switch.versions]
 check_failed = "Could not check the newest {what} versions: {reason}"
 remote_restart_failed = "{host}'s Codex could not be restarted: {reason}"
+
+# Ticket 16234: router mode stored as on with no router behind it.
+[switch.router_mode]
+stale_off = "Router mode was on, but the local router is not installed and does not answer ({detail}), and Codex did not go through it: router mode is now off. Codex was not changed; turn the router on again on the Router page when you want it."
 
 [switch.router_eligibility]
 eligible = "can be a member (has an API key)"

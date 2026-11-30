@@ -777,14 +777,11 @@ impl Switcher {
         let result = match built {
             Some(built) => d.router.rewrite(built.config, built.keys).await.map(|_| ()),
             None => {
-                if self.claude_routed()
-                    && let Err(e) = self
-                        .claude_fall_back("the local router has no member left")
-                        .await
-                {
-                    tracing::warn!(error = %e, "Claude Code did not fall back to its provider");
+                let mut stored = d.profiles.load().await?;
+                match self.uninstall_emptied_router(&mut stored).await {
+                    Ok(()) => d.profiles.save(&stored).await,
+                    Err(e) => Err(e),
                 }
-                d.router.uninstall().await
             }
         };
         result.map_err(|e| {
@@ -800,7 +797,13 @@ impl Switcher {
     /// then sends none of the site's keys to its plain-http origins; when its
     /// configuration or keys cannot be read, only a router that is not running
     /// is accepted.
-    pub(crate) async fn withdraw_from_router(&self, set: &ProfileSet, site: &Site) -> Result<()> {
+    /// Router mode is turned off in `set` (the caller saves it) when the router
+    /// is uninstalled for it.
+    pub(crate) async fn withdraw_from_router(
+        &self,
+        set: &mut ProfileSet,
+        site: &Site,
+    ) -> Result<()> {
         let d = &self.deps;
         if d.router.endpoint().is_ok() {
             let members = &set.settings.router.members;
@@ -813,16 +816,7 @@ impl Switcher {
                 Some(built) => {
                     d.router.rewrite_enforced(built.config, built.keys).await?;
                 }
-                None => {
-                    if self.claude_routed()
-                        && let Err(e) = self
-                            .claude_fall_back("the local router has no member left")
-                            .await
-                    {
-                        tracing::warn!(error = %e, "Claude Code did not fall back to its provider");
-                    }
-                    d.router.uninstall().await?;
-                }
+                None => self.uninstall_emptied_router(set).await?,
             }
         }
         match d.router.running_members().await? {
@@ -830,6 +824,50 @@ impl Switcher {
                 "the running local router still sends this provider's key over plain HTTP",
             )),
             _ => Ok(()),
+        }
+    }
+
+    /// The router has no member left (a member profile deleted or changed, a
+    /// site's providers withdrawn): Claude Code goes back to its own provider,
+    /// the service and its keys go, and router mode is turned off in `set`
+    /// (the caller saves it). Every uninstall that follows from the members
+    /// goes through here: a stored "on" without a router behind it made the
+    /// Router page say "off" while every switch to a key provider planned a
+    /// route through the missing router and was blocked (ticket 16234).
+    pub(crate) async fn uninstall_emptied_router(&self, set: &mut ProfileSet) -> Result<()> {
+        if self.claude_routed()
+            && let Err(e) = self
+                .claude_fall_back("the local router has no member left")
+                .await
+        {
+            tracing::warn!(error = %e, "Claude Code did not fall back to its provider");
+        }
+        self.deps.router.uninstall().await?;
+        set.settings.router.enabled = false;
+        Ok(())
+    }
+
+    /// Store router mode as off (nothing else changes); whether it was on.
+    pub(crate) async fn store_router_off(&self) -> Result<bool> {
+        let d = &self.deps;
+        let mut set = d.profiles.load().await?;
+        if !set.settings.router.enabled {
+            return Ok(false);
+        }
+        set.settings.router.enabled = false;
+        d.profiles.save(&set).await?;
+        Ok(true)
+    }
+
+    /// The router behind a stored router mode is gone: its service is not
+    /// installed and nothing answers, so nothing brings it back (an install
+    /// or a restart in progress has the service installed). What the check
+    /// saw; `None` while the service is installed (its service manager
+    /// restarts it) or the router answers.
+    pub(crate) async fn router_gone(&self) -> Option<String> {
+        match self.deps.router.overview().await {
+            (service, Liveness::Down { detail }) if !service.installed => Some(detail),
+            _ => None,
         }
     }
 
@@ -1056,11 +1094,7 @@ impl Switcher {
         let state = d.config.read_state(&d.ctx.codex_home()).await?;
         if !self.codex_routed(&state) {
             // Nothing goes through the router: only the stored mode is left.
-            let mut set = d.profiles.load().await?;
-            if set.settings.router.enabled {
-                set.settings.router.enabled = false;
-                d.profiles.save(&set).await?;
-            }
+            self.store_router_off().await?;
             return Ok(None);
         }
         // GH#5: another tool took Codex over (its own credential or provider):
@@ -1068,11 +1102,7 @@ impl Switcher {
         // is not Superba's to change. Only the stored mode is turned off.
         if taken_over(&state) {
             tracing::warn!("router fallback: Codex was changed by another tool; nothing written");
-            let mut set = d.profiles.load().await?;
-            if set.settings.router.enabled {
-                set.settings.router.enabled = false;
-                d.profiles.save(&set).await?;
-            }
+            self.store_router_off().await?;
             return Ok(None);
         }
         let set = d.profiles.load().await?;
@@ -1203,6 +1233,9 @@ impl Switcher {
         let codex = self.codex_routed(&state);
         let claude = self.claude_routed();
         if !codex && !claude {
+            if let Some(watch) = self.stale_router_mode().await? {
+                return Ok(watch);
+            }
             if let Ok(mut w) = self.watchdog.lock() {
                 w.reset();
             }
@@ -1332,6 +1365,48 @@ impl Switcher {
     /// One watchdog tick while only Claude Code goes through the router: the
     /// router stays down past the grace period → Claude Code back to its
     /// provider (Codex is not touched).
+    /// Ticket 16234: router mode is stored as on, but nothing goes through the
+    /// router and the router is gone ([`Switcher::router_gone`]: lost its
+    /// members before the fix, or its login startup was removed). Nothing
+    /// brings it back, and every switch to a key provider would plan a route
+    /// through it. Watched like an outage, with the same grace period; then
+    /// only the stored mode is turned off (Codex is not touched) and a note
+    /// says so. `None` when this is not the case (the caller resets the
+    /// watchdog); while it waits the tick is `Inactive`.
+    async fn stale_router_mode(&self) -> Result<Option<RouterWatch>> {
+        let d = &self.deps;
+        if !d.profiles.load().await?.settings.router.enabled {
+            return Ok(None);
+        }
+        let Some(detail) = self.router_gone().await else {
+            return Ok(None);
+        };
+        let now = self.watch_base + d.clock.monotonic();
+        let verdict = match self.watchdog.lock() {
+            Ok(mut w) => w.observe(now, &Liveness::Down { detail }),
+            Err(_) => return Err(Error::other("router watchdog state poisoned")),
+        };
+        let mut notes = Vec::new();
+        if let Verdict::FallBack { reason } = verdict {
+            let detail = match reason {
+                superba_router::watchdog::FallbackReason::Dead { detail } => detail,
+                other => format!("{other:?}"),
+            };
+            tracing::warn!(%detail, "router mode is on but the local router is gone; turned off");
+            self.store_router_off().await?;
+            self.reset_router_watchdog();
+            notes.push(superba_core::Notice::info(
+                crate::messages::text("switch.router_mode.stale_off").arg("detail", detail),
+            ));
+        }
+        Ok(Some(RouterWatch {
+            state: RouterWatchState::Inactive,
+            outcome: None,
+            error: None,
+            notes,
+        }))
+    }
+
     async fn claude_watch(
         &self,
         liveness: Liveness,

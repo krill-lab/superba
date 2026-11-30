@@ -1877,8 +1877,27 @@ impl Switcher {
             .remotes
             .iter()
             .any(|t| superba_core::HostKind::of_target(t) == superba_core::HostKind::Wsl);
-        let router_on = router_override.unwrap_or(router_settings.enabled)
+        let mut router_on = router_override.unwrap_or(router_settings.enabled)
             && (request.targets.local || routes_wsl);
+        // Ticket 16234: router mode is stored as on, but the router behind it
+        // is gone (its service is not installed and nothing answers), so
+        // nothing brings it back and a route through it would only be blocked.
+        // A profile switch connects directly instead, says so, and stores
+        // router mode as off once it succeeded (like `SwitchIntent::Router`).
+        // An explicit router-on switch keeps the block; a router that is
+        // installed but down keeps it too (its service manager restarts it).
+        let router_gone = match router_override {
+            None if router_on => self.router_gone().await,
+            _ => None,
+        };
+        if let Some(detail) = &router_gone {
+            router_on = false;
+            draft.warn(
+                text("switch.warn.router_gone")
+                    .arg_text("site", site.name.clone())
+                    .arg("detail", detail.clone()),
+            );
+        }
 
         let mut dest = Dest {
             site: Some(site.clone()),
@@ -1890,6 +1909,8 @@ impl Switcher {
                 auth_mode: auth_override,
             }),
             codex_settings: Some(profile.codex_settings.clone()),
+            // Only a switch of this computer turns router mode off.
+            router_enabled_after: (router_gone.is_some() && request.targets.local).then_some(false),
             ..Dest::default()
         };
 

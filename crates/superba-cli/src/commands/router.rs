@@ -452,6 +452,11 @@ async fn watch(interval: u64, once: bool, rt: &Runtime, out: &mut Output) -> Res
         if let Some(e) = &tick.error {
             out.progress(text("cli.error.prefix").arg_text("error", e.to_text()))?;
         }
+        // What else the tick did: Claude Code moved back to its provider, a
+        // router mode with no router behind it turned off (ticket 16234).
+        for n in &tick.notes {
+            out.progress(n.text.clone())?;
+        }
         if once {
             out.value(&tick)?;
             return Ok(exit::OK);

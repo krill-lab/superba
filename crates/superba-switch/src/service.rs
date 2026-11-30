@@ -396,7 +396,7 @@ impl Switcher {
                     site = %site.id,
                     "plain HTTP is not confirmed: the site's providers leave the local router"
                 );
-                self.withdraw_from_router(&set, &site)
+                self.withdraw_from_router(&mut set, &site)
                     .await
                     .map_err(nothing_saved)?;
                 self.deps.profiles.save(&set).await?;
