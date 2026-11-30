@@ -1115,6 +1115,153 @@ mod tests {
         ));
     }
 
+    // The queue module of app 26.1120 (`Q4vP`, parenthesized factory), cut
+    // down to the two queue gates: `readServiceTier` inlines its helper, which
+    // reads `model/list` for the thread's model provider, the extra argument
+    // `getThreadModelProvider(r)` passes.
+    const QUEUE_1120: &str = r#"Q4vP:(function(e,t,n){this.x=function(e,{runtime:t},n,r){let i=null;return{async readServiceTier(r){for(;null!=i;)await i.catch(()=>void 0);return n(),async function(e,t,n,r,i){try{if(!await r())return null;let{data:l}=await e.sendRequest("model/list",{modelProvider:i,includeHidden:!0,cursor:null,limit:100},{priority:"critical"});return l.find(e=>e.model===n)??null}catch(e){return t.error("Failed to read saved service tier for request",{safe:{},sensitive:{error:e}}),null}}(e.requestClient,e.logger,e.getConversation(r)?.latestModel||null,async()=>{if("local"===e.getHostId()&&await t.isUsingCopilotInference())return!1;let n=await e.getAccount({priority:"critical"});return n.account?.type==="chatgpt"||n.account?.type==="amazonBedrock"},e.getThreadModelProvider(r))},async writeServiceTier(t,a){return 1}}},this.y={prepare:function(e,{settings:t,storage:n,filesystem:r,runtime:i},a,s,o){return async(l,u)=>{let d=u.submissionOptions,c=u.context.workPermissions,p=null!=c,h=d?.executionHostId??e.getHostId();let[I,E]=await Promise.all([(async()=>{if(null==d)return a(l);if(null==d.serviceTier)return null;let{account:t}=await e.getAccount({priority:"critical"});return t?.type==="chatgpt"||t?.type==="amazonBedrock"?d.serviceTier:null})(),1]);return I}}}})"#;
+
+    /// `module` (method form, `id(e,t,n){...}`) as a parenthesized factory
+    /// (`id:(function(e,t,n){...})`), and the function source in it.
+    fn parenthesized(module: &str) -> (String, String) {
+        let params = module.find('(').unwrap();
+        let function = format!("function{}", &module[params..]);
+        (format!("{}:({function})", &module[..params]), function)
+    }
+
+    #[test]
+    fn splits_parenthesized_factories_with_any_key() {
+        // A chunk of app 26.1120 holds one form only; both together work too.
+        let text = chunk(&[
+            "DrOk:(function(e,t){t.A={Dialog:\"Dialog-IruUQy\"}})",
+            "12:(function(e,t,n){n.d(t,{x:()=>\")}\"})})",
+            "\"a-b\":(function(e){return`})${e}`})",
+            "$q_1(e){}",
+        ]);
+        let f = chunk_factories(&text).unwrap();
+        assert_eq!(
+            f.iter()
+                .map(|f| (f.id(), f.key, f.source))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "DrOk".to_owned(),
+                    "DrOk",
+                    "function(e,t){t.A={Dialog:\"Dialog-IruUQy\"}}"
+                ),
+                (
+                    "12".to_owned(),
+                    "12",
+                    "function(e,t,n){n.d(t,{x:()=>\")}\"})}"
+                ),
+                ("a-b".to_owned(), "\"a-b\"", "function(e){return`})${e}`}"),
+                ("$q_1".to_owned(), "$q_1", "$q_1(e){}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn other_factory_shapes_are_not_split() {
+        // Forms no app build uses: refused rather than guessed, so a chunk with
+        // a gate in it gives no plan and the app runs unchanged.
+        for odd in [
+            "aa:(function(e){}",
+            "aa:(function(e){}))",
+            "aa:(function e(t){})",
+            "aa:(function (e){})",
+            "aa:(function*(e){})",
+            "aa:(async function(e){})",
+            "aa:((e,t)=>{})",
+            "aa:function(e){}",
+            "aa: (function(e){})",
+        ] {
+            let text = chunk(&["bb(e){}", odd]);
+            assert_eq!(chunk_factories(&text), None, "{odd}");
+        }
+        let (ui, _) = parenthesized(UI);
+        let broken = chunk(&[&ui[..ui.len() - 1], REQ, QUEUE]);
+        assert_eq!(
+            plan_from_chunks([("webview/assets/async/1.js", broken.as_str())])
+                .unwrap_err()
+                .reason,
+            "cannot split webview/assets/async/1.js"
+        );
+    }
+
+    #[test]
+    fn plans_the_1120_shapes() {
+        // ipV4 and most PAzX copies stay methods in 26.1120; the queue module
+        // and one requirements copy are parenthesized.
+        let (req, req_function) = parenthesized(&REQ.replace("cD34", "PAzX"));
+        let ui = UI.replace("aB12", "ipV4");
+        let a = chunk(&[&ui]);
+        let b = chunk(&[&req, QUEUE_1120]);
+        let plan = plan_from_chunks([("a.js", a.as_str()), ("b.js", b.as_str())]).unwrap();
+        let m = by_id(&plan);
+        assert_eq!(
+            m.keys().copied().collect::<Vec<_>>(),
+            ["PAzX", "Q4vP", "ipV4"]
+        );
+        assert_eq!(
+            m["Q4vP"].gates,
+            [GateKind::QueueDefault, GateKind::QueueExplicit]
+        );
+        // The fingerprint is what `toString` gives in the page: the function,
+        // without the key and the parentheses; the method keeps its key.
+        let queue_function = &QUEUE_1120["Q4vP:(".len()..QUEUE_1120.len() - 1];
+        assert!(queue_function.starts_with("function(e,t,n){") && queue_function.ends_with("}}}}"));
+        assert_eq!(
+            m["Q4vP"].original_len,
+            queue_function.encode_utf16().count()
+        );
+        assert_eq!(m["Q4vP"].original_fnv, fnv1a_utf16(queue_function));
+        assert_eq!(m["PAzX"].original_fnv, fnv1a_utf16(&req_function));
+        assert_eq!(m["ipV4"].original_fnv, fnv1a_utf16(&ui));
+        // The copy goes back in its own form.
+        let q = &m["Q4vP"].source;
+        assert!(
+            q.starts_with("Q4vP:(function(e,t,n){") && q.ends_with("}}}})"),
+            "{q}"
+        );
+        assert!(m["PAzX"].source.starts_with("PAzX:(function(e,t,n){"));
+        assert!(m["ipV4"].source.starts_with("ipV4(e,t,a){"));
+        assert!(q.contains(r#"return n.account?.type==="chatgpt"||n.account?.type==="amazonBedrock"||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),n.account?.type)===!0},e.getThreadModelProvider(r))},async writeServiceTier("#), "{q}");
+        assert!(q.contains(r#"return (t?.type==="chatgpt"||t?.type==="amazonBedrock"||h==="local"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{q}");
+        // Apart from the gates the copy is the original property.
+        let unpatched = q
+            .replace("||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),n.account?.type)===!0", "")
+            .replace("(t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"||h===\"local\"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference==\"function\"&&!(await i.isUsingCopilotInference()))", "t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"");
+        assert_eq!(unpatched, QUEUE_1120);
+        // The document script gets it as a property of its variant's object.
+        let script = super::super::document_script(&plan);
+        assert!(
+            script.contains("{Q4vP:(function(e,t,n){this.x="),
+            "{script}"
+        );
+    }
+
+    #[test]
+    fn the_model_provider_of_another_manager_is_refused() {
+        let other = QUEUE_1120.replace(
+            "},e.getThreadModelProvider(r))",
+            "},o.getThreadModelProvider(r))",
+        );
+        let text = chunk(&[UI, REQ, &other]);
+        let err = plan_from_chunks([("a.js", text.as_str())]).unwrap_err();
+        assert_eq!(
+            err.reason,
+            format!("queue_default: 0 matches, {NO_PREDICTIONS}")
+        );
+        // Another call in its place is not the provider argument either.
+        let other = QUEUE_1120.replace("},e.getThreadModelProvider(r))", "},e.getThreadModel(r))");
+        let text = chunk(&[UI, REQ, &other]);
+        let err = plan_from_chunks([("a.js", text.as_str())]).unwrap_err();
+        assert_eq!(
+            err.reason,
+            format!("queue_default: 0 matches, {NO_PREDICTIONS}")
+        );
+    }
+
     #[test]
     fn missing_or_duplicate_gates_give_no_plan() {
         let partial = chunk(&[UI, REQ]);
