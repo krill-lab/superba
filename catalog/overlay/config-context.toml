@@ -65,7 +65,9 @@ zh_basis = "91ed8d9c0e7512bf"
 en = "Render the context window and its hints as an agent.thread_hint tool output."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "31b3856d8f86cfea"
-zh = ""
+zh_name = "窗口信息以工具输出呈现"
+zh = "依据源码推断，开启 `token_budget` 时，把上下文窗口信息（代理名称、首个 / 当前 / 上一个上下文窗口 id）连同随附的用量提示，改为以 `agent.thread_hint` 工具输出的形式放入上下文，而不是带标记的开发者消息。默认 `false`；与 `enabled`、`use_history_notes_extension` 一样，设置本项不会让模型目录提供的预算默认值失效。"
+zh_basis = "31b3856d8f86cfea"
 
 ["config:features.token_budget.enabled"]
 en = ""

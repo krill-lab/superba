@@ -1,7 +1,7 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 33,
+  "serial": 34,
   "generated": "2026-11-30",
   "repo": "openai/codex",
   "latest": "0.172.0",
@@ -506,28 +506,28 @@
     },
     {
       "path": "overlay/config-apps.toml",
-      "sha256": "ed89fb9474379bc01cd1a7ef7eb735e6bd03a8473b701edc697dc530799b87db",
-      "size": 33342
+      "sha256": "65ee342291fe38b6b62791abbd0215911f731b6821b74b4722f27326ee996e40",
+      "size": 34194
     },
     {
       "path": "overlay/config-context.toml",
-      "sha256": "e7c97bec5361c5ddbb77f92b6e0ad961b65741c46471565b7ce9a3c888b14b78",
-      "size": 23162
+      "sha256": "3b34a8b057faf22d1fb4b303877f505aa2b0c10efe1c75a2636a69ba812ddced",
+      "size": 23653
     },
     {
       "path": "overlay/config-features.toml",
-      "sha256": "4273def5ad4aedeafd8c41eb022395892bfbb0081f9add3e454a5990bc9f0801",
-      "size": 55682
+      "sha256": "58d9378288453eacdcc7d5e598e25ba2e948c49cab5114b93c338315a51cd5a8",
+      "size": 62255
     },
     {
       "path": "overlay/config-interface.toml",
-      "sha256": "b15f5b7e4294339353fc7be633021dd2fe835ccf2f9005618e80e944a0a1fcd5",
-      "size": 116696
+      "sha256": "0ea7b70c8c12c6c441823a7569d7bd7618aa336eee46abc3eeab85265dd1de3c",
+      "size": 118436
     },
     {
       "path": "overlay/config-mcp.toml",
-      "sha256": "a3a6adef9900d95941e4443ca3cf44d7c0eefa7f8463a1f7f7bdc932e1f2fde8",
-      "size": 25237
+      "sha256": "addf2548918f4bac0b7ac298ab3df66df96826b03f78ebd8ee9be04647456791",
+      "size": 25332
     },
     {
       "path": "overlay/config-model.toml",
@@ -536,8 +536,8 @@
     },
     {
       "path": "overlay/config-other.toml",
-      "sha256": "8979dacebaf0c61b9682132776693d9f806cc27e94c74401c6de31cbfdf99d7b",
-      "size": 5489
+      "sha256": "bbf7680d3b2afbfa54e30c226a4f573dd9fc0b103031982cc89f3f6ce7aa0c48",
+      "size": 7935
     },
     {
       "path": "overlay/config-provider.toml",
@@ -546,8 +546,8 @@
     },
     {
       "path": "overlay/config-realtime.toml",
-      "sha256": "32d5738dae1b12d72a47795f271b4cd499320d744e974c0a0b172d6062406ca1",
-      "size": 7826
+      "sha256": "df2a95894f50be3c5dc7dc68a6f15961eddc88893e010867f358c7422b10ae48",
+      "size": 7995
     },
     {
       "path": "overlay/config-storage.toml",
@@ -561,13 +561,13 @@
     },
     {
       "path": "overlay/config-tools.toml",
-      "sha256": "9cd2707d8031e77cdfbd8892cf1bd299ed96374c470d70843a93474184326cb3",
-      "size": 21835
+      "sha256": "ea9cd494731cf9cc5115bacbef07fd3a9944a10a5303feb66e62ee5f977eeed5",
+      "size": 21982
     },
     {
       "path": "overlay/features.toml",
-      "sha256": "76415c89c376bab0c87012c061df6c98b4ad2e25e9c6b2d6f95ca5e542bc0f44",
-      "size": 75163
+      "sha256": "980a33499eb9c1f35796f8cf56dbe877798ca181ef4c18ceb7bcf242b54aea6f",
+      "size": 83813
     }
   ]
 }

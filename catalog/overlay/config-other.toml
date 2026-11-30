@@ -41,13 +41,17 @@ zh_basis = ""
 en = "Code Mode session settings."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "82e0fbf78d55425a"
-zh = ""
+zh_name = "代码模式会话设置"
+zh = "代码模式会话的设置，目前只有子项 `heartbeat_interval_s`。它与 `[features.code_mode]`（代码模式开关及超时等细项）是两个不同的表。"
+zh_basis = "82e0fbf78d55425a"
 
 ["config:code_mode.heartbeat_interval_s"]
 en = "Idle seconds between gRPC stream heartbeats. Zero (the default) disables them."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "ad0ca2791d4f0a92"
-zh = ""
+zh_name = "gRPC 心跳间隔"
+zh = "依据源码推断，Codex 通过 gRPC 连接代码模式宿主进程时，宿主的事件流空闲达到这么多秒就发送一次心跳，以免空闲连接被中断。单位为秒，默认 `0`，表示不发送心跳。"
+zh_basis = "ad0ca2791d4f0a92"
 
 ["config:daybreak"]
 en = "Default Daybreak preference for new threads and non-interactive turns."
@@ -76,40 +80,54 @@ zh_basis = "0f4c0c66d8d224e0"
 en = "Controls how Codex processes model responses."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "bb0785da68f492ae"
-zh = ""
+zh_name = "模型响应处理"
+zh = "控制 Codex 如何处理模型返回的响应，目前只有子项 `process_mode`（响应中的文本和工具调用何时开始处理）。"
+zh_basis = "bb0785da68f492ae"
 
 ["config:responses.process_mode"]
 en = "When to process response items, including text and tool calls. Defaults to `streaming`."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "a50f7d57ceeb4670"
-zh = ""
+zh_name = "响应处理时机"
+zh = "决定模型响应中的条目（文本、工具调用等）何时处理：`streaming`（默认）边接收边处理，`after_complete_response` 等整个响应结束后再按顺序处理。"
+zh_basis = "a50f7d57ceeb4670"
 
 ["config:responses.process_mode=after_complete_response"]
 en = "Process buffered items in order after the response completes, synchronous post-hooks finish, and any budget charges are posted."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "0ae03a0af3b034eb"
-zh = ""
+zh_name = "响应完成后处理"
+zh = "依据源码推断，先缓存响应中的条目，等响应结束、同步的后置钩子执行完并记入预算费用后，再按顺序处理，工具也在此时才开始运行；若用户在此期间插入了新输入，缓存中的工具调用不再执行。"
+zh_basis = "0ae03a0af3b034eb"
 
 ["config:responses.process_mode=streaming"]
 en = "Process items as they arrive. A tool can start before its response is complete."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "0e17ebcfe8fc2d3e"
-zh = ""
+zh_name = "流式处理"
+zh = "响应中的条目一到达就处理，工具调用可以在整个响应完成之前开始执行。默认值。"
+zh_basis = "0e17ebcfe8fc2d3e"
 
 ["config:rollout_trace"]
 en = "Capture limits for local rollout traces when recording is enabled."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "5db84766f06ed477"
-zh = ""
+zh_name = "会话追踪记录限额"
+zh = "依据源码推断，本地会话追踪记录（rollout trace）的存储上限，只在设置了环境变量 `CODEX_ROLLOUT_TRACE_ROOT`（追踪包的保存目录）时才会记录；一个主会话与其子代理共用同一份限额。子项 `max_bytes` 限制总大小，`max_payload_bytes` 限制单条内容。"
+zh_basis = "5db84766f06ed477"
 
 ["config:rollout_trace.max_bytes"]
 en = "Maximum bytes for the manifest, event log, and compressed payload shards. Defaults to 256 MiB."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "9ace33d16b015816"
-zh = ""
+zh_name = "追踪记录总大小上限"
+zh = "依据源码推断，一份追踪记录在磁盘上的总字节数上限，包括清单、事件日志和压缩后的内容分片，默认 256 MiB。接近上限时较大的内容会被省略或截断，事件日志也写满后不再记录新事件。"
+zh_basis = "9ace33d16b015816"
 
 ["config:rollout_trace.max_payload_bytes"]
 en = "Maximum uncompressed bytes retained per new body or separated value. Defaults to 64 MiB."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "de1044846b4c985c"
-zh = ""
+zh_name = "单条内容大小上限"
+zh = "依据源码推断，追踪记录中每条新内容（如请求体、工具结果）或拆分出的单个值最多保留的未压缩字节数，默认 64 MiB；超出部分被截断，并记下原始大小。"
+zh_basis = "de1044846b4c985c"

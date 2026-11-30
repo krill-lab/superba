@@ -143,7 +143,9 @@ zh_basis = "fd322b11a5de8d57"
 en = "Reviewer for this tool's approval prompts, overriding link-level and app-level settings."
 en_source = "openai/codex rust-v0.172.0: codex-rs/core/config.schema.json"
 en_hash = "89c40c3a03471cd2"
-zh = ""
+zh_name = "工具审批审核者"
+zh = "该工具发起的审批请求交给谁审核：`user`（用户）或 `auto_review`（自动审核子代理），优先于账号（`links`）、应用和 `_default` 的设置；工具先按原始名称匹配，找不到时再按标题匹配。组织要求对该模型强制自动审查或不允许所选审核者时，以组织要求为准。"
+zh_basis = "89c40c3a03471cd2"
 
 ["config:apps.<name>.tools.<name>.enabled"]
 en = "Whether this tool is enabled. `Some(true)` explicitly allows this tool."
@@ -229,7 +231,7 @@ en = "Check for updates to installed Git plugins from this marketplace when plug
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "5ea8247edbca0bae"
 zh_name = "市场插件自动更新"
-zh = "依据源码推断，为 `true` 时，列出插件时检查从该插件市场安装的 Git 插件是否有更新，默认 `false`。0.171.0-alpha.5 只解析并保留该值（以相同来源重新添加市场时保留，来源改变时丢弃），尚未见按它执行更新检查的代码。"
+zh = "依据源码推断，为 `true` 时，列出插件时检查从该插件市场安装的 Git 插件是否有更新，默认 `false`。截至 0.174.0-alpha.9 只解析并保留该值（以相同来源重新添加市场时保留，来源改变时丢弃），尚未见按它执行更新检查的代码。"
 zh_basis = "5ea8247edbca0bae"
 
 ["config:marketplaces.<name>.last_revision"]
@@ -424,7 +426,9 @@ zh_basis = "fd322b11a5de8d57"
 en = "Reviewer for this tool's approval prompts, overriding link-level and app-level settings."
 en_source = "openai/codex rust-v0.172.0: codex-rs/core/config.schema.json"
 en_hash = "89c40c3a03471cd2"
-zh = ""
+zh_name = "插件工具审批人"
+zh = "依据源码推断，为该插件应用中的单个工具选择 `user`（用户）或 `auto_review`（自动审查），优先于账号（`links`）和应用级审批人；工具先按原始名称匹配，找不到时再按标题匹配。仅在插件启用且被允许时生效，顶层 `apps` 中的同名设置优先；组织的强制审查和审批人限制仍然优先。"
+zh_basis = "89c40c3a03471cd2"
 
 ["config:plugins.<name>.apps.<name>.tools.<name>.enabled"]
 en = "Whether this tool is enabled. `Some(true)` explicitly allows this tool."

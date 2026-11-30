@@ -291,8 +291,8 @@ en = "Summarize tool calls and collapse completed turns in the full-screen trans
 en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
 en_hash = "caee65d23283d05b"
 zh_name = "折叠轮次详情"
-zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
-zh_basis = "dd66adb71c2f837f"
+zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。0.174.0-alpha.9 起默认 `true`，此前默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
+zh_basis = "caee65d23283d05b"
 
 ["config:tui.copy_on_select"]
 en = "Copy selected transcript, footer, or composer text when the mouse button is released. Defaults to `auto`: enabled except in direct terminals known to forward their native copy shortcut (Ghostty 1.2+, Kitty on macOS, Windows Terminal, and VS Code on Windows). Unknown terminals, Ghostty without a recognized version, and tmux/Zellij default to copying."
@@ -498,13 +498,17 @@ zh_basis = "d2e8ff2eff1cee8c"
 en = "Select the first task in the next group."
 en_source = "openai/codex rust-v0.172.0: codex-rs/core/config.schema.json"
 en_hash = "372b309ed9bcfe5f"
-zh = ""
+zh_name = "下一分组"
+zh = "在代理总览（Agent Command Center）中选中下一个分组的第一个任务。默认 `shift-down` 或 `shift-j`。"
+zh_basis = "372b309ed9bcfe5f"
 
 ["config:tui.keymap.agents.previous_group"]
 en = "Select the first task in the previous group."
 en_source = "openai/codex rust-v0.172.0: codex-rs/core/config.schema.json"
 en_hash = "4c13a7dfcf4e4e5f"
-zh = ""
+zh_name = "上一分组"
+zh = "在代理总览（Agent Command Center）中选中上一个分组的第一个任务。默认 `shift-up` 或 `shift-k`。"
+zh_basis = "4c13a7dfcf4e4e5f"
 
 ["config:tui.keymap.agents.rename"]
 en = "Rename the selected task."
@@ -755,7 +759,9 @@ zh_basis = "67d38a6e01371eb2"
 en = "Redo an undone composer edit."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "d700b2b8850e967a"
-zh = ""
+zh_name = "重做输入编辑"
+zh = "重做输入框中刚撤销的编辑。默认为撤销键加 `shift`：`alt-shift-z`（Windows 上为 `ctrl-shift-z`，macOS 另有 `shift-super-z`）和 `shift-f7`；某个默认键已被其他绑定或前导键占用时自动去掉。"
+zh_basis = "d700b2b8850e967a"
 
 ["config:tui.keymap.composer.submit"]
 en = "Submit the current composer draft."
@@ -777,7 +783,9 @@ zh_basis = "bbc6560ff872984a"
 en = "Undo the last edit to the composer draft."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "c539ab84221f1c4a"
-zh = ""
+zh_name = "撤销输入编辑"
+zh = "撤销对输入框草稿的上一次编辑。默认 `alt-z`（Windows 上为 `ctrl-z`，macOS 另有 `super-z`，即 `cmd-z`）和 `f7`；某个默认键已被其他绑定或前导键占用时自动去掉。"
+zh_basis = "c539ab84221f1c4a"
 
 ["config:tui.keymap.editor"]
 en = ""
@@ -941,7 +949,9 @@ zh_basis = "939152b8e04e338b"
 en = "Choose a saved environment for a new Cloud conversation."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "e9049c071c978ef3"
-zh = ""
+zh_name = "选择云端环境"
+zh = "依据源码推断，新会话将在 Codex Cloud 上运行、界面显示环境选择控件时，打开已保存环境的列表，为新的 Cloud 对话选择运行环境。默认 `leader e`（按前导键后再按 `e`），该组合已被其他绑定占用时不设默认。"
+zh_basis = "e9049c071c978ef3"
 
 ["config:tui.keymap.global.clear_terminal"]
 en = "Clear the terminal UI."
@@ -1353,7 +1363,9 @@ zh_basis = "2c25697eaa13da17"
 en = "Mark Markdown structure under the caret in transcript selection mode."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "f274db9be6c28bba"
-zh = ""
+zh_name = "标记 Markdown 块"
+zh = "依据源码推断，在对话记录的键盘选择模式中，把光标所在的 Markdown 块（如段落、列表、代码块或表格）整块标记为选区，再按一次取消标记。0.174.0-alpha.9 起默认 `m`；0.171.0 和 0.172.0 中默认 `leader v`（按前导键后再按 `v`），该组合已被其他绑定占用时不设默认。"
+zh_basis = "f274db9be6c28bba"
 
 ["config:tui.keymap.pager.page_down"]
 en = "Scroll down by one page."
@@ -2267,7 +2279,7 @@ en = 'Local status line selection. Set to "default" for built-in items or specif
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "ee936ee8c791848c"
 zh_name = "状态栏内容来源"
-zh = "依据源码推断，选择终端界面（TUI）状态栏的内容来源：字符串 `default` 表示使用内置状态栏项目，或写成含 `server` 和 `tool` 的表，指定由某个 MCP 服务器的工具提供。项目内 `.codex/config.toml` 和内置默认值中的该项会被忽略（仍校验格式），各配置层之间整体覆盖而不合并字段。0.171.0-alpha.5 只读取并保存该选择，尚未见按它渲染状态栏的代码。"
+zh = "依据源码推断，选择终端界面（TUI）状态栏的内容来源：字符串 `default` 表示内置状态栏项目，或写成含 `server` 和 `tool` 的表，由某个 MCP 服务器的工具提供；只有开启 `tui_extensions_statusline` 时才按 MCP 工具渲染，`/statusline` 中的选择会写回用户配置。项目内 `.codex/config.toml` 和内置默认值中的该项会被忽略，格式无效时按 `default` 处理，各配置层之间整体覆盖而不合并字段。"
 zh_basis = "ee936ee8c791848c"
 
 ["config:tui.status_line_provider.server"]
