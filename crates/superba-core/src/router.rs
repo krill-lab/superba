@@ -329,6 +329,41 @@ pub struct PriceSettings {
     pub overrides: BTreeMap<ProfileId, BTreeMap<String, PriceEntry>>,
 }
 
+impl PriceSettings {
+    /// Smallest price ratio accepted (typed, calibrated or loaded): one
+    /// millionth, the multiplier's resolution (× 0 is refused).
+    pub const MIN_RATIO: Multiplier = Multiplier::from_ppm(1);
+    /// Largest price ratio accepted: × 100 (support ticket 16234: a
+    /// calibration stored × 350,680,000 and every estimate showed hundreds of
+    /// millions of dollars).
+    pub const MAX_RATIO: Multiplier = Multiplier::from_ppm(100_000_000);
+
+    /// `ratio` is within [`PriceSettings::MIN_RATIO`]..=[`PriceSettings::MAX_RATIO`].
+    pub fn is_valid_ratio(ratio: Multiplier) -> bool {
+        (Self::MIN_RATIO..=Self::MAX_RATIO).contains(&ratio)
+    }
+
+    /// The ratio in effect for `profile`: the stored one when it is valid,
+    /// else × 1 (missing, or out of range and ignored).
+    pub fn ratio(&self, profile: &ProfileId) -> Multiplier {
+        self.ratio_by_profile
+            .get(profile)
+            .copied()
+            .filter(|r| Self::is_valid_ratio(*r))
+            .unwrap_or(Multiplier::ONE)
+    }
+
+    /// Stored ratios outside the valid range: ignored (× 1 is used) until the
+    /// user sets the ratio again.
+    pub fn invalid_ratios(&self) -> Vec<(ProfileId, Multiplier)> {
+        self.ratio_by_profile
+            .iter()
+            .filter(|(_, r)| !Self::is_valid_ratio(**r))
+            .map(|(p, r)| (p.clone(), *r))
+            .collect()
+    }
+}
+
 /// What [`crate::SwitchService::router_install`] configures.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouterInstallRequest {

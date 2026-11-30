@@ -17,7 +17,9 @@ use superba_gui::design::widgets::QuotePreview;
 use superba_gui::design::widgets::log_table::column_widths;
 use superba_gui::i18n::Tr;
 use superba_gui::pages::router::prices::{
-    calibrated_ratio, cost_lines, parse_ratio, ratio_of, with_ratio,
+    Calibration, MIN_CALIBRATION_ESTIMATE, MIN_CALIBRATION_REQUESTS, Suggestion, compare,
+    cost_lines, ignored_ratio_text, list_cost, parse_ratio, ratio_of, suggest, suggestion_text,
+    with_ratio,
 };
 use superba_gui::pages::router::requests::{self, ActiveCol, Col, Range};
 use superba_gui::pages::router::stats_line::{self, Sample};
@@ -622,18 +624,307 @@ fn price_ratios_parse_save_and_calibrate() {
             .ratio_by_profile
             .is_empty()
     );
-    // Billed $3, estimated $10 at x0.5 -> list estimate $20 -> ratio 0.15.
+    // Billed $3 against $20 at list price -> ratio 0.15.
     assert_eq!(
-        calibrated_ratio(
+        suggest(
             Usd::from_micros(3_000_000),
-            Usd::from_micros(10_000_000),
-            Multiplier::from_f64(0.5).unwrap()
+            Usd::from_micros(20_000_000),
+            MIN_CALIBRATION_REQUESTS
         ),
-        Multiplier::from_f64(0.15)
+        Suggestion::Ratio(Multiplier::from_f64(0.15).unwrap())
     );
     assert_eq!(
-        calibrated_ratio(Usd::ZERO, Usd::from_micros(1), Multiplier::ONE),
-        None
+        suggest(Usd::ZERO, Usd::from_micros(1), 100),
+        Suggestion::NoData
+    );
+}
+
+// Support ticket 16234: a calibration stored × 350,680,000 for Krill and every
+// estimate showed hundreds of millions of dollars.
+
+const DAY_MS: i64 = 86_400_000;
+
+/// 2026-11-24 00:00 UTC + `days` days + `hours` hours.
+fn at(days: i64, hours: i64) -> Timestamp {
+    let base = Timestamp::from_utc_date(2026, 11, 24).unwrap().as_millis();
+    Timestamp::from_millis(base + days * DAY_MS + hours * 3_600_000)
+}
+
+/// `t` + `ms` milliseconds.
+fn plus(t: Timestamp, ms: i64) -> Timestamp {
+    Timestamp::from_millis(t.as_millis() + ms)
+}
+
+/// gpt-x at $1.25 / $0.125 cached / $10 per 1M tokens.
+fn price_table() -> superba_core::PriceTable {
+    let mut t = superba_core::PriceTable {
+        rev: "2026-11-01".into(),
+        entries: BTreeMap::new(),
+    };
+    t.entries.insert(
+        "gpt-x".into(),
+        superba_core::PriceEntry {
+            input: Usd::from_dollars(1.25).unwrap(),
+            cached_input: Some(Usd::from_dollars(0.125).unwrap()),
+            output: Usd::from_dollars(10.0).unwrap(),
+            ..superba_core::PriceEntry::default()
+        },
+    );
+    t
+}
+
+/// A router request of Krill at `when`: 100,000 uncached input tokens and
+/// 10,000 output tokens of gpt-x ([`LIST`] at list price), stored with `cost`.
+fn routed(id: i64, when: Timestamp, cost: Usd) -> superba_core::RequestRow {
+    let mut r = rows()[0].clone();
+    r.id = id;
+    r.started_at = when;
+    r.member_id = ProfileId::new("krill");
+    r.model = Some("gpt-x".into());
+    r.upstream_model = None;
+    r.response_model = None;
+    r.service_tier_answered = None;
+    r.input_tokens = Some(100_000);
+    r.cached_tokens = Some(0);
+    r.cache_write_tokens = Some(0);
+    r.output_tokens = Some(10_000);
+    r.cost = Some(cost);
+    r.source = superba_core::RequestSource::Router;
+    r
+}
+
+/// One [`routed`] request at list price: $0.125 + $0.10.
+const LIST: Usd = Usd::from_micros(225_000);
+
+/// A 7-day bill (2026-11-24..30) with `bills[i]` for day `i`.
+fn bill(bills: [Option<f64>; 7]) -> superba_core::UsageReport {
+    superba_core::UsageReport {
+        site_id: superba_core::SiteId::new("krill"),
+        start: at(0, 0),
+        end: at(7, 0),
+        days: 7,
+        daily: bills
+            .iter()
+            .enumerate()
+            .map(|(i, b)| superba_core::DailyUsage {
+                start: at(i as i64, 0),
+                cost: b.map(|d| Usd::from_dollars(d).unwrap()),
+                ..superba_core::DailyUsage::default()
+            })
+            .collect(),
+        models: Vec::new(),
+        total_cost: None,
+        cost_source: None,
+        usage_available: true,
+        fetched_at: at(6, 12),
+        from_cache: false,
+        notice: None,
+    }
+}
+
+/// `n` requests on `day` from 01:00 on, ids from `day * 1000`.
+fn day_of(day: i64, n: i64, cost: Usd) -> Vec<superba_core::RequestRow> {
+    (0..n)
+        .map(|i| routed(day * 1000 + i, plus(at(day, 1), i), cost))
+        .collect()
+}
+
+fn calibrate(
+    usage: &superba_core::UsageReport,
+    rows: &[superba_core::RequestRow],
+    current: Multiplier,
+) -> Calibration {
+    let first = rows.iter().map(|r| r.started_at).min();
+    compare(
+        ProfileId::new("krill"),
+        "Krill".into(),
+        current,
+        usage,
+        rows,
+        first,
+        &price_table(),
+        &superba_core::PriceSettings::default(),
+    )
+}
+
+/// The ratio is capped as typed input is: at most × 100, above 0; a larger
+/// bill-to-estimate quotient is refused and the text says why, in both
+/// languages.
+#[test]
+fn calibrated_ratios_are_capped_like_typed_ones() {
+    assert_eq!(parse_ratio("100"), Multiplier::from_f64(100.0));
+    assert_eq!(parse_ratio("100.01"), None);
+    assert_eq!(parse_ratio("0.0000001"), None);
+    assert_eq!(parse_ratio("350680000"), None);
+    let enough = MIN_CALIBRATION_REQUESTS;
+    // Exactly × 100 is allowed, just above is not.
+    assert_eq!(
+        suggest(
+            Usd::from_micros(100_000_000),
+            Usd::from_micros(1_000_000),
+            enough
+        ),
+        Suggestion::Ratio(Multiplier::from_f64(100.0).unwrap())
+    );
+    let Suggestion::OutOfRange(r) = suggest(
+        Usd::from_micros(100_010_000),
+        Usd::from_micros(1_000_000),
+        enough,
+    ) else {
+        panic!("above × 100 must be refused");
+    };
+    assert!((r - 100.01).abs() < 1e-9);
+    // A bill far above what the router logged on a whole day.
+    let mut rows = vec![routed(1, at(0, 6), LIST)];
+    rows.extend(day_of(1, 30, LIST));
+    let usage = bill([Some(0.0), Some(1_000_000.0), None, None, None, None, None]);
+    let c = calibrate(&usage, &rows, Multiplier::ONE);
+    assert!(matches!(c.suggestion(), Suggestion::OutOfRange(_)), "{c:?}");
+    assert_eq!(c.ratio(), None);
+    for (locale, needle) in [
+        (Locale::ZhCn, "超出允许范围"),
+        (Locale::En, "outside the allowed range"),
+    ] {
+        let text = suggestion_text(&Tr::new(locale), &c);
+        assert!(text.contains(needle), "{text}");
+        assert!(text.contains("× 100"), "{text}");
+    }
+}
+
+/// The bill is compared only on days the router log covers whole: the days
+/// before the router carried the provider and the day it started (direct use
+/// in the morning) are left out, though the bill has costs for them.
+#[test]
+fn calibration_leaves_out_billed_days_before_the_router() {
+    // Router from day 2, 03:31 on; 30 requests a day on days 3 and 4.
+    let mut rows = vec![routed(1, plus(at(2, 3), 31 * 60_000), LIST)];
+    rows.extend(day_of(3, 30, LIST));
+    rows.extend(day_of(4, 30, LIST));
+    // $5 a day of direct use on days 0..2, then $2.025 (× 0.3 of $6.75) a day.
+    let usage = bill([
+        Some(5.0),
+        Some(5.0),
+        Some(5.0),
+        Some(2.025),
+        Some(2.025),
+        None,
+        None,
+    ]);
+    let c = calibrate(&usage, &rows, Multiplier::ONE);
+    let compared: Vec<&str> = c
+        .days
+        .iter()
+        .filter(|d| d.compared)
+        .map(|d| d.day.as_str())
+        .collect();
+    assert_eq!(compared, ["2026-11-27", "2026-11-28"]);
+    assert_eq!(c.billed, Usd::from_dollars(4.05).unwrap());
+    assert_eq!(c.estimated, Usd::from_micros(LIST.micros() * 60));
+    assert_eq!(c.requests, 60);
+    assert_eq!(c.ratio(), Multiplier::from_f64(0.3));
+    // The install day still lists its estimate, but is not compared.
+    let day2 = &c.days[2];
+    assert_eq!((day2.requests, day2.compared), (1, false));
+    // A day with a request the table cannot price is left out too.
+    let mut unpriced = routed(9999, at(4, 9), LIST);
+    unpriced.model = Some("unknown-model".into());
+    rows.push(unpriced);
+    let c = calibrate(&usage, &rows, Multiplier::ONE);
+    assert_eq!(c.compared_days(), 1);
+    assert_eq!(c.requests, 30);
+}
+
+/// The estimate is recomputed from tokens at list price (× 1), so neither the
+/// stored costs (computed with whatever ratio was in effect) nor the current
+/// ratio matter: calibrating twice in a row suggests the same ratio.
+#[test]
+fn calibrating_twice_does_not_compound() {
+    let usage = bill([None, Some(2.025), Some(2.025), None, None, None, None]);
+    let log = |cost: Usd| {
+        let mut rows = vec![routed(1, at(0, 20), cost)];
+        rows.extend(day_of(1, 30, cost));
+        rows.extend(day_of(2, 30, cost));
+        rows
+    };
+    let first = calibrate(&usage, &log(LIST), Multiplier::ONE);
+    let r = first.ratio().expect("a suggestion");
+    assert_eq!(r, Multiplier::from_f64(0.3).unwrap());
+    // Applied: the ratio in effect is × 0.3 and the rows of those days still
+    // hold their × 1 costs (stored costs are not changed). The old formula
+    // (billed × current ÷ stored) gave × 0.09 here, then × 0.027, …
+    let second = calibrate(&usage, &log(LIST), r);
+    assert_eq!(second.ratio(), Some(r));
+    assert_eq!(second.estimated, first.estimated);
+    // Rows recorded at × 0.3, or at the ticket's absurd ratio, do not move it.
+    let third = calibrate(&usage, &log(r.apply(LIST)), r);
+    assert_eq!(third.ratio(), Some(r));
+    let absurd = Multiplier::from_f64(350_680_000.0).unwrap().apply(LIST);
+    let fourth = calibrate(&usage, &log(absurd), Multiplier::ONE);
+    assert_eq!(fourth.ratio(), Some(r));
+    assert_eq!(
+        list_cost(
+            &routed(7, at(1, 0), absurd),
+            &ProfileId::new("krill"),
+            &price_table(),
+            &superba_core::PriceSettings::default()
+        ),
+        Some(LIST)
+    );
+}
+
+/// Too few requests or too small an estimate on the compared days: no
+/// suggestion, and the text says how much is needed.
+#[test]
+fn too_little_data_gives_no_suggestion() {
+    // The ticket: two requests on the day the router was installed.
+    let usage = bill([None, None, None, None, None, None, Some(2.03)]);
+    let rows = vec![
+        routed(1, plus(at(6, 3), 31 * 60_000), LIST),
+        routed(2, at(6, 4), LIST),
+    ];
+    let c = calibrate(&usage, &rows, Multiplier::ONE);
+    assert_eq!(c.suggestion(), Suggestion::NoData);
+    assert_eq!(c.ratio(), None);
+    // A whole day, but only 5 requests.
+    let usage = bill([None, Some(0.3), None, None, None, None, None]);
+    let mut rows = vec![routed(1, at(0, 12), LIST)];
+    rows.extend(day_of(1, 5, LIST));
+    let c = calibrate(&usage, &rows, Multiplier::ONE);
+    assert_eq!(c.suggestion(), Suggestion::TooLittle);
+    let zh = suggestion_text(&Tr::new(Locale::ZhCn), &c);
+    assert!(zh.contains("数据太少") && zh.contains("5 次请求"), "{zh}");
+    let en = suggestion_text(&Tr::new(Locale::En), &c);
+    assert!(en.contains("Too little data"), "{en}");
+    // Enough requests, but an estimate under the threshold.
+    assert_eq!(
+        suggest(
+            Usd::from_micros(100_000),
+            Usd::from_micros(MIN_CALIBRATION_ESTIMATE.micros() - 1),
+            1000
+        ),
+        Suggestion::TooLittle
+    );
+}
+
+/// A stored ratio out of range (what the ticket's calibration saved) is
+/// ignored: × 1 is used, the Models page says so, and the next save drops it.
+#[test]
+fn a_stored_absurd_ratio_is_ignored() {
+    let json = r#"{"prices": {"ratio_by_profile": {"krill": 350680000, "relay": 0.3}}}"#;
+    let s: RouterStatsSettings = serde_json::from_str(json).unwrap();
+    let krill = ProfileId::new("krill");
+    let relay = ProfileId::new("relay");
+    assert_eq!(ratio_of(&s, &krill), Multiplier::ONE);
+    assert_eq!(ratio_of(&s, &relay), Multiplier::from_f64(0.3).unwrap());
+    let zh = ignored_ratio_text(&Tr::new(Locale::ZhCn), &s, &krill).unwrap();
+    assert!(zh.contains("× 350680000") && zh.contains("已忽略"), "{zh}");
+    let en = ignored_ratio_text(&Tr::new(Locale::En), &s, &krill).unwrap();
+    assert!(en.contains("is ignored"), "{en}");
+    assert_eq!(ignored_ratio_text(&Tr::new(Locale::En), &s, &relay), None);
+    let next = with_ratio(&s, &relay, Multiplier::from_f64(0.4).unwrap());
+    assert_eq!(
+        next.prices.ratio_by_profile,
+        [(relay, Multiplier::from_f64(0.4).unwrap())].into()
     );
 }
 

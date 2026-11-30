@@ -52,12 +52,15 @@ pub fn quote<'a>(
     })
 }
 
-/// The ratio of `member` (1 when not set).
+/// The ratio of `member` (1 when not set, or when out of range: a router
+/// configuration written by an earlier Superba can still hold one,
+/// [`superba_core::PriceSettings::is_valid_ratio`]).
 pub fn ratio(prices: &PriceConfig, member: &str) -> Multiplier {
     prices
         .ratio_by_member
         .get(member)
         .copied()
+        .filter(|r| superba_core::PriceSettings::is_valid_ratio(*r))
         .unwrap_or(Multiplier::ONE)
 }
 
