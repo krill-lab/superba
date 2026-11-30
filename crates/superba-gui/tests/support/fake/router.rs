@@ -406,6 +406,11 @@ impl FakeService {
     pub fn edit_profiles(&self, f: impl FnOnce(&mut ProfileSet)) {
         f(&mut self.state().profiles);
     }
+
+    /// The stored profile set (router mode, members) as it is now.
+    pub fn state_profiles(&self) -> ProfileSet {
+        self.state().profiles.clone()
+    }
 }
 
 fn rows(fake: &FakeService) -> Vec<RequestRow> {

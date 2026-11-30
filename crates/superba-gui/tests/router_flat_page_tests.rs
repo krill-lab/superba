@@ -400,3 +400,36 @@ fn the_cooldowns_save_from_real_keys_and_a_focused_set_value_and_survive_a_reloa
         });
     }
 }
+
+#[test]
+fn router_mode_on_with_nothing_routed_says_so_and_turns_off_without_a_switch() {
+    // Ticket 16234: the page said "路由已关闭" and offered only a greyed-out
+    // 开启路由… while router mode was still on with no router behind it.
+    for locale in [Locale::ZhCn, Locale::En] {
+        let tr = Tr::new(locale);
+        let service = members();
+        service.edit_profiles(|set| set.settings.router.enabled = true);
+        let mut h = Harness::new([1280.0, 800.0], locale, service.clone(), true)
+            .min_height(Page::Router.min_height());
+        let mut state = State::default();
+        let f = h.until(
+            |ui, cx, out| router::show(ui, cx, &mut state, out),
+            |f| f.has("Backup provider") && f.has(&tr.t("router.banner.turn_off")),
+        );
+        let text = f.all_text();
+        assert!(f.has(&tr.t("router.banner.on_no_router")), "{text}");
+        assert!(!f.has(&tr.t("router.banner.off")), "{text}");
+        assert!(!f.has(&tr.t("router.banner.turn_on")), "{text}");
+        h.click_text(&f, &tr.t("router.banner.turn_off"));
+        let f = h.until(
+            |ui, cx, out| router::show(ui, cx, &mut state, out),
+            |_| !service.state_profiles().settings.router.enabled,
+        );
+        assert!(
+            !f.actions
+                .iter()
+                .any(|a| matches!(a, superba_gui::pages::Action::Plan(_))),
+            "no switch is planned"
+        );
+    }
+}

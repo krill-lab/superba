@@ -378,3 +378,33 @@ async fn the_router_backend_saves_members_and_installs_only_on_request() {
     let view = service.router_status().await.unwrap();
     assert!(view.settings.members.is_empty() && !view.installed);
 }
+
+#[tokio::test]
+async fn removing_the_last_member_turns_router_mode_off_and_turn_off_needs_no_switch() {
+    // Ticket 16234: router mode stayed on after the last member went, with no
+    // router behind it, and every switch to a key provider was blocked.
+    use superba_core::SwitchService;
+    use superba_gui::pages::router::backend::{RouterBackend, SystemRouter};
+
+    let service = std::sync::Arc::new(support::fake::FakeService::new(
+        support::fake::FakeOptions {
+            fast: true,
+            ..Default::default()
+        },
+    ));
+    service.edit_profiles(|set| {
+        set.settings.router.members = vec![ProfileId::new("krill")];
+        set.settings.router.enabled = true;
+    });
+    let backend = SystemRouter::for_service(service.clone());
+    assert!(!service.router_status().await.unwrap().installed);
+    backend.remove_member("krill".into()).await.unwrap();
+    let view = service.router_status().await.unwrap();
+    assert!(view.settings.members.is_empty());
+    assert!(!view.settings.enabled, "nothing is left to route through");
+
+    // 关闭路由… while nothing is routed only stores router mode as off.
+    service.edit_profiles(|set| set.settings.router.enabled = true);
+    backend.turn_off().await.unwrap();
+    assert!(!service.profile_set().await.unwrap().settings.router.enabled);
+}

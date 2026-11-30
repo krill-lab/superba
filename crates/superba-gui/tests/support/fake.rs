@@ -2669,10 +2669,12 @@ impl SwitchService for FakeService {
         ))
     }
 
-    async fn router_set_enabled(&self, _: bool) -> superba_core::Result<superba_core::RouterView> {
-        Err(superba_core::Error::not_implemented(
-            "SwitchService::router_set_enabled",
-        ))
+    async fn router_set_enabled(
+        &self,
+        enabled: bool,
+    ) -> superba_core::Result<superba_core::RouterView> {
+        self.state().profiles.settings.router.enabled = enabled;
+        self.router_status().await
     }
 
     async fn router_fall_back(

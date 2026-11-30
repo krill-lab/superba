@@ -648,6 +648,31 @@ async fn sidebar_badges_come_from_the_shells_own_data() {
         .settings
         .router
         .enabled = true;
+    // Ticket 16234: router mode alone (the official login, or no router
+    // behind it) routes nothing, and the dot says "Codex is routed".
+    assert!(
+        !shell_badges(&tr, &data)
+            .iter()
+            .any(|(page, ..)| *page == Page::Router),
+        "router mode on, Codex direct: no router dot"
+    );
+    let router = url::Url::parse("http://127.0.0.1:18294/backend-api/codex").unwrap();
+    {
+        let o = data.overview.value.as_mut().unwrap();
+        o.router_base_url = Some(router.clone());
+        let config = o.config.as_mut().expect("the fake reads a configuration");
+        config.openai_base_url = Some(router.to_string());
+        config.model_provider = None;
+        config.handed_off = None;
+        config.active = Some(superba_core::ActiveState {
+            profile_id: Some(superba_core::ProfileId::new("krill")),
+            site_id: None,
+            line_id: None,
+            auth_mode: Some(superba_core::AuthMode::ApiKey),
+            generation: 1,
+            applied_at: superba_core::Timestamp(0),
+        });
+    }
 
     let badges = shell_badges(&tr, &data);
     let find = |p: Page| badges.iter().find(|(page, ..)| *page == p).cloned();
