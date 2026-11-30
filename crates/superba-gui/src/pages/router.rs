@@ -117,6 +117,8 @@ enum Op {
     Uninstall,
     /// Start (or repair) the service, then plan turning router mode on.
     Start,
+    /// Store router mode as off while Codex does not go through the router.
+    TurnOff,
     /// Save the failover and recovery rules.
     Failover,
 }
@@ -371,6 +373,14 @@ impl State {
     /// enable`, turning it on first starts (or repairs) the service when the
     /// router is not answering, so the plan is not blocked by a stopped router.
     fn switch_mode(&mut self, cx: &Cx<'_>, on: bool, out: &mut Vec<Action>) {
+        if !on && stored_on_only(cx) {
+            // Nothing goes through the router, so nothing is switched: only
+            // the stored mode goes off, like `spb router disable`. A router-off
+            // switch would move an official login to a key provider, or fail
+            // without a key-based profile (ticket 16234).
+            self.start(cx, Op::TurnOff, |b| b.turn_off());
+            return;
+        }
         let Ok(request) = backend::mode_request(cx, on) else {
             return;
         };
@@ -454,6 +464,13 @@ pub fn mode(cx: &Cx<'_>) -> Mode {
         cx.data.router_enabled(),
         overview.and_then(|o| o.router_base_url.as_ref()),
     )
+}
+
+/// Router mode is stored as on, but Codex does not go through the router
+/// (the official login, or a router mode left on without a router behind it,
+/// ticket 16234): the page says so and turning it off only stores it as off.
+pub fn stored_on_only(cx: &Cx<'_>) -> bool {
+    cx.data.router_enabled() && matches!(mode(cx), Mode::Direct | Mode::Local { .. })
 }
 
 /// The router's loopback address for the banner.
@@ -602,13 +619,19 @@ pub fn switch_kind(on: bool, ready: bool) -> ButtonKind {
 /// section's fix is, and this button is a disabled secondary one. Turning off
 /// is secondary.
 fn switch_button(ui: &mut Ui, cx: &Cx<'_>, state: &mut State, out: &mut Vec<Action>) {
-    let on = mode(cx).is_router();
+    // Router mode stored as on with nothing routed is turned off here too
+    // (ticket 16234: the page offered only a greyed-out 开启路由…).
+    let stored_only = stored_on_only(cx);
+    let on = mode(cx).is_router() || stored_only;
     let members = eligibility::has_members(cx, state);
     let eligible = eligibility::has_eligible_member(cx, state);
     let request = backend::mode_request(cx, !on);
     let ready = on || ready(cx, state);
     let enabled = request.is_ok() && !cx.busy && state.op.is_none() && ready;
-    let starting = state.op.as_ref().is_some_and(|(op, _)| *op == Op::Start);
+    let starting = state
+        .op
+        .as_ref()
+        .is_some_and(|(op, _)| matches!(op, Op::Start | Op::TurnOff));
     let label = cx.tr.t(if on {
         "router.banner.turn_off"
     } else {
@@ -623,6 +646,7 @@ fn switch_button(ui: &mut Ui, cx: &Cx<'_>, state: &mut State, out: &mut Vec<Acti
         Err(key) => cx.tr.t(key),
         Ok(_) if !members && !on => cx.tr.t("router.needs_member"),
         Ok(_) if !eligible && !on => cx.tr.t("router.eligibility.none"),
+        Ok(_) if stored_only => cx.tr.t("router.banner.turn_off_stored_hint"),
         Ok(_) => cx.tr.t("router.preview_hint"),
     };
     if response
@@ -642,6 +666,19 @@ pub(super) fn status_line(ui: &mut Ui, cx: &Cx<'_>, state: &State) {
     let (status, line) = if mode.is_router() {
         let addr = address(state, &mode);
         (Status::Ok, cx.tr.f("router.banner.on", &[("addr", &addr)]))
+    } else if stored_on_only(cx) {
+        // Router mode is on, but Codex connects directly: the real state, and
+        // whether a router is there for the next switch (ticket 16234).
+        let running = state.snapshot.as_ref().is_some_and(|s| s.live.is_ok());
+        if running {
+            let addr = address(state, &mode);
+            (
+                Status::Idle,
+                cx.tr.f("router.banner.on_direct", &[("addr", &addr)]),
+            )
+        } else {
+            (Status::Warn, cx.tr.t("router.banner.on_no_router"))
+        }
     } else if let Mode::Local { address } = &mode {
         (
             Status::Idle,

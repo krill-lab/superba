@@ -2489,11 +2489,12 @@ pub fn router_settings_changed(
 }
 
 /// Sidebar badges computed from the shell's own data (UX §2.1): the router dot
-/// while Codex is routed, the number of hosts with unsynced settings, a dot when
+/// while Codex is routed (what the Router page shows as on, not router mode
+/// alone: ticket 16234), the number of hosts with unsynced settings, a dot when
 /// an app or Codex update is available. Each with its translated tooltip.
 pub fn shell_badges(tr: &Tr, data: &Data) -> Vec<(Page, pages::NavBadge, String)> {
     let mut out = Vec::new();
-    if data.router_enabled() {
+    if data.codex_routed() {
         out.push((
             Page::Router,
             pages::NavBadge::Dot(Status::Ok),

@@ -59,6 +59,11 @@ pub trait RouterBackend: Send + Sync {
     fn restart(&self) -> BoxFut<()>;
     /// Remove the service and the router's files (refused while Codex is routed).
     fn uninstall(&self) -> BoxFut<()>;
+    /// Store router mode as off without a switch (Codex does not go through
+    /// the router; `spb router disable` does the same).
+    fn turn_off(&self) -> BoxFut<()> {
+        Box::pin(async { Err(Error::not_implemented("turning router mode off")) })
+    }
 }
 
 /// The production backend.
@@ -518,11 +523,20 @@ impl RouterBackend for SystemRouter {
             let members = with_member(&view.settings.members, &ProfileId::new(&id), false);
             if members.is_empty() {
                 // The last member: an installed router goes away (refused while
-                // Codex goes through it); the empty list is saved either way.
+                // Codex goes through it); the empty list is saved either way,
+                // and router mode goes off with it, since nothing is left to
+                // route Codex through (ticket 16234). While Codex still goes
+                // through a router that is not installed, router mode stays
+                // on until the watchdog or a router-off switch moves Codex.
                 if view.installed {
                     this.service.router_uninstall().await?;
                 }
-                this.save_members(members).await
+                let mut settings = this.service.profile_set().await?.settings;
+                settings.router.members = members;
+                if !view.codex_routed {
+                    settings.router.enabled = false;
+                }
+                this.service.save_settings(settings).await
             } else {
                 this.change_members(members).await
             }
@@ -544,5 +558,10 @@ impl RouterBackend for SystemRouter {
     fn uninstall(&self) -> BoxFut<()> {
         let this = self.clone_parts();
         Box::pin(async move { this.service.router_uninstall().await.map(|_| ()) })
+    }
+
+    fn turn_off(&self) -> BoxFut<()> {
+        let service = self.service.clone();
+        Box::pin(async move { service.router_set_enabled(false).await.map(|_| ()) })
     }
 }

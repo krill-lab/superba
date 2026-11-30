@@ -858,11 +858,17 @@ async fn handle(
                         | superba_core::RouterWatchState::Moved { .. }
                 )
             );
+            // What else the tick did (Claude Code moved back to its provider,
+            // a router mode with no router behind it turned off: ticket
+            // 16234) changed stored settings the window must not save back.
+            let noted = matches!(&result, Ok(w) if !w.notes.is_empty());
             out.send(Reply::RouterWatch(result));
             if switched {
                 // The fallback switch, or the switch to the router's new port,
                 // changed the configuration.
                 switches.fetch_add(1, Ordering::SeqCst);
+            }
+            if switched || noted {
                 let (o, p) = tokio::join!(service.overview(), service.profile_set());
                 out.send(Reply::Profiles(p));
                 out.send(Reply::Overview(o));

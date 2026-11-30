@@ -664,6 +664,21 @@ impl Data {
             .is_some_and(|p| p.settings.router.enabled)
     }
 
+    /// Codex goes through the local router now: the saved router mode, the
+    /// applied authentication and the live base URL agree (what the Router
+    /// page shows as on). Router mode alone is not enough: the official
+    /// login is never routed, and a router mode left on without a router
+    /// behind it routes nothing (ticket 16234).
+    pub fn codex_routed(&self) -> bool {
+        let overview = self.overview.value.as_ref();
+        router::model::Mode::from_config(
+            overview.and_then(|o| o.config.as_ref()),
+            self.router_enabled(),
+            overview.and_then(|o| o.router_base_url.as_ref()),
+        )
+        .is_router()
+    }
+
     /// The settings diff of `plan_id`, when it has arrived.
     pub fn plan_settings_for(&self, plan_id: &str) -> Option<&superba_core::PlanSettings> {
         self.plan_settings
