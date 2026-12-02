@@ -280,11 +280,18 @@ zh = "一个固定请求头：键为请求头名称，值为请求头内容。"
 zh_basis = ""
 
 ["config:mcp_servers.<name>.http_headers_helper"]
-en = ""
-en_hash = ""
+en = "Local shell command that prints a JSON object of HTTP headers. If the same entry sets http_headers_helper_env_vars (even to []), use an unquoted absolute executable path instead (ending in .exe on Windows)."
+en_source = "openai/codex rust-v0.174.0-alpha.17: codex-rs/core/config.schema.json"
+en_hash = "30e335ade8de6521"
 zh_name = "动态请求头命令"
 zh = "仅本机 HTTP 服务器可用的 shell 命令，运行后应输出一个 JSON 对象作为动态请求头。请求被服务器以 401 或 403 拒绝时会重新运行一次以刷新请求头；命令行可能被本机其他进程看到，不要在其中写入凭据。"
 zh_basis = ""
+
+["config:mcp_servers.<name>.http_headers_helper_env_vars"]
+en = "Extra host environment variables to pass to the helper. A nonempty list requires the URL and absolute helper path in the same user or administrator entry. Set an empty list to clear an inherited grant. Revocation applies to new sessions and to open threads after a successful MCP configuration reload."
+en_source = "openai/codex rust-v0.174.0-alpha.17: codex-rs/core/config.schema.json"
+en_hash = "5361f44261928d13"
+zh = ""
 
 ["config:mcp_servers.<name>.name"]
 en = "Legacy display-name field accepted for backward compatibility."

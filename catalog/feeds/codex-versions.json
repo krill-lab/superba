@@ -2,6 +2,20 @@
   "format": 1,
   "releases": [
     {
+      "version": "0.173.0",
+      "tag": "rust-v0.173.0",
+      "date": 1796173706000,
+      "prerelease": false,
+      "sha256": {
+        "aarch64-apple-darwin": "128aac3bc103ec9bceb98245b3354d3feb064291d80ee4895753b9174ef6e13c",
+        "aarch64-pc-windows-msvc": "4c845565626fd8d679e57c91c5af10db175b007e384cea67faed229bf2e3e94d",
+        "aarch64-unknown-linux-musl": "607daed39194a57a0ce487e8dd201004c7648e2a07e7bda7d03a275f03e1a24c",
+        "x86_64-apple-darwin": "9e8538d101268d503e3659beb38ffc77d07cae583e46cfdda7d897ca21d780c6",
+        "x86_64-pc-windows-msvc": "898c1f28feb61d663993a101c2f63c6880fa8922e87e0933cfa3e88f7479f9c0",
+        "x86_64-unknown-linux-musl": "9ea3669c8878de6578d8ad86653362d9f06b2bc285247a15857a7f845ce13dec"
+      }
+    },
+    {
       "version": "0.172.0",
       "tag": "rust-v0.172.0",
       "date": 1795474118000,

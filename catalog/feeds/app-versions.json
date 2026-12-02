@@ -2,6 +2,10 @@
   "format": 1,
   "releases": [
     {
+      "version": "26.1123.91003",
+      "store_product_id": "9PLM9XGG6VKS"
+    },
+    {
       "version": "26.1120.50957",
       "date": 1795546028000,
       "bundled_codex": "0.171.0-alpha.13.2",

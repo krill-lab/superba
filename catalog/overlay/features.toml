@@ -205,6 +205,11 @@ zh_name = "代码模式"
 zh = "启用 JavaScript 代码模式：模型不再逐个直接调用工具，而是编写 JavaScript，在独立的代码模式宿主进程中通过 `exec` / `wait` 组合调用工具。模型元数据声明了工具模式时以模型为准，模型未声明支持时会警告可能降低效果；超时等细项在 `[features.code_mode]` 下配置。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:code_mode_all_tools_schema"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:code_mode_buffered_exec"]
 en = ""
 en_hash = ""

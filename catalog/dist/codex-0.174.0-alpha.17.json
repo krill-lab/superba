@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.174.0-alpha.9",
+  "codex_version": "0.174.0-alpha.17",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.174.0-alpha.9",
-    "commit": "8ff9ca844c06750a426000e81dcf21d7355263f2",
+    "tag": "rust-v0.174.0-alpha.17",
+    "commit": "097a2c3a077df104c771fd85e4707ed8030b0579",
     "prerelease": true,
     "files": {
-      "codex-rs/core/config.schema.json": "9cfd25de88eb3a5cccb79768da0d91461d839a7a",
+      "codex-rs/core/config.schema.json": "fc3683c65bc1e12e532866a69e3557251f27b208",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "1cc5025b755b61b0f3a0d4f1272b9e3f0288b1b0"
+      "codex-rs/features/src/lib.rs": "69554bf7c6d8b3f843eac55ce227b349ebc8488c"
     }
   },
   "config_keys": [
@@ -1455,6 +1455,13 @@
       "description": "Maximum UTF-8 bytes per rendered tool input type, with a 16,000-byte minimum and default. For ordinary MCP tools, this is also at least their server's explicitly configured input limit."
     },
     {
+      "path": "features.code_mode_all_tools_schema",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.code_mode_buffered_exec",
       "kind": "boolean",
       "types": [
@@ -2444,6 +2451,48 @@
         "object"
       ],
       "definition": "GuardianV3HousekeeperConfigToml"
+    },
+    {
+      "path": "features.guardianv3.housekeeper.batch_limit",
+      "kind": "union",
+      "types": [
+        "object"
+      ],
+      "description": "Size limit for one routing batch. Defaults to 100,000 estimated tokens.",
+      "definition": "GuardianV3HousekeeperBatchLimit",
+      "discriminator": "mode"
+    },
+    {
+      "path": "features.guardianv3.housekeeper.batch_limit.limit",
+      "kind": "integer",
+      "types": [
+        "integer"
+      ],
+      "format": "uint32",
+      "minimum": 1.0,
+      "variant_of": [
+        "features.guardianv3.housekeeper.batch_limit:mode=tokens",
+        "features.guardianv3.housekeeper.batch_limit:mode=messages"
+      ]
+    },
+    {
+      "path": "features.guardianv3.housekeeper.batch_limit.mode",
+      "kind": "enum",
+      "types": [
+        "string"
+      ],
+      "enum_values": [
+        {
+          "value": "tokens"
+        },
+        {
+          "value": "messages"
+        }
+      ],
+      "variant_of": [
+        "features.guardianv3.housekeeper.batch_limit:mode=tokens",
+        "features.guardianv3.housekeeper.batch_limit:mode=messages"
+      ]
     },
     {
       "path": "features.guardianv3.housekeeper.batch_timeout_ms",
@@ -5073,6 +5122,17 @@
       "types": [
         "string"
       ],
+      "description": "Local shell command that prints a JSON object of HTTP headers. If the same entry sets http_headers_helper_env_vars (even to []), use an unquoted absolute executable path instead (ending in .exe on Windows).",
+      "under_map": true
+    },
+    {
+      "path": "mcp_servers.<name>.http_headers_helper_env_vars",
+      "kind": "array",
+      "types": [
+        "array"
+      ],
+      "items": "string",
+      "description": "Extra host environment variables to pass to the helper. A nonempty list requires the URL and absolute helper path in the same user or administrator entry. Set an empty list to clear an inherited grant. Revocation applies to new sessions and to open threads after a successful MCP configuration reload.",
       "under_map": true
     },
     {
@@ -8586,6 +8646,31 @@
       "description": "Deselect read-only transcript or footer text after Copy on select confirms delivery. Editable composer selections remain visible. Defaults to `false` and has no effect when Copy on select is off."
     },
     {
+      "path": "tui.default_cloud_environments",
+      "kind": "map",
+      "types": [
+        "object"
+      ],
+      "schema_default": {},
+      "description": "Preferred saved Cloud environment IDs, indexed by project and local user identity. Read from the user configuration only."
+    },
+    {
+      "path": "tui.default_cloud_environments.<name>",
+      "kind": "map",
+      "types": [
+        "object"
+      ],
+      "under_map": true
+    },
+    {
+      "path": "tui.default_cloud_environments.<name>.<name>",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true
+    },
+    {
       "path": "tui.default_hosts",
       "kind": "map",
       "types": [
@@ -11752,6 +11837,14 @@
       "rustdoc": "Enable JavaScript code mode backed by the standalone host process."
     },
     {
+      "key": "code_mode_all_tools_schema",
+      "config_path": "features.code_mode_all_tools_schema",
+      "variant": "CodeModeAllToolsSchema",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Expose a separate TypeScript signature for each tool in ALL_TOOLS."
+    },
+    {
       "key": "code_mode_buffered_exec",
       "config_path": "features.code_mode_buffered_exec",
       "variant": "CodeModeBufferedExec",
@@ -11867,9 +11960,9 @@
       "key": "command_sessions_world_state",
       "config_path": "features.command_sessions_world_state",
       "variant": "CommandSessionsWorldState",
-      "stage": "under_development",
+      "stage": "removed",
       "default_enabled": false,
-      "rustdoc": "Publish retained command sessions through incremental world state."
+      "rustdoc": "Removed compatibility flag. World state always tracks retained command sessions."
     },
     {
       "key": "compact_filesystem_context",
@@ -12132,7 +12225,7 @@
       "config_path": "features.gateway_setup_wizard",
       "variant": "GatewaySetupWizard",
       "stage": "stable",
-      "default_enabled": false,
+      "default_enabled": true,
       "rustdoc": "Offer custom gateway setup during TUI sign-in onboarding."
     },
     {
@@ -12140,7 +12233,7 @@
       "config_path": "features.gcp_setup_wizard",
       "variant": "GcpSetupWizard",
       "stage": "stable",
-      "default_enabled": false,
+      "default_enabled": true,
       "rustdoc": "Offer Google Cloud Vertex AI setup during TUI sign-in onboarding."
     },
     {
@@ -12203,9 +12296,9 @@
       "key": "guardian_native_action_framing",
       "config_path": "features.guardian_native_action_framing",
       "variant": "GuardianNativeActionFraming",
-      "stage": "under_development",
+      "stage": "removed",
       "default_enabled": false,
-      "rustdoc": "Frame the current native agent call as a distinct Guardian approval request."
+      "rustdoc": "Removed compatibility flag. Native MAv2 reviews frame the pending call automatically."
     },
     {
       "key": "guardian_native_multi_agent_history",
