@@ -701,7 +701,8 @@ def gui(run, page, theme, lang, log, size=GUI_SIZE):
 def xshot(run, name, size=GUI_SIZE):
     """Screenshot of the Superba window (top-left GUI_SIZE of the screen; there is
     no window manager, the desktop app's window lies behind it)."""
-    path = run.out / "screens" / f"{name}.png"
+    # Page ids may hold ':' and '/' (superba:/import): one flat file name.
+    path = run.out / "screens" / (re.sub(r"[^A-Za-z0-9._-]+", "-", name) + ".png")
     path.parent.mkdir(exist_ok=True)
     subprocess.run(["scrot", "-o", str(path)], env=run.base_env(), check=False)
     try:

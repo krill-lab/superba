@@ -1005,7 +1005,9 @@ def s21(run):
     c.ok(res["rc"] == 0 and "Full restart" in res["all"] and same_file(exe, sbin),
          f"spb codex pin {PIN_VERSION}: full restart, app-server /proc/<pid>/exe = {exe} [{res['log']}]")
     env_main = infra.environ(main)
-    c.ok(env_main.get("CODEX_CLI_PATH") == str(sbin), "the app was launched with CODEX_CLI_PATH = the store binary")
+    # The same file, whichever spelling of the home (the run's /tmp link or its real path).
+    c.ok(same_file(env_main.get("CODEX_CLI_PATH"), str(sbin)),
+         f"the app was launched with CODEX_CLI_PATH = the store binary ({env_main.get('CODEX_CLI_PATH')})")
     since = time.time()
     line, e = app_turn(run, "E2E-PIN1")
     ro, meta = newest_session_meta(run, "E2E-PIN1", since)

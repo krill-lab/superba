@@ -73,31 +73,51 @@ def send_visible(run, prompt):
     acall(_with_cdp(run, go))
 
 
+QUESTIONS = ("In one sentence, what does a binary search do?",
+             "In one sentence, what is a hash table good for?",
+             "In one sentence, why do databases use indexes?")
+
+
 def prediction_round(run, c, mode, marker):
     """A turn in a new chat, then the composer's prediction: the sample request
-    on a line, the ghost text, and Tab accepting it."""
-    new_chat(run)
-    since = time.time()
-    send_visible(run, f"{marker}: In one sentence, what does a binary search do?")
-    line, e = wait_turn(run, marker, since)
-    c.ok(e.get("status") == 200, f"{mode}: the turn went through line {line}: {fmt(e)}")
-    try:
-        sample = infra.wait_for(f"{mode}: the prediction request", lambda: sample_posts(run, since), 120)[-1]
-    except TimeoutError:
-        sample = None
-    st = page_state(run).get("predictions") or {}
-    c.ok(sample is not None and sample.get("status") == 200 and sample.get("originator") == "Codex Desktop",
-         f"{mode}: the app-server sent the prediction request (thread/sample with the prediction prompt) through "
-         f"line {sample and sample.get('line')}: {fmt(sample) if sample else None}; page state {json.dumps(st, ensure_ascii=False)}")
+    on a line, the ghost text, and Tab accepting it. The prediction prompt lets
+    the model abstain (no suggestion is shown then): up to three chats with
+    other questions until one gets a suggestion."""
 
     def ghost():
         return acall(_with_cdp(run, lambda cc: cc.eval(GHOST_JS))) or None
 
-    try:
-        text = infra.wait_for(f"{mode}: the ghost text in the composer", ghost, 90)
-    except TimeoutError:
-        text = None
-    st = page_state(run).get("predictions") or {}
+    def preds():
+        return page_state(run).get("predictions") or {}
+
+    for attempt, question in enumerate(QUESTIONS, 1):
+        tag = marker if attempt == 1 else f"{marker}{attempt}"
+        before = preds()
+        new_chat(run)
+        since = time.time()
+        send_visible(run, f"{tag}: {question}")
+        line, e = wait_turn(run, tag, since)
+        try:
+            sample = infra.wait_for(f"{mode}: the prediction request", lambda: sample_posts(run, since), 120)[-1]
+        except TimeoutError:
+            sample = None
+        # Wait for the answer of Superba's service: a suggestion or an abstention.
+        try:
+            infra.wait_for(f"{mode}: the prediction's outcome", lambda: ghost() or (
+                preds().get("abstained", 0) > before.get("abstained", 0)
+                or preds().get("failed", 0) > before.get("failed", 0)), 90)
+        except TimeoutError:
+            pass
+        text = ghost()
+        st = preds()
+        abstained = st.get("abstained", 0) > before.get("abstained", 0)
+        if text or not abstained or attempt == len(QUESTIONS):
+            break
+        c.info(f"{mode}: the model abstained after {tag} (no suggestion; the prompt allows it): {json.dumps(st, ensure_ascii=False)}; another chat")
+    c.ok(e.get("status") == 200, f"{mode}: the turn went through line {line}: {fmt(e)}")
+    c.ok(sample is not None and sample.get("status") == 200 and sample.get("originator") == "Codex Desktop",
+         f"{mode}: the app-server sent the prediction request (thread/sample with the prediction prompt) through "
+         f"line {sample and sample.get('line')}: {fmt(sample) if sample else None}; page state {json.dumps(st, ensure_ascii=False)}")
     png = shot(run, f"s24-{mode}-ghost")
     c.ok(bool(text) and st.get("suggested", 0) >= 1 and page_state(run).get("forced", 0) > 0,
          f"{mode}: the composer shows the prediction {text!r} (Superba's service: {json.dumps(st, ensure_ascii=False)}) [{png}]")
