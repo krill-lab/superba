@@ -7,6 +7,9 @@ number; the minor number changes only for breaking changes.
 
 ## [Unreleased]
 
+### Changed
+- Codex settings catalog up to Codex 0.175.0-alpha.14, with 0.173.0 and the 0.173.0-alpha.4.1 bundled in ChatGPT 26.1123 (catalog serial 37, feeds serial 18). All 1226 settings and feature flags have current Chinese names and explanations; new ones include `tui.max_conversation_width`, `tui.default_cloud_environments`, `model_providers.<name>.usage_url`, `mcp_servers.<name>.http_headers_helper_env_vars` and Guardian V3's `housekeeper.batch_limit`, and three whose upstream text changed were revised. The app builds feed lists ChatGPT 26.1123.92249 (Windows Store 26.1123.12889.0) with its bundled Codex.
+
 ### Fixed
 - ChatGPT 26.1123: the speed menu (Fast) with an API key and forced message predictions are back. App 26.1123 moved its window's code out of `app.asar` into a separate `webview.asar` next to it, so Superba found none of the checks it changes and planned nothing for that build (the log said "page patches: none in this window", with "ui_access: 0 matches, requirements: 0 matches, …"). Superba now reads the window's code from `webview.asar` when the app has one, and from `app.asar` as before otherwise. Checked on app 26.1123.92249 (Linux): every check matched, and in the app's window the speed menu and prediction modules were swapped at start-up.
 - ChatGPT 26.1123: the minimum Codex version the app accepts is read from the app again (26.1123 writes it in another form); Superba used its built-in 0.141.0, which is also what 26.1123 requires, so nothing changed in practice.
