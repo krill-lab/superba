@@ -451,6 +451,14 @@ composer refuses to send until "Try again". After a local hot restart and after 
 `superba_appctl::sandbox_recheck` leaves a script in the window that fetches a failed
 readiness query of the app's query cache again (what "Try again" does), for 60 s / 10 min.
 
+ChatGPT 26.1123 (Codex 0.173) lets one app-server at a time write a thread (a lock file
+under `<CODEX_HOME>/thread-writer-locks`). Its restart IPC starts the new app-server
+without waiting for the old one to exit (about 2 s), so the window's resume of the open
+thread often fails ("already has an active writer") and the app shows "This is open in
+another app" until "Retry". After a local hot restart `superba_appctl::resume_retry`
+leaves a script in the window that calls that notice's own retry handler (found by its
+React props), at least 3 s apart, at most 5 times, for 60 s.
+
 Platform code sits behind `cfg(target_os = ...)`, is kept small and commented, and
 must compile on Linux. Linux is the reference implementation and the only platform
 exercised end-to-end in CI at first.

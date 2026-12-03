@@ -43,6 +43,7 @@ pub mod project_restore;
 pub mod quit;
 mod reasoning_efforts;
 pub mod renderer;
+pub mod resume_retry;
 pub mod runnable;
 pub mod sandbox_recheck;
 pub mod speedmenu;
@@ -649,6 +650,18 @@ impl DesktopAppController {
         }
     }
 
+    /// Start the page's watch for a thread left "open in another app" by the
+    /// restart ([`resume_retry`]). Best effort: a failure is only logged.
+    async fn start_resume_retry(&self, ws: &str) {
+        let js = resume_retry::watch_js(resume_retry::AFTER_RESTART);
+        match cdp::evaluate(ws, &js, self.tunables.cdp_timeout).await {
+            Ok(v) => tracing::info!(watch = %v, "thread resume retry watch"),
+            Err(e) => {
+                tracing::warn!(error = %e, "cannot watch for a thread left open by the restart")
+            }
+        }
+    }
+
     async fn dom_probe(&self, session: &AppSession) -> Result<renderer::DomProbe> {
         let js = renderer::probe_js(&self.tunables.hooks);
         let (_, v) = self.eval_main(session, &js).await?;
@@ -1189,6 +1202,11 @@ impl AppController for DesktopAppController {
             // failed (ChatGPT 26.1111 on Windows); watch it from the page.
             self.start_sandbox_recheck(&ws, sandbox_recheck::AFTER_RESTART)
                 .await;
+        }
+        if local {
+            // The app may resume the open thread before the old app-server let
+            // go of it (ChatGPT 26.1123); retry it from the page.
+            self.start_resume_retry(&ws).await;
         }
         if local && !before.is_empty() {
             let new_pid = self.wait_new_app_server(session.main_pid, &before).await?;
