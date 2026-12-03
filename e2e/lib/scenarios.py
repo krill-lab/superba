@@ -178,8 +178,7 @@ def app_procs(run):
     for pid in infra.pids_with_home(run.home):
         cl = infra.cmdline(pid)
         if "/resources/codex" in cl and " app-server" in cl:
-            ppid = parent(pid)
-            if ppid in mains:
+            if app_parent(pid) in mains:
                 servers.append(pid)
     for m in mains:
         if m not in run.d.setdefault("apps", []):
@@ -194,6 +193,16 @@ def parent(pid):
             return int(f.read().split(") ", 1)[1].split()[1])
     except (OSError, IndexError, ValueError):
         return None
+
+
+def app_parent(pid):
+    """The process that owns `pid` for the desktop app: its parent, or the
+    grandparent when the parent is an Electron utility process (app 26.1123
+    starts its Codex app-server from its node.mojom.NodeService utility)."""
+    pp = parent(pid)
+    if pp is not None and "--type=utility" in infra.cmdline(pp):
+        return parent(pp)
+    return pp
 
 
 def proc_started_wall(pid):

@@ -17,6 +17,7 @@ Options of `run`:
     --vm ID           use this VM of the pool (default: the first free one, queueing for it)
     --held            the caller already holds --vm via `pool.sh acquire`: no acquire/release
     --model NAME      set the Krill profile's model after the wizard (when the relay's default is busy)
+    --chatgpt-msix PATH  install this ChatGPT MSIX (host file) after every snapshot restore
     --keep-vm         do not give the VM back at the end (debugging only; then: pool.sh release ID)
 
 The VM comes from the pool (.private/winvm/pool.sh): `run` acquires one (restored to `wintest`),
@@ -315,6 +316,9 @@ def main(argv=None):
         p.add_argument("--include-manual", action="store_true")
         p.add_argument("--model", default=os.environ.get("SUPERBA_WINTEST_MODEL"),
                        help="model for the Krill profile (e.g. one the test relay serves; env SUPERBA_WINTEST_MODEL)")
+        p.add_argument("--chatgpt-msix", default=os.environ.get("SUPERBA_WINTEST_CHATGPT_MSIX"),
+                       help="ChatGPT MSIX on the host to install after every snapshot restore (the snapshots carry an "
+                            "older app; env SUPERBA_WINTEST_CHATGPT_MSIX)")
 
     p = sub.add_parser("run")
     p.add_argument("ids", nargs="*")

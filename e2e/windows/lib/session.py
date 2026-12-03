@@ -145,8 +145,22 @@ class Run:
         if self.base_uninstall and snapshot == self.base_snapshot and not reuse:
             self.log("base uacoff: removing the image's old Superba MSI")
             self.log(self.uninstall_all_superba().strip())
+        msix = getattr(self.opts, "chatgpt_msix", None)
+        if msix and not reuse:
+            self.install_chatgpt(msix)
         self.state["chatgpt_package"] = self.chatgpt_package()
         self.dirty = False
+
+    def install_chatgpt(self, msix):
+        """Install the ChatGPT MSIX `msix` (a host file) for the desktop user, over the
+        snapshot's older app (the snapshots are not rebuilt for every app release)."""
+        name = Path(msix).name
+        guest_dir = "C:/Users/Public/Downloads/chatgpt"
+        self.guest_ps(f"New-Item -ItemType Directory -Force '{guest_dir}' | Out-Null")
+        self.log(f"== installing {name} (was {self.chatgpt_package()})")
+        self.vm.scp_to(msix, f"{guest_dir}/{name}")
+        self.guest_ps(f"Add-AppxPackage -ForceApplicationShutdown -Path '{guest_dir}/{name}'", timeout=900)
+        self.log(f"   ChatGPT package now {self.chatgpt_package()}")
 
     def uninstall_all_superba(self):
         return self.guest_ps(UNINSTALL_ALL_PS, timeout=600)

@@ -29,6 +29,7 @@ from scenarios import (
     Check,
     _with_cdp,
     acall,
+    app_parent,
     app_procs,
     auth_shape,
     config,
@@ -106,7 +107,7 @@ def app_servers(run):
     main, _ = app_procs(run)
     if not main:
         return None, []
-    kids = [p for p in infra.pids_with_home(run.home) if parent(p) == main and " app-server" in infra.cmdline(p)]
+    kids = [p for p in infra.pids_with_home(run.home) if app_parent(p) == main and " app-server" in infra.cmdline(p)]
     return main, sorted(kids)
 
 
@@ -1536,7 +1537,7 @@ def wizard_app(run, home):
              if infra.cmdline(p).startswith(run.d["app_dir"] + "/ChatGPT") and "--type=" not in infra.cmdline(p)]
     if not mains:
         return None, []
-    kids = [p for p in infra.pids_with_home(home) if parent(p) == mains[0] and " app-server" in infra.cmdline(p)]
+    kids = [p for p in infra.pids_with_home(home) if app_parent(p) == mains[0] and " app-server" in infra.cmdline(p)]
     return mains[0], kids
 
 

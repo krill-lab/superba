@@ -80,7 +80,12 @@ class App:
         main = main or self.main()
         if not main:
             return []
-        return [p for p in self.procs() if p["name"].lower() == "codex.exe" and p["ppid"] == main["pid"]
+        procs = self.procs()
+        # App 26.1123 starts its Codex from an Electron utility process of the main
+        # process (node.mojom.NodeService), not from the main process itself.
+        hosts = {main["pid"]} | {p["pid"] for p in procs if p["name"].lower() == "chatgpt.exe"
+                                 and p["ppid"] == main["pid"] and "--type=utility" in (p["cmdline"] or "")}
+        return [p for p in procs if p["name"].lower() == "codex.exe" and p["ppid"] in hosts
                 and " app-server" in (p["cmdline"] or "")]
 
     def cdp_port(self, main=None):
