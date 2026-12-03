@@ -5,7 +5,7 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.6] - 2026-12-03
 
 ### Changed
 - Codex settings catalog up to Codex 0.175.0-alpha.14, with 0.173.0 and the 0.173.0-alpha.4.1 bundled in ChatGPT 26.1123 (catalog serial 37, feeds serial 18). All 1226 settings and feature flags have current Chinese names and explanations; new ones include `tui.max_conversation_width`, `tui.default_cloud_environments`, `model_providers.<name>.usage_url`, `mcp_servers.<name>.http_headers_helper_env_vars` and Guardian V3's `housekeeper.batch_limit`, and three whose upstream text changed were revised. The app builds feed lists ChatGPT 26.1123.92249 (Windows Store 26.1123.12889.0) with its bundled Codex.
