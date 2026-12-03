@@ -53,7 +53,8 @@ def account_errors(run):
 
 
 def thread_ids(run):
-    return {r["id"] for r in probe(run)["rows"] if r.get("id")}
+    """Thread ids of the sidebar rows (row ids are `<host>:<thread id>`)."""
+    return {r["id"].split(":", 1)[-1] for r in probe(run)["rows"] if r.get("id")}
 
 
 def wait_window(run, c, main_before, label):
