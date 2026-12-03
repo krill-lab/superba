@@ -4,8 +4,9 @@
 
 Every request is forwarded to UPSTREAM (path and query kept, hop-by-hop headers
 dropped, bodies streamed) and summarized as one JSON line in LOGFILE: method,
-path, upstream status, whether the request carried the PAT header
-(`chatgpt-account-id`), the originator, and for POST .../responses the model,
+path, upstream status, how the request signed in (`auth_kind`: "account" with a
+`chatgpt-account-id` header, "bearer" with only an Authorization header, else
+"none"), the originator, and for POST .../responses the model,
 the number of input items, the start of the last user text, the requested
 `service_tier` (and whether the field was sent at all), whether a
 `prompt_cache_key` was sent (never its value) and how many Superba stats-line
@@ -156,7 +157,7 @@ async def handle(req: web.Request):
     fault = fault_for(req.path)
     if fault is not None:
         names = {k.lower() for k in req.headers}
-        auth = "pat" if "chatgpt-account-id" in names else ("bearer" if "authorization" in names else "none")
+        auth = "account" if "chatgpt-account-id" in names else ("bearer" if "authorization" in names else "none")
         log(kind="http", method=req.method, path=req.path_qs, status=fault, fault=True, auth_kind=auth,
             originator=req.headers.get("originator"))
         err = {"error": {"message": f"injected by the e2e forwarder ({fault})", "type": "invalid_request_error",
@@ -171,7 +172,7 @@ async def handle(req: web.Request):
         info = summarize(body, req.headers.get("Content-Encoding", ""))
     names = {k.lower() for k in req.headers}
     meta = {
-        "auth_kind": "pat" if "chatgpt-account-id" in names else ("bearer" if "authorization" in names else "none"),
+        "auth_kind": "account" if "chatgpt-account-id" in names else ("bearer" if "authorization" in names else "none"),
         "originator": req.headers.get("originator"),
         "ua": (req.headers.get("User-Agent") or "")[:80],
         # Codex's conversation key (the thread id; not a secret): router stickiness.

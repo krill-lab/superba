@@ -26,15 +26,14 @@ import cdp
 import infra
 import legacy
 
-ORDER = ["s1", "s2", "s3", "s4", "s5", "s8", "s6", "s11", "s12", "s13", "s14",
+ORDER = ["s1", "s2", "s3", "s5", "s8", "s6", "s11", "s12", "s13", "s14",
          "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s10", "s16", "s7", "s9", "s15"]
 NAMES = {
-    "s1": "First takeover of a legacy Codex home (profile: Automatic auth, lines A>B, recommended settings; sessions migrated)",
-    "s2": "spb launch: app with CDP, PAT login, turn 1 on line A, migrated threads in recents",
+    "s1": "First takeover of a legacy Codex home (profile: Krill key as an API key, lines A>B, recommended settings; sessions migrated)",
+    "s2": "spb launch: app with CDP, signed in with the API key (no account header, no auth origin in the environment), turn 1 on line A, migrated threads in recents",
     "s3": "Hot switch to line B: same main process, new app-server, turn 2 in the same thread on B",
-    "s4": "Hot switch PAT -> API key (no chatgpt-account-id) and back to PAT",
     "s5": "Busy turn: switch is held (cancel / --wait-turn), --force proceeds",
-    "s6": "Unhealthy launch-time auth origin (plan 7.1 rule 7): full restart with new env",
+    "s6": "Launch line down: the switch to line C stays hot; a full restart on request (spb launch --restart) verifies the core and returns to the open thread",
     "s7": "spb restore original (reverse-migrate): files, env block and sessions back",
     "s8": "codex exec (bundled CLI) after a switch hits the new line",
     "s9": "Remote hosts: superba-remote docker sshd integration test",
@@ -47,7 +46,7 @@ NAMES = {
     "s16": "Setup wizard with the Krill preset (fresh home, GUI): first start, key typed, lines, finish = profile + switch; re-run from Preferences edits the profile; Skip writes nothing",
     "s17": "Model lists from the provider (Codex-native and /v1/models) and the signed feeds through raced mirrors: 404 / HTML / stale / valid, winner remembered, cache, built-in snapshot",
     "s18": "Per-model context override: catalog file at <CODEX_HOME>/superba/models-<sha8>.json, preflight, picker list, rollout context window, reset and pruning, a refused preflight writes nothing",
-    "s19": "Fast / Ultrafast in API-key direct mode: service_tier for the CLI, the app sends the configured tier (Superba's speed menu), Ultrafast through the catalog, tier-suffixed model names for the app, Standard = no tier",
+    "s19": "Fast / Ultrafast in API-key direct mode: service_tier for the CLI, the app sends the configured tier (Superba's speed menu), Ultrafast through the catalog, a tier-name site keeps the model name (speed menu on), Standard = no tier",
     "s20": "Request log and stats line (router on, real app): line under the reply, stripped from the next request, final answer only in a tool loop, codex exec untouched, log rows, GUI, no request content recorded, no key bytes",
     "s21": "CODEX_CLI_PATH pin: verified install from the local package source (corrupted copy rejected), pin = full restart with the store binary, rollout cli_version, unpin, inherited CODEX_CLI_PATH ignored",
     "s22": "Remote host (Docker sshd): app-known hosts only, probe, Codex install over SSH stdin, settings sync filtered by the host's Codex version, follow off/on, sessions per host, rollback",
@@ -219,6 +218,74 @@ def server_env(pid, var="CODEX_AUTHAPI_BASE_URL"):
     return infra.environ(pid).get(var)
 
 
+def api_key_auth(run):
+    """auth.json is API-key shaped and holds the run's key (values never printed)."""
+    try:
+        j = json.loads((run.codex_home / "auth.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return False
+    return sorted(j) == ["OPENAI_API_KEY", "auth_mode"] and j.get("auth_mode") == "apikey" and j.get("OPENAI_API_KEY") == run.key
+
+
+def account_header_requests(run, since):
+    """Requests on any line that carried a chatgpt-account-id header (ChatGPT
+    account sign-in; never sent with an API key)."""
+    return [e for line in run.d["ports"] for e in infra.fwd_entries(run, line, since) if e.get("auth_kind") == "account"]
+
+
+# ---------------------------------------------------------------------------
+# PAT mode (personal access token): a profile may sign in with one instead of
+# the default API key. Every scenario assumes API-key mode; a scenario whose
+# profile is in PAT mode checks it with these.
+# ---------------------------------------------------------------------------
+
+
+def pat_auth(run):
+    """auth.json is PAT shaped and holds the run's key (values never printed)."""
+    try:
+        j = json.loads((run.codex_home / "auth.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return False
+    return "personal_access_token" in j and j.get("personal_access_token") == run.key
+
+
+def rc_auth_origins(run):
+    """{shell start file: the CODEX_AUTHAPI_BASE_URL it exports} (PAT mode's
+    marker blocks; empty in API-key mode)."""
+    out = {}
+    home = Path(run.home)
+    for rel in RC_FILES:
+        f = home / rel
+        if f.exists():
+            m = re.search(r"CODEX_AUTHAPI_BASE_URL=\"?([^\"\n]+)", f.read_text())
+            if m:
+                out[rel] = m.group(1)
+    return out
+
+
+def pat_signin(run, line, since, originator="Codex Desktop"):
+    """PAT sign-in of `originator` on `line` since `since`: (whoami entries,
+    wham/accounts/check entries). Both answer 200 when the line takes the token."""
+    ents = [e for e in infra.fwd_entries(run, line, since) if e.get("originator") in (originator, None)]
+    whoami = [e for e in ents if e.get("path", "").startswith("/v1/user-auth-credential/whoami") and e.get("originator") == originator]
+    check = [e for e in ents if e.get("path", "").startswith("/backend-api/wham/accounts/check")]
+    return whoami, check
+
+
+def check_pat_mode(c, run, line, since, originator="Codex Desktop", app_pids=()):
+    """The standard PAT-mode assertions for a profile on `line`: auth.json PAT
+    shaped, the app's processes launched with CODEX_AUTHAPI_BASE_URL = the line,
+    whoami / accounts/check answered 200 and requests carrying the account header."""
+    c.ok(pat_auth(run), f"auth.json PAT shaped: keys {auth_shape(run)}")
+    if app_pids:
+        envs = [server_env(p) for p in app_pids]
+        c.ok(all(v == run.line_url(line) for v in envs), f"CODEX_AUTHAPI_BASE_URL of the app's processes = line {line.upper()}: {envs}")
+    whoami, check = pat_signin(run, line, since, originator)
+    c.ok(whoami and all(e["status"] == 200 for e in whoami), f"PAT whoami on line {line.upper()}: {fmt_entry(whoami[0]) if whoami else None}")
+    c.ok(check and check[-1]["status"] == 200 and check[-1].get("auth_kind") == "account",
+         f"wham/accounts/check on line {line.upper()}: {fmt_entry(check[-1]) if check else None}")
+
+
 def sha(path):
     p = Path(path)
     return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else None
@@ -361,15 +428,14 @@ def onboarding(run, check):
     return p
 
 
-def rc_blocks(run):
-    out = {}
+RC_FILES = (".bashrc", ".profile", ".zshenv", ".bash_profile", ".config/environment.d/60-superba.conf")
+
+
+def rc_auth_exports(run):
+    """Shell start files that export CODEX_AUTHAPI_BASE_URL (Superba wrote one for
+    the personal access tokens of alpha.15 and older; API keys need none)."""
     home = Path(run.home)
-    for rel in (".bashrc", ".profile", ".zshenv", ".bash_profile", ".config/environment.d/60-superba.conf"):
-        f = home / rel
-        if f.exists():
-            m = re.search(r"CODEX_AUTHAPI_BASE_URL=\"?([^\"\n]+)", f.read_text())
-            out[rel] = m.group(1) if m else None
-    return out
+    return [rel for rel in RC_FILES if (home / rel).exists() and "CODEX_AUTHAPI_BASE_URL" in (home / rel).read_text()]
 
 
 def flatten(d, prefix=""):
@@ -420,7 +486,7 @@ def s1(run):
 
     r = run.run([run.d["spb"], "profile", "add", "e2e", "--name", "E2E", "--site", "krill-e2e", "--line", "a",
                  "--line", "b", "--key-stdin"], stdin=run.key + "\n", label="s1 profile add")
-    c.ok(r["rc"] == 0 and "file" in r["out"], "spb profile add e2e --site krill-e2e --line a --line b --key-stdin: Automatic auth (key in the 0600 file backend)")
+    c.ok(r["rc"] == 0 and "file" in r["out"], "spb profile add e2e --site krill-e2e --line a --line b --key-stdin: key in the 0600 file backend")
     prof = next((p for p in json.loads((run.data_dir / "profiles.json").read_text()).get("profiles", []) if p.get("id") == "e2e"), {})
     c.ok(prof.get("line_id") == "a" and prof.get("backup_lines") == ["b"], f"profile lines in priority order: {prof.get('line_id')} > {prof.get('backup_lines')}")
     c.info(f"profile auth: {json.dumps({k: prof.get(k) for k in ('auth', 'auth_choice', 'auth_mode') if k in prof})}; settings: {sorted((prof.get('codex_settings') or {}))}")
@@ -438,7 +504,7 @@ def s1(run):
     fa = flatten(after_t)
     c.ok(fa.get("model_provider") == "openai", "model_provider = \"openai\"")
     c.ok(fa.get("openai_base_url") == run.line_url("a") + "/backend-api/codex", "openai_base_url = <line A>/backend-api/codex")
-    c.ok(fa.get("chatgpt_base_url") == run.line_url("a") + "/backend-api/", "chatgpt_base_url = <line A>/backend-api/")
+    c.ok("chatgpt_base_url" not in fa, "no chatgpt_base_url (an API key signs in to no ChatGPT account)")
     untouched = {k: v for k, v in flatten(before_t).items() if k != "model_provider"}
     changed = [k for k, v in untouched.items() if fa.get(k) != v]
     c.ok(not changed, f"every other original key unchanged ({len(untouched)} keys incl. [model_providers.krill], [mcp_servers.e2e-docs], [projects], approval_policy, file_opener); changed: {changed}")
@@ -446,14 +512,17 @@ def s1(run):
     c.ok(all(l in after.splitlines() for l in comments), f"all {len(comments)} original comment lines kept verbatim")
     removed = [l for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")]
     c.ok(removed == ['-model_provider = "krill"'], f"the only removed line is the provider line: {removed}")
-    c.ok(auth_shape(run) == ["OPENAI_API_KEY", "personal_access_token"], f"Automatic resolved to PAT on the https line: auth.json is PAT shaped {auth_shape(run)}")
-    rec = {"web_search": "live", "features.fast_mode": True}
-    c.ok(all(fa.get(k) == v for k, v in rec.items()), f"Krill recommended settings written as profile settings: { {k: fa.get(k) for k in rec} }")
+    c.ok(api_key_auth(run), f"auth.json holds the profile's key as an API key (auth_mode apikey): keys {auth_shape(run)}")
+    c.ok(fa.get("web_search") == "live", f"Krill recommended setting written as a profile setting: web_search = {fa.get('web_search')!r}")
+    c.ok("features.fast_mode" not in fa and "suppress_unstable_features_warning" not in fa,
+         "no features.fast_mode / suppress_unstable_features_warning preset (Codex's defaults already; user bug 144)")
+    catalog = fa.get("model_catalog_json")
+    c.ok(fa.get("service_tier") == "default" and bool(catalog) and Path(catalog).is_file()
+         and Path(catalog).parent == run.codex_home / "superba",
+         f"speed menu: service_tier = {fa.get('service_tier')!r} and Superba's model catalog file {catalog}")
     c.ok("analytics.enabled" not in fa, "OpenAI telemetry left on: no analytics.enabled written (user bug 137)")
     c.ok(fa.get("features.collab") is False, "legacy [features] collab left as it was (migration is only offered, s11)")
-    blocks = rc_blocks(run)
-    c.ok(blocks.get(".bashrc") == run.line_url("a") and blocks.get(".profile") == run.line_url("a"),
-         f"rc marker blocks export CODEX_AUTHAPI_BASE_URL=<line A>: {blocks}")
+    c.ok(not rc_auth_exports(run), f"no shell start file exports CODEX_AUTHAPI_BASE_URL: {rc_auth_exports(run)}")
     home = Path(run.home)
     c.ok(all(legacy.USER_RC in (home / f).read_text() for f in (".bashrc", ".profile")), "user's own rc content preserved")
     sq = legacy.sqlite_providers(run.codex_home)
@@ -482,21 +551,24 @@ def s2(run):
     c.ok(res["rc"] == 0, f"spb launch exit 0 in {res['secs']} s [{res['log']}]")
     m = re.search(r"PID: (\d+)", res["all"])
     port = re.search(r"CDP port: (\d+)", res["all"])
-    auth = re.search(r"Auth environment: (\S+)", res["all"])
     c.ok(bool(m and port), f"launched pid {m and m.group(1)}, CDP port {port and port.group(1)} (random, loopback)")
-    c.ok(auth and auth.group(1) == run.line_url("a"), f"launch env CODEX_AUTHAPI_BASE_URL = line A ({auth and auth.group(1)})")
+    auth = re.search(r"Auth environment: (\S+)", res["all"])
+    c.ok(auth is None or auth.group(1) == "absent", f"launch output: auth environment {auth.group(1) if auth else 'not named'} (API keys need none)")
     main, servers = infra.wait_for("app-server child", lambda: (lambda r: r if r[0] and r[1] else None)(app_procs(run)), 60)
     c.ok(str(main) == (m and m.group(1)), f"app main pid {main} (ours), app-server {servers}")
-    c.ok(all(server_env(s) == run.line_url("a") for s in servers), f"app-server env CODEX_AUTHAPI_BASE_URL = {[server_env(s) for s in servers]}")
+    c.ok(server_env(main) is None and all(server_env(s) is None for s in servers),
+         f"no CODEX_AUTHAPI_BASE_URL in the app's or its app-server's environment: {[server_env(p) for p in (main, *servers)]}")
     argv = infra.cmdline(main)
     c.ok("--remote-debugging-port=0" in argv or "--remote-debugging-port=" in argv, "app started with --remote-debugging-port (Chromium picks a free port; DevToolsActivePort)")
     c.ok(cdp_port(run) == int(port.group(1)), f"DevToolsActivePort = {cdp_port(run)}")
     p = onboarding(run, c)
     c.ok(p["composer"] and not p["login"], "renderer shows the composer, not the login page")
-    whoami = [e for e in infra.fwd_entries(run, "a", t0) if e.get("path", "").startswith("/v1/user-auth-credential/whoami") and e.get("originator") == "Codex Desktop"]
-    check = [e for e in infra.fwd_entries(run, "a", t0) if e.get("path", "").startswith("/backend-api/wham/accounts/check")]
-    c.ok(whoami and all(e["status"] == 200 for e in whoami), f"PAT whoami on line A from the app: {fmt_entry(whoami[0]) if whoami else None}")
-    c.ok(check and check[-1]["status"] == 200 and check[-1]["auth_kind"] == "pat", f"wham/accounts/check on line A: {fmt_entry(check[-1]) if check else None}")
+    # The sidebar fills in after the composer shows.
+    try:
+        p = infra.wait_for("migrated threads in recents", lambda: (lambda x: x if sum(
+            r["title"].startswith(("LEGACY-ALPHA", "LEGACY-BETA")) for r in x["rows"]) >= 2 else None)(probe(run)), 30, 1)
+    except TimeoutError:
+        p = probe(run)
     titles = [r["title"] for r in p["rows"]]
     c.ok(any(t.startswith("LEGACY-ALPHA") for t in titles) and any(t.startswith("LEGACY-BETA") for t in titles),
          f"migrated legacy threads listed in recents: {titles}")
@@ -504,7 +576,14 @@ def s2(run):
     since = time.time()
     send_turn(run, "E2E-T1: reply with exactly the text PONG-1")
     line, e = wait_turn(run, "E2E-T1", since)
-    c.ok(line == "a" and e["auth_kind"] == "pat", f"turn 1 -> {fmt_entry(e)}")
+    c.ok(line == "a" and e["auth_kind"] == "bearer", f"turn 1 on line A with the key as Bearer -> {fmt_entry(e)}")
+    # The app sends nothing to the line before its first turn (its model list
+    # is Superba's catalog file), so these cover start-up and turn 1.
+    reqs = infra.fwd_entries(run, "a", t0)
+    c.ok(not account_header_requests(run, t0),
+         f"the app signed in with the API key: {len(reqs)} requests on line A since the launch, none with a chatgpt-account-id header")
+    c.ok(not [e for e in reqs if "whoami" in e.get("path", "") or "accounts/check" in e.get("path", "")],
+         "no account lookups (whoami, wham/accounts/check): there is no ChatGPT account behind an API key")
     run.d["thread"] = probe(run)["conversation"]
     run.d["t1_inputs"] = e["n_input"]
     run.save()
@@ -520,11 +599,11 @@ def s3(run):
     thread0 = probe(run)["conversation"]
     res = spb_stream(run, "switch", "--line", "b", "--countdown", "0", "--yes", label="s3-switch-b")
     c.ok(res["rc"] == 0 and "Hot restart of the Codex core" in res["all"], f"plan: hot restart; exit 0 [{res['log']}]")
-    c.ok("still goes through the line" in res["all"], "plan notes that auth stays on the launch-time line A until a full restart")
+    c.ok("still goes through the line" not in res["all"], "no note about an auth address left on the launch line (API keys have none)")
     main1, servers1 = app_procs(run)
     c.ok(main1 == main0, f"main pid unchanged: {main0} -> {main1}")
     c.ok(set(servers1).isdisjoint(servers0) and servers1, f"app-server replaced: {servers0} -> {servers1}")
-    c.ok(all(server_env(s) == run.line_url("a") for s in servers1), "new app-server inherits CODEX_AUTHAPI_BASE_URL = line A (main process env)")
+    c.ok(all(server_env(s) is None for s in servers1), "the new app-server has no CODEX_AUTHAPI_BASE_URL either")
     t_restart = phase_at(res, "Restarting")
     started = [proc_started_wall(s) for s in servers1]
     first_b = [e for e in infra.fwd_entries(run, "b", res["t0"]) if e.get("originator") == "Codex Desktop"]
@@ -540,8 +619,8 @@ def s3(run):
     gui = (timing["execute_elapsed_s"] or 0) + 5
     c.info(f"GUI-equivalent: default 5 s countdown + {timing['execute_elapsed_s']} s execution = {gui:.1f} s until the toast; the window stays usable throughout (the core is down ~1 s)")
     cfg = flatten(config(run))
-    c.ok(cfg.get("openai_base_url") == run.line_url("b") + "/backend-api/codex" and cfg.get("chatgpt_base_url") == run.line_url("b") + "/backend-api/",
-         "config now points at line B")
+    c.ok(cfg.get("openai_base_url") == run.line_url("b") + "/backend-api/codex" and "chatgpt_base_url" not in cfg and api_key_auth(run),
+         f"config now points at line B (openai_base_url {cfg.get('openai_base_url')}), auth.json still the API key")
     prof = next((x for x in json.loads((run.data_dir / "profiles.json").read_text()).get("profiles", []) if x.get("id") == "e2e"), {})
     lines = [prof.get("line_id"), *(prof.get("backup_lines") or [])]
     # By design (executor after_success): the line chosen in a switch becomes the
@@ -552,41 +631,14 @@ def s3(run):
     since = time.time()
     send_turn(run, "E2E-T2: reply with exactly the text PONG-2")
     line, e = wait_turn(run, "E2E-T2", since)
-    c.ok(line == "b" and e["auth_kind"] == "pat", f"turn 2 -> {fmt_entry(e)}")
+    c.ok(line == "b" and e["auth_kind"] == "bearer", f"turn 2 on line B with the key as Bearer -> {fmt_entry(e)}")
+    c.ok(not account_header_requests(run, res["t0"]), "no request with a chatgpt-account-id header since the switch")
     c.ok(e["n_input"] > run.d["t1_inputs"], f"turn 2 carries the history: {e['n_input']} input items vs {run.d['t1_inputs']} in turn 1")
     c.ok(probe(run)["conversation"] == thread0, "turn 2 stayed in the same thread")
     run.d["t2_inputs"] = e["n_input"]
     run.save()
     c.info("screenshot: " + shot(run, "s3-after-turn2"))
     finish(run, "s3", c, timing=timing)
-
-
-@scenario("s4")
-def s4(run):
-    c = Check()
-    main0, servers0 = app_procs(run)
-    res = spb_stream(run, "switch", "--auth", "apikey", "--countdown", "0", "--yes", label="s4-apikey")
-    main1, servers1 = app_procs(run)
-    c.ok(res["rc"] == 0 and "Hot restart" in res["all"], f"PAT -> API key planned and run as a hot restart, exit 0 in {res['secs']} s [{res['log']}]")
-    c.ok(main1 == main0 and set(servers1).isdisjoint(servers0), f"main {main0} kept, app-server {servers0} -> {servers1}")
-    c.ok(auth_shape(run) == ["OPENAI_API_KEY", "auth_mode"], f"auth.json API-key shaped: {auth_shape(run)}")
-    cfg = flatten(config(run))
-    c.ok("chatgpt_base_url" not in cfg, "chatgpt_base_url removed in API-key mode")
-    c.ok(cfg.get("web_search") == "live" and cfg.get("features.fast_mode") is True,
-         "the profile's Codex settings stay in API-key mode (Krill's recommended keys are profile settings; open product question)")
-    since = time.time()
-    send_turn(run, "E2E-T3: reply with exactly the text PONG-3")
-    line, e = wait_turn(run, "E2E-T3", since)
-    c.ok(line == "b" and e["auth_kind"] == "bearer", f"turn 3 has no chatgpt-account-id header: {fmt_entry(e)}")
-    res2 = spb_stream(run, "switch", "--auth", "pat", "--countdown", "0", "--yes", label="s4-pat")
-    main2, servers2 = app_procs(run)
-    c.ok(res2["rc"] == 0 and "Hot restart" in res2["all"] and main2 == main0, f"back to PAT hot (main {main2}), exit 0 [{res2['log']}]")
-    c.ok(auth_shape(run) == ["OPENAI_API_KEY", "personal_access_token"], "auth.json PAT shaped again")
-    since = time.time()
-    send_turn(run, "E2E-T4: reply with exactly the text PONG-4")
-    line, e = wait_turn(run, "E2E-T4", since)
-    c.ok(line == "b" and e["auth_kind"] == "pat", f"turn 4 PAT again: {fmt_entry(e)}")
-    finish(run, "s4", c)
 
 
 LONG = ("Without using any tools, write a long essay of at least 2000 words about the history of {topic}, "
@@ -714,12 +766,13 @@ def s8(run):
     r = run.run(["bash", "-lc", f'echo "authapi=$CODEX_AUTHAPI_BASE_URL"; exec "{codex}" exec --skip-git-repo-check "E2E-CLI: reply with exactly the text CLI-PONG"'],
                 cwd=run.home + "/proj", stdin="", timeout=240, label="s8 codex exec")
     c.ok(r["rc"] == 0 and "CLI-PONG" in r["out"], "bundled codex exec (login shell, isolated HOME/CODEX_HOME) completed")
-    c.ok(f"authapi={run.line_url('b')}" in r["out"], "login shell picked up CODEX_AUTHAPI_BASE_URL=<line B> from Superba's rc block")
+    c.ok(re.search(r"^authapi=$", r["out"], re.M) is not None,
+         "the login shell has no CODEX_AUTHAPI_BASE_URL (Superba writes no shell block for API keys)")
     ents = infra.fwd_entries(run, "b", t0)
-    who = [e for e in ents if e.get("originator") == "codex_exec" and "whoami" in e.get("path", "")]
     post = [e for e in infra.responses_posts(run, "b", t0) if e.get("originator") == "codex_exec"]
-    c.ok(bool(who) and who[0]["status"] == 200, f"PAT whoami on line B: {fmt_entry(who[0]) if who else None}")
-    c.ok(bool(post) and post[0]["auth_kind"] == "pat", f"turn on line B: {fmt_entry(post[0]) if post else None}")
+    c.ok(bool(post) and post[0]["auth_kind"] == "bearer", f"turn on line B with the key as Bearer (from auth.json): {fmt_entry(post[0]) if post else None}")
+    c.ok(not [e for e in ents if e.get("originator") == "codex_exec" and e.get("auth_kind") == "account"],
+         "no codex_exec request with a chatgpt-account-id header")
     other = [e for l in run.d["ports"] if l != "b" for e in infra.fwd_entries(run, l, t0) if e.get("originator") == "codex_exec"]
     c.ok(not other, f"no codex_exec request on other lines ({len(other)})")
     side = [fmt_entry(e) for e in ents if e.get("status") not in (200, None) and e.get("originator") != "Codex Desktop"]
@@ -732,42 +785,48 @@ def s8(run):
 def s6(run):
     c = Check()
     main0, servers0 = app_procs(run)
-    c.ok(all(server_env(s) == run.line_url("a") for s in servers0), f"precondition: app launched with auth origin A ({[server_env(s) for s in servers0]})")
-    thread0 = probe(run)["conversation"]
+    # Line A is the line the app was opened on (s2). With a personal access token
+    # (alpha.15 and older) the app kept signing in through it until a full restart,
+    # so a switch while it was down needed one; an API key has no such origin.
     pid = infra.stop_forwarder(run, "a")
-    c.info(f"stopped forwarder A (pid {pid}): the launch-time auth origin is down")
+    c.info(f"stopped forwarder A (pid {pid}): the line the app was opened on is down")
     try:
-        res = spb_stream(run, "switch", "--line", "c", "--countdown", "0", label="s6-plan")
-        c.ok(res["rc"] == 4 and "Full restart of ChatGPT" in res["all"], f"plan: full restart, needs confirmation (exit 4) [{res['log']}]")
-        c.ok("auth address of the line ChatGPT was started with is unavailable" in res["all"], "reason: launch-time auth address unavailable (rule 7)")
-        c.ok("Hot-switch with a plain API key instead" in res["all"], "alternative offered: hot switch with a plain API key")
-        pj = run.spb("switch", "--line", "c", "--countdown", "0", "--dry-run", json_out=True, label="s6 plan json")
-        prim = ((pj.get("json") or {}).get("plan") or {}).get("primary")
-        c.ok(isinstance(prim, dict) and "auth_api_unhealthy" in json.dumps(prim), f"plan.primary = {json.dumps(prim)}")
-        res = spb_stream(run, "switch", "--line", "c", "--countdown", "0", "--allow-full-restart", label="s6-full-restart")
-        main1, servers1 = infra.wait_for("relaunched app", lambda: (lambda r: r if r[0] and r[1] else None)(app_procs(run)), 60)
-        c.ok(res["rc"] == 0 and "Switched" in res["all"], f"full restart executed, exit 0 in {res['secs']} s [{res['log']}]")
-        c.ok(main1 != main0 and not infra.pid_alive(main0), f"app relaunched: main {main0} -> {main1}")
-        c.ok(all(server_env(s) == run.line_url("c") for s in servers1), f"new env CODEX_AUTHAPI_BASE_URL = line C ({[server_env(s) for s in servers1]})")
-        port = cdp_port(run)
-        c.ok("--remote-debugging-port" in infra.cmdline(main1), f"relaunched with CDP (port {port})")
-        p = infra.wait_for("renderer ready", lambda: (lambda x: x if x["composer"] else None)(probe(run)), 60)
-        c.ok(not p["login"], "no login page after the relaunch")
-        who = [e for e in infra.fwd_entries(run, "c", res["t0"]) if "whoami" in e.get("path", "") and e.get("originator") == "Codex Desktop"]
-        c.ok(bool(who) and who[0]["status"] == 200, f"PAT whoami now on line C: {fmt_entry(who[0]) if who else None}")
-        c.info(f"thread before: {thread0}; after relaunch: {p['conversation']} (returned_to: {'yes' if p['conversation'] == thread0 else 'no'})")
+        res = spb_stream(run, "switch", "--line", "c", "--countdown", "0", "--yes", label="s6-switch-c")
+        main1, servers1 = app_procs(run)
+        c.ok(res["rc"] == 0 and "Hot restart of the Codex core" in res["all"] and "Full restart" not in res["all"],
+             f"switch to line C while line A is down: still a hot restart, exit 0 in {res['secs']} s [{res['log']}]")
+        c.ok(main1 == main0 and servers1 and set(servers1).isdisjoint(servers0), f"main {main0} kept, app-server {servers0} -> {servers1}")
         since = time.time()
         send_turn(run, "E2E-T6: reply with exactly the text PONG-6")
         line, e = wait_turn(run, "E2E-T6", since)
-        c.ok(line == "c" and e["auth_kind"] == "pat", f"turn after the full restart: {fmt_entry(e)}")
-        c.info("screenshot: " + shot(run, "s6-after-full-restart"))
+        c.ok(line == "c" and e["auth_kind"] == "bearer", f"turn on line C with line A down: {fmt_entry(e)}")
     finally:
         infra.start_forwarder(run, "a")
         c.info("forwarder A restarted on the same port")
-    # Back to line B (hot: the app now runs with auth origin C, which is healthy).
+    # A full restart on request (FullRestartReason::Requested): the app is closed,
+    # reopened with CDP, its new core verified (ChatGPT 26.1123 starts it with
+    # extra app-server options and from a helper process) and the window returns
+    # to the thread that was open (26.1123 keeps other threads' views hidden).
+    thread0 = probe(run)["conversation"]
+    res = spb_stream(run, "launch", "--restart", "--yes", label="s6-relaunch")
+    main2, servers2 = infra.wait_for("relaunched app", lambda: (lambda r: r if r[0] and r[0] != main1 and r[1] else None)(app_procs(run)), 90)
+    c.ok(res["rc"] == 0 and "Full restart of ChatGPT" in res["all"] and "You asked to reopen ChatGPT through Superba" in res["all"],
+         f"spb launch --restart --yes: a full restart on request, exit 0 in {res['secs']} s [{res['log']}]")
+    c.ok(main2 != main1 and not infra.pid_alive(main1), f"app relaunched: main {main1} -> {main2}")
+    c.ok("--remote-debugging-port" in infra.cmdline(main2), f"relaunched with CDP (port {cdp_port(run)})")
+    c.ok("Verify core: done" in res["all"], "the new Codex core was found and verified")
+    took = elapsed_of(res)
+    c.ok(took is not None and took < 45, f"the full restart took {took} s (no wait for a core it cannot find)")
+    p = infra.wait_for("renderer ready", lambda: (lambda x: x if x["composer"] else None)(probe(run)), 60)
+    c.ok(not p["login"], "no login page after the relaunch")
+    c.ok(p["conversation"] == thread0, f"the window returned to the open thread: before {thread0}, after {p['conversation']}")
+    since = time.time()
+    send_turn(run, "E2E-T7: reply with exactly the text PONG-7")
+    line, e = wait_turn(run, "E2E-T7", since)
+    c.ok(line == "c" and e["auth_kind"] == "bearer", f"turn after the full restart: {fmt_entry(e)}")
+    c.info("screenshot: " + shot(run, "s6-after-full-restart"))
     res = spb_stream(run, "switch", "--line", "b", "--countdown", "0", "--yes", label="s6-back-to-b")
-    c.ok(res["rc"] == 0 and "Hot restart" in res["all"], f"back to line B as a hot switch (auth origin C healthy) [{res['log']}]")
-    c.info("rule 6 (PAT with no CODEX_AUTHAPI_BASE_URL in the app) cannot occur for an app Superba launched; it is covered by rules_tests.rs")
+    c.ok(res["rc"] == 0 and "Hot restart" in res["all"], f"back to line B as a hot switch [{res['log']}]")
     finish(run, "s6", c)
 
 
@@ -909,6 +968,14 @@ def recover_after_failure(run):
             notes.append(f"forwarder {line} restarted")
     if run.d.get("pkg_port"):
         infra.set_pkg_mode(run, "normal")
+    # A Codex pin (s21) left behind makes every later launch run that Codex.
+    try:
+        pin = ((json.loads((run.data_dir / "profiles.json").read_text()).get("settings") or {}).get("app_codex") or {}).get("pin")
+    except (OSError, ValueError):
+        pin = None
+    if pin:
+        r = run.spb("codex", "unpin", "--yes", "--force", label="recover codex unpin", timeout=300)
+        notes.append(f"Codex pin {pin.get('version') or pin} removed (exit {r['rc']})")
     try:
         st = (run.spb("router", "status", json_out=True, label="recover router status").get("json")) or {}
     except Exception:

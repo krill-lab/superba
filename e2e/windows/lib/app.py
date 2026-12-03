@@ -264,6 +264,13 @@ class App:
     # The visible composer: app 26.1123 keeps a second, hidden (0x0) one first in the page.
     FOCUS_JS = ("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0); if (!el) return false;"
                 " el.focus(); return document.activeElement === el || el.contains(document.activeElement); })()")
+    # Length of the draft in the visible composer (-1: no composer). ProseMirror
+    # widgets are not part of the draft: the next-message prediction is one (its
+    # ghost text and "Press Tab to accept", contenteditable=false).
+    DRAFT_LEN_JS = ("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
+                    " if (!el) return -1; const c = el.cloneNode(true);"
+                    " c.querySelectorAll('.ProseMirror-widget, [contenteditable=\"false\"]').forEach((w) => w.remove());"
+                    " return (c.textContent || '').trim().length; })()")
 
     KEEP_MODEL_JS = r"""(() => {
       const visible = e => !!e && (e.offsetParent !== null || e.getClientRects().length > 0);
@@ -440,8 +447,7 @@ class App:
                     "commands": ["deleteBackward"]},
                    {"type": "keyUp", "key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8}):
             self.cdp("Input.dispatchKeyEvent", ev)
-        left = self.eval("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
-                         " return el ? (el.innerText || '').trim().length : -1; })()")
+        left = self.eval(self.DRAFT_LEN_JS)
         if left:
             raise AppError(f"the composer still holds {left} characters; nothing was sent")
         self.cdp("Input.insertText", {"text": prompt})
@@ -457,8 +463,7 @@ class App:
             end = time.time() + 5
             left = -1
             while time.time() < end:
-                left = self.eval("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
-                                 " return el ? (el.innerText || '').trim().length : -1; })()")
+                left = self.eval(self.DRAFT_LEN_JS)
                 if left is None or left <= 0:
                     return
                 time.sleep(0.5)

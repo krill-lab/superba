@@ -20,6 +20,16 @@ import websockets
 
 KEYS = {"Enter": (13, "\r"), "Escape": (27, ""), "Tab": (9, "\t")}
 
+# Length of the draft in the visible composer (-1: no composer). ProseMirror
+# widgets are not part of the draft: the next-message prediction is one (its
+# ghost text and "Press Tab to accept", contenteditable=false).
+DRAFT_LEN_JS = (
+    "(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
+    " if (!el) return -1; const c = el.cloneNode(true);"
+    " c.querySelectorAll('.ProseMirror-widget, [contenteditable=\"false\"]').forEach((w) => w.remove());"
+    " return (c.textContent || '').trim().length; })()"
+)
+
 # Read-only DOM probe mirroring superba-appctl's renderer hooks (renderer.rs).
 PROBE_JS = r"""(() => {
   const all = (s) => { try { return [...document.querySelectorAll(s)]; } catch (e) { return []; } };
@@ -193,8 +203,7 @@ class Cdp:
                                                    "windowsVirtualKeyCode": 8, "commands": ["deleteBackward"]})
         await self.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Backspace", "code": "Backspace",
                                                    "windowsVirtualKeyCode": 8})
-        left = await self.eval("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
-                               " return el ? (el.innerText || '').trim().length : -1; })()")
+        left = await self.eval(DRAFT_LEN_JS)
         if left:
             raise RuntimeError(f"the composer still holds {left} characters; nothing was sent")
         await self.text(prompt)

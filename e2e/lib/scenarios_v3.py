@@ -29,9 +29,9 @@ from scenarios import (
     Check,
     _with_cdp,
     acall,
+    api_key_auth,
     app_parent,
     app_procs,
-    auth_shape,
     config,
     finish,
     flatten,
@@ -47,12 +47,13 @@ from scenarios import (
     xdo,
 )
 from scenarios import cdp_port as scenarios_cdp_port
-from scenarios_v2 import GUI_SIZE, reset_e2e_lines, gui, hot_switch_ok, json_of, profile_of, router_status, router_token, stop, xshot
+from scenarios_v2 import GUI_SIZE, NEWER_CATALOG, NEWER_KEY, reset_e2e_lines, gui, hot_switch_ok, json_of, profile_of, router_status, router_token, stop, xshot
 
 # The Superba stats-line marker (bolt + WORD JOINER, superba-core codex::STATS_LINE_MARKER).
 MARKER = "⚡⁠"
 STORE_TARGET = infra.CODEX_PKG_TARGET
-PKG_VERSION = infra.CODEX_PKG_VERSION
+PKG_VERSION = infra.CODEX_PKG_VERSION  # s22: the remote host's Codex
+PIN_VERSION = infra.CODEX_PIN_VERSION  # s21: the Codex the desktop app is pinned to
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +210,7 @@ def edit_and_switch(run, c, label, *args):
 
 
 def add_key_profile(run, pid, site, *extra, label):
-    return run.run([run.d["spb"], "profile", "add", pid, "--name", pid, "--site", site, "--auth", "apikey",
+    return run.run([run.d["spb"], "profile", "add", pid, "--name", pid, "--site", site,
                     *extra, "--key-stdin"], stdin=run.key + "\n", label=label)
 
 
@@ -411,7 +412,7 @@ def s18(run):
 
     # Krill API key: an override stored for a profile that is not applied.
     r = add_key_profile(run, "e2e-key", "krill-e2e", "--line", "a", label="s18 profile add e2e-key")
-    c.ok(r["rc"] == 0, f"spb profile add e2e-key --site krill-e2e --auth apikey: exit {r['rc']}")
+    c.ok(r["rc"] == 0, f"spb profile add e2e-key --site krill-e2e --line a: exit {r['rc']}")
     r = run.spb("models", "set", "gpt-6-luna", "--context", "400k", "--compact", "80%", "--profile", "e2e-key", label="s18 set e2e-key")
     p = profile_of(run, "e2e-key")
     o = (p.get("model_overrides") or {}).get("gpt-6-luna") or {}
@@ -435,7 +436,13 @@ def s18(run):
     # Reset: the key goes, the file stays one generation, then it is pruned.
     res = edit_and_switch(run, c, "s18-reset-e2e-key", "models", "reset", "--all", "--profile", "e2e-key")
     cfg = flatten(config(run))
-    c.ok("model_catalog_json" not in cfg, f"spb models reset --all: model_catalog_json removed from config.toml; files {superba_files(run)}")
+    # A Krill profile keeps Superba's base catalog file (the speed menu's tiers),
+    # only the override's file goes.
+    path3 = cfg.get("model_catalog_json") or ""
+    e3 = catalog_entries(path3).get("gpt-6-luna", {}) if path3 else {}
+    c.ok(path3 != path2 and e3.get("context_window") != 400000,
+         f"spb models reset --all: the override's file is no longer used (model_catalog_json = {Path(path3).name if path3 else None}, "
+         f"gpt-6-luna window {e3.get('context_window')}); files {superba_files(run)}")
     switch_to(run, c, "compat", "s18-back-to-compat")
     left = superba_files(run)
     c.ok(Path(path2).name not in left and Path(path).name in left, f"after the next switch the e2e-key file is pruned; compat's current file stays: {left}")
@@ -488,17 +495,17 @@ def s19(run):
          f"spb speed fast (custom site D): service_tier = {cfg.get('service_tier')!r}, no catalog file needed")
     sp = json_of(run.spb("speed", json_out=True, label="s19 speed compat"))
     sup = sp.get("support") or {}
-    c.ok((sup.get("cli") or {}).get("kind") == "applies" and (sup.get("app") or {}).get("kind") == "app_forces_standard",
-         f"spb speed --json: terminal Codex {sup.get('cli')}, desktop app {sup.get('app')} (API-key mode forces Standard); offered {sup.get('offered')}")
+    c.ok((sup.get("cli") or {}).get("kind") == "applies" and (sup.get("app") or {}).get("kind") == "app_menu",
+         f"spb speed --json: terminal Codex {sup.get('cli')}, desktop app {sup.get('app')} (Superba's speed menu); offered {sup.get('offered')}")
     since = time.time()
     r = exec_turn(run, "E2E-SP1: reply with exactly the text PONG-SP1", label="s19 exec fast")
     e = wait_post(run, "d", "E2E-SP1", since - 1)
     c.ok(r["rc"] == 0 and e.get("originator") == "codex_exec" and e.get("service_tier") == "priority",
          f"codex exec through forwarder D sends service_tier priority: {fmt(e)}")
     line, e = app_turn(run, "E2E-SP2")
-    c.info(f"the app was opened in PAT mode (s2) and only hot-switched to the API key since: its renderer keeps the "
-           f"PAT-era speed handling and sends the configured tier: {fmt(e)}")
-    # The claim of the effect line is about an app opened in API-key mode.
+    c.info(f"the desktop app's turn after the hot switch to compat: {fmt(e)}")
+    # The claim of the effect line is about an app opened with this profile: a
+    # full restart through Superba (its speed menu is injected at launch).
     switch_to(run, c, "e2e-key", "s19-use-e2e-key")
     main0, _ = app_servers(run)
     res = spb_stream(run, "launch", "--restart", "--yes", label="s19-relaunch-apikey")
@@ -522,9 +529,11 @@ def s19(run):
     path = cfg.get("model_catalog_json") or ""
     entries = catalog_entries(path) if path else {}
     ultra = sorted(s for s, m in entries.items() if any(t.get("id") == "ultrafast" for t in (m.get("service_tiers") or [])))
-    c.ok(cfg.get("service_tier") == "ultrafast" and cfg.get("model") == "gpt-6-astra" and ultra == ["gpt-6-astra"],
+    # The catalog lists Ultrafast where the relay's own list does (its models change).
+    c.ok(cfg.get("service_tier") == "ultrafast" and cfg.get("model") == "gpt-6-astra" and "gpt-6-astra" in ultra
+         and len(ultra) < len(entries),
          f"spb models default gpt-6-astra && spb speed ultrafast (Krill, API key): service_tier {cfg.get('service_tier')!r}, model {cfg.get('model')!r}, "
-         f"catalog lists ultrafast for {ultra} only")
+         f"catalog lists ultrafast for {ultra} of {len(entries)} models")
     since = time.time()
     r = exec_turn(run, "E2E-SP3: reply with exactly the text PONG-SP3", label="s19 exec ultrafast")
     e = wait_post(run, "a", "E2E-SP3", since - 1)
@@ -535,27 +544,29 @@ def s19(run):
     edit_and_switch(run, c, "s19-standard-key", "speed", "standard", "--profile", "e2e-key")
     run.spb("models", "default", "--clear", "--profile", "e2e-key", "--write-only", label="s19 clear default")
 
-    # Tier-suffixed model names (the Krill-kind test site whose relay maps them).
+    # A site whose relay maps tier-suffixed model names: with Superba's speed menu
+    # (on by default) the tier still goes as `service_tier`, chosen in the app's
+    # menu; the model is never renamed (`<model>-ultrafast` only with the menu off).
     r = add_key_profile(run, "sfx", "krill-sfx", label="s19 profile add sfx")
     run.spb("models", "default", "gpt-6-astra", "--profile", "sfx", label="s19 sfx default")
     run.spb("speed", "ultrafast", "--profile", "sfx", label="s19 sfx ultrafast")
     sp = json_of(run.spb("speed", "--profile", "sfx", json_out=True, label="s19 speed sfx"))
-    c.ok(((sp.get("support") or {}).get("app") or {}).get("model") == "gpt-6-astra-ultrafast",
-         f"spb speed --profile sfx: desktop app {json.dumps((sp.get('support') or {}).get('app'))}")
+    c.ok(((sp.get("support") or {}).get("app") or {}).get("kind") == "app_menu",
+         f"spb speed --profile sfx: desktop app {json.dumps((sp.get('support') or {}).get('app'))} (its speed menu)")
     switch_to(run, c, "sfx", "s19-use-sfx")
     cfg = flatten(config(run))
     path = cfg.get("model_catalog_json") or ""
     entries = catalog_entries(path) if path else {}
-    sfx = entries.get("gpt-6-astra-ultrafast") or {}
-    c.ok(cfg.get("model") == "gpt-6-astra-ultrafast" and cfg.get("service_tier") == "default" and sfx and not sfx.get("service_tiers"),
-         f"site with tier names: model = {cfg.get('model')!r}, service_tier = {cfg.get('service_tier')!r}; catalog entry "
-         f"{sfx.get('display_name')!r} with service_tiers {sfx.get('service_tiers')}")
+    astra = entries.get("gpt-6-astra") or {}
+    c.ok(cfg.get("model") == "gpt-6-astra" and cfg.get("service_tier") == "ultrafast" and "gpt-6-astra-ultrafast" not in entries
+         and any(t.get("id") == "ultrafast" for t in (astra.get("service_tiers") or [])),
+         f"site with tier names, speed menu on: model = {cfg.get('model')!r}, service_tier = {cfg.get('service_tier')!r}; catalog entry "
+         f"gpt-6-astra with service_tiers {[t.get('id') for t in (astra.get('service_tiers') or [])]}, no -ultrafast entry")
     line, e = app_turn(run, "E2E-SP4")
-    c.ok(line == "e" and e.get("model") == "gpt-6-astra-ultrafast" and not e.get("service_tier"),
-         f"the desktop app's turn: model gpt-6-astra-ultrafast, no tier: {fmt(e)}")
+    c.ok(line == "e" and e.get("model") == "gpt-6-astra" and e.get("service_tier") == "ultrafast",
+         f"the desktop app's turn in a new chat: model gpt-6-astra, service_tier ultrafast: {fmt(e)}")
     label, picker, png = model_picker(run, "s19-app-model-picker")
-    c.ok("Ultrafast" in (label or "") or any("Ultrafast" in m for m in picker),
-         f"the app shows the model by its tier name: composer {label!r}, picker {[m for m in picker if 'Astra' in m]} [{png}]")
+    c.ok("Astra" in (label or ""), f"the app's composer shows the configured model: {label!r}, picker {picker} [{png}]")
     edit_and_switch(run, c, "s19-standard-sfx", "speed", "standard", "--profile", "sfx")
     cfg = flatten(config(run))
     c.ok(cfg.get("service_tier") == "default" and cfg.get("model") == "gpt-6-astra", f"spb speed standard: service_tier = {cfg.get('service_tier')!r}, model {cfg.get('model')!r}")
@@ -570,10 +581,10 @@ def s19(run):
          f"official login: the app's own menu decides ({json.dumps(sp.get('support'))}); setting a tier refused (exit {r['rc']})")
     switch_to(run, c, "e2e", "s19-back-to-e2e")
     cfg = flatten(config(run))
-    c.ok(cfg.get("openai_base_url") == run.line_url("a") + "/backend-api/codex" and auth_shape(run) == ["OPENAI_API_KEY", "personal_access_token"],
-         "back to profile e2e (PAT, line A)")
+    c.ok(cfg.get("openai_base_url") == run.line_url("a") + "/backend-api/codex" and api_key_auth(run),
+         "back to profile e2e (its own key as an API key, line A)")
     line, e = app_turn(run, "E2E-SP6")
-    c.ok(line == "a" and e.get("auth_kind") == "pat", f"PAT works after the hot switch in the app opened in API-key mode: {fmt(e)}")
+    c.ok(line == "a" and e.get("auth_kind") == "bearer", f"a turn on profile e2e after the hot switch: {fmt(e)}")
     finish(run, "s19", c)
 
 
@@ -602,7 +613,10 @@ def last_reply_quotes(run):
 
 
 def all_quotes(run):
-    js = r"""[...document.querySelectorAll('[data-markdown-text-style="assistant-message"]')].map((m) =>
+    """Assistant messages of the shown thread: app 26.1123 keeps the views of
+    threads opened before mounted (hidden, no layout boxes) in the page."""
+    js = r"""[...document.querySelectorAll('[data-markdown-text-style="assistant-message"]')]
+      .filter((m) => m.getClientRects().length > 0).map((m) =>
       ({final: !!m.closest('[data-local-conversation-final-assistant="true"]'),
         quotes: [...m.querySelectorAll('blockquote')].map((b) => b.innerText.trim())}))"""
     return acall(_with_cdp(run, lambda c: c.eval(js))) or []
@@ -821,7 +835,9 @@ def _s20(run, c):
     c.info("screenshot: " + shot(run, "s20-app-tool-turn"))
 
     # codex exec through the router: never a line.
-    out_file = Path(run.home) / "proj" / "exec-last.txt"
+    # The real path: run.home is a /tmp symlink, and Codex 0.173 opens the `-o`
+    # file without following symlinks ("Not a directory").
+    out_file = Path(run.home).resolve() / "proj" / "exec-last.txt"
     since4 = time.time()
     r = exec_turn(run, "E2E-ST4: reply with exactly the text PONG-ST4", out_file=out_file, label="s20 exec -o")
     text = out_file.read_text() if out_file.exists() else ""
@@ -935,7 +951,7 @@ def pkg_log(run, since):
 
 
 def store_bin(run):
-    return run.data_dir / "codex" / f"{PKG_VERSION}-{STORE_TARGET}" / "bin" / "codex"
+    return run.data_dir / "codex" / f"{PIN_VERSION}-{STORE_TARGET}" / "bin" / "codex"
 
 
 def full_restart(run, c, label, *args, env=None):
@@ -969,31 +985,31 @@ def s21(run):
     sbin = store_bin(run)
     infra.set_pkg_mode(run, "corrupt")
     t0 = time.time()
-    r = run.spb("codex", "install", PKG_VERSION, label="s21 install corrupted")
+    r = run.spb("codex", "install", PIN_VERSION, label="s21 install corrupted")
     got = [e for e in pkg_log(run, t0) if e["path"].endswith(".tar.gz")]
     c.ok(r["rc"] != 0 and not sbin.exists() and got,
          f"a corrupted package from the package source is rejected (exit {r['rc']}, nothing stored): "
          f"{(r['err'] or r['out']).strip().splitlines()[-1][:220] if (r['err'] or r['out']).strip() else ''}")
-    leftovers = [p.name for p in (run.data_dir / "codex").glob(f"*{PKG_VERSION}*")] if (run.data_dir / "codex").exists() else []
+    leftovers = [p.name for p in (run.data_dir / "codex").glob(f"*{PIN_VERSION}*")] if (run.data_dir / "codex").exists() else []
     c.info(f"store after the rejected download: {leftovers}")
     infra.set_pkg_mode(run, "normal")
     t1 = time.time()
-    r = run.spb("codex", "install", PKG_VERSION, label="s21 install")
+    r = run.spb("codex", "install", PIN_VERSION, label="s21 install")
     ver = run.run([str(sbin), "--version"], label="store codex --version") if sbin.exists() else {"out": ""}
-    c.ok(r["rc"] == 0 and sbin.exists() and ver["out"].strip() == f"codex-cli {PKG_VERSION}",
-         f"spb codex install {PKG_VERSION}: verified (sha256 from the feed) and extracted into the store: {ver['out'].strip()!r} "
+    c.ok(r["rc"] == 0 and sbin.exists() and ver["out"].strip() == f"codex-cli {PIN_VERSION}",
+         f"spb codex install {PIN_VERSION}: verified (sha256 from the feed) and extracted into the store: {ver['out'].strip()!r} "
          f"({len([e for e in pkg_log(run, t1) if e['path'].endswith('.tar.gz')])} package request(s) to the local source)")
 
-    res, main, servers = full_restart(run, c, "s21-pin", "codex", "pin", PKG_VERSION, "--yes")
+    res, main, servers = full_restart(run, c, "s21-pin", "codex", "pin", PIN_VERSION, "--yes")
     exe = exe_of(servers[0]) if servers else None
     c.ok(res["rc"] == 0 and "Full restart" in res["all"] and same_file(exe, sbin),
-         f"spb codex pin {PKG_VERSION}: full restart, app-server /proc/<pid>/exe = {exe} [{res['log']}]")
+         f"spb codex pin {PIN_VERSION}: full restart, app-server /proc/<pid>/exe = {exe} [{res['log']}]")
     env_main = infra.environ(main)
     c.ok(env_main.get("CODEX_CLI_PATH") == str(sbin), "the app was launched with CODEX_CLI_PATH = the store binary")
     since = time.time()
     line, e = app_turn(run, "E2E-PIN1")
     ro, meta = newest_session_meta(run, "E2E-PIN1", since)
-    c.ok(line == "a" and e["status"] == 200 and (meta or {}).get("cli_version") == PKG_VERSION,
+    c.ok(line == "a" and e["status"] == 200 and (meta or {}).get("cli_version") == PIN_VERSION,
          f"a turn completes on the pinned Codex: {fmt(e)}; rollout session_meta.cli_version = {(meta or {}).get('cli_version')}")
     lst = json_of(run.spb("codex", "list", json_out=True, label="s21 codex list pinned"))
     c.info("spb codex list --json (app section): " + json.dumps({k: v for k, v in lst.items() if k in ("app_codex", "pin", "effective")})[:400])
@@ -1137,7 +1153,7 @@ def stop_remote(run):
 
 
 # Key names of the host's auth.json (never values) and the rc files that export
-# the PAT auth origin.
+# CODEX_AUTHAPI_BASE_URL (only personal access tokens of alpha.15 and older used it).
 AUTH_KEYS_SH = r"""test -f ~/.codex/auth.json && grep -o '"[A-Za-z_]*":' ~/.codex/auth.json | tr -d '":' | sort | tr '\n' ' '"""
 RC_ENV_SH = r"""grep -l CODEX_AUTHAPI_BASE_URL ~/.bashrc ~/.profile ~/.zshenv 2>/dev/null | tr '\n' ' '"""
 
@@ -1201,14 +1217,14 @@ def _s22(run, c):
     rows = plan.get("rows") or []
     acts = {r.get("path"): (r.get("action") or {}) for r in rows}
     kind = lambda a: a if isinstance(a, str) else (a.get("action") or a.get("kind"))  # noqa: E731
-    newer = acts.get("include_environment_context_time")
+    newer = acts.get(NEWER_KEY)
     writes = [p for p, a in acts.items() if kind(a) == "write"]
     c.ok(dry["rc"] == 0 and newer and kind(newer) == "skip" and "0.162.0" in json.dumps(newer) and writes,
-         f"spb remote sync --dry-run: include_environment_context_time (Codex 0.163+) skipped for the host's 0.162.0 "
+         f"spb remote sync --dry-run: {NEWER_KEY} (Codex {NEWER_CATALOG}) skipped for the host's 0.162.0 "
          f"({json.dumps(newer.get('reason') if isinstance(newer, dict) else newer)}); writes {writes}")
     save(run, "s22-sync-plan.json", json.dumps(plan, indent=1))
     dry_text = run.spb("remote", "sync", target, "--dry-run", label="s22 sync dry run text")
-    skip_line = next((l.strip() for l in dry_text["out"].splitlines() if l.startswith("include_environment_context_time")), "")
+    skip_line = next((l.strip() for l in dry_text["out"].splitlines() if l.startswith(NEWER_KEY)), "")
     c.info(f"dry run (text): {skip_line!r}")
     before = remote_file_sha(cid, "~/.codex/config.toml")
     res = spb_stream(run, "remote", "sync", target, "--yes", "--countdown", "0", label="s22-sync")
@@ -1216,8 +1232,8 @@ def _s22(run, c):
     rcfg = tomllib.loads(cfg_text) if rc == 0 and cfg_text else {}
     flat = flatten(rcfg)
     written = [p for p in writes if p in flat]
-    c.ok(res["rc"] == 0 and written and "include_environment_context_time" not in flat,
-         f"spb remote sync --yes: the host's config.toml has {written}, not the 0.163-only key [{res['log']}]")
+    c.ok(res["rc"] == 0 and written and NEWER_KEY not in flat,
+         f"spb remote sync --yes: the host's config.toml has {written}, not the newer-only key {NEWER_KEY} [{res['log']}]")
     save(run, "s22-remote-config-after-sync.toml", cfg_text)
 
     # A local switch: follow off = the host untouched; follow on = connection only.
@@ -1232,11 +1248,12 @@ def _s22(run, c):
     f2 = flatten(tomllib.loads(cfg2)) if cfg2 else {}
     changed = sorted(k for k in set(flat) | set(f2) if flat.get(k) != f2.get(k))
     settings_kept = all(f2.get(p) == flat.get(p) for p in written)
-    c.ok(res["rc"] == 0 and changed and settings_kept and set(changed) <= {"openai_base_url", "chatgpt_base_url", "model_provider", "model", "model_reasoning_effort"},
+    c.ok(res["rc"] == 0 and changed and settings_kept and set(changed) <= {"openai_base_url", "model_provider", "model", "model_reasoning_effort"},
          f"local switch back to line A with follow on: the host changed only connection keys {changed}; synced settings kept")
     rc, keys, _ = remote_sh(cid, AUTH_KEYS_SH)
     rc2, rcs, _ = remote_sh(cid, RC_ENV_SH)
-    c.info(f"the host's auth.json (key names only): {keys or 'absent'}; rc files with CODEX_AUTHAPI_BASE_URL: {rcs or 'none'}")
+    c.ok(sorted(keys.split()) == ["OPENAI_API_KEY", "auth_mode"] and not rcs.strip(),
+         f"the host signs in with the API key: auth.json key names {sorted(keys.split())}; rc files with CODEX_AUTHAPI_BASE_URL: {rcs.strip() or 'none'}")
     save(run, "s22-remote-config-after-follow.toml", cfg2)
     run.spb("remote", "follow", target, "off", label="s22 follow off")
 
@@ -1602,7 +1619,7 @@ def _s16(run, c, ns, g, home, env):
     profiles = krill_profiles(home)
     line = profiles[0].get("line_id") if profiles else None
     c.ok(len(profiles) == 1 and line in ("e2e-a", "e2e-b"),
-         f"Apply: one Krill profile {[(p.get('id'), p.get('line_id'), p.get('auth')) for p in profiles]} on the pre-selected (fastest) test line")
+         f"Apply: one Krill profile {[(p.get('id'), p.get('line_id')) for p in profiles]} on the pre-selected (fastest) test line")
     want = run.line_url(line[-1]) if line else None
     cfg = Path(home) / ".codex" / "config.toml"
     flat = flatten(tomllib.loads(cfg.read_text())) if cfg.exists() else {}
@@ -1615,20 +1632,20 @@ def _s16(run, c, ns, g, home, env):
     menv = infra.environ(main)
     shim = type("R", (), {"home": home})()
     port = scenarios_cdp_port(shim)
-    c.ok(rc == 0 and menv.get("CODEX_AUTHAPI_BASE_URL") == want and "--remote-debugging-port" in infra.cmdline(main) and port,
-         f"spb launch (wizard's home): app main {main} with CDP port {port}, CODEX_AUTHAPI_BASE_URL = the chosen line")
+    c.ok(rc == 0 and "CODEX_AUTHAPI_BASE_URL" not in menv and "--remote-debugging-port" in infra.cmdline(main) and port,
+         f"spb launch (wizard's home): app main {main} with CDP port {port}, no CODEX_AUTHAPI_BASE_URL in its environment")
     onboarding(shim, c)
     since = time.time()
     acall(_with_cdp(shim, lambda cc: cc.send_turn("E2E-WZ1: reply with exactly the text PONG-WZ1")))
     e = infra.wait_for("E2E-WZ1 on the chosen line", lambda: posts(run, line[-1], "E2E-WZ1", since), 180)[-1]
-    c.ok(e.get("auth_kind") == "pat" and e["status"] == 200, f"a turn in the wizard's app: {fmt(e)}")
+    c.ok(e.get("auth_kind") == "bearer" and e["status"] == 200, f"a turn in the wizard's app with the key as Bearer: {fmt(e)}")
     final_js = ("[...document.querySelectorAll('[data-local-conversation-final-assistant=\"true\"]')]"
                 ".map((m) => m.innerText).join(' ')")
     try:
         infra.wait_for("PONG-WZ1 rendered", lambda: "PONG-WZ1" in (acall(_with_cdp(shim, lambda cc: cc.eval(final_js))) or ""), 120, 2)
         c.info("the reply PONG-WZ1 rendered in the wizard's app")
     except TimeoutError:
-        c.info("the reply did not render within 120 s (the request above reached the line with the PAT and answered 200)")
+        c.info("the reply did not render within 120 s (the request above reached the line with the key and answered 200)")
     g.shot("app-after-turn")
     # The re-runs below change a closed app's configuration (no running turn can
     # hold them; GUI hot switches are covered by s10).

@@ -33,14 +33,19 @@ BINARIES = ("spb", "superba", "superba-router")
 # GitHub once and checksum-verified (pkgcache.ensure_cached).
 PKGCACHE = Path(os.environ.get("SUPERBA_E2E_PKGCACHE") or E2E_DIR / ".work" / "pkgcache")
 CODEX_PKG_VERSION = "0.162.0"
+# The version s21 pins the desktop app to: one that takes the app-server options
+# of the app under test (ChatGPT 26.1123 passes `--plugin-mcp-launch-cwd`, which
+# Codex 0.162 refuses, so its core never starts).
+CODEX_PIN_VERSION = "0.173.0"
 CODEX_PKG_TARGET = "x86_64-unknown-linux-musl"
 # Feed signing key of the repository (gitignored .secrets/, or
 # SUPERBA_E2E_SIGNING_KEY): signs the newer feed the local mirror serves (s17).
 # Never printed.
 SIGNING_KEY = Path(os.environ.get("SUPERBA_E2E_SIGNING_KEY") or REPO / ".secrets" / "catalog-signing.key")
-# The desktop-app build the local download fixture announces (s23).
-FIXTURE_APP_VERSION = "26.1020.10000"
-FIXTURE_APP_CODEX = "0.163.0"
+# The desktop-app build the local download fixture announces (s23): newer than
+# the app under test (26.1123), so an update is offered.
+FIXTURE_APP_VERSION = "26.1201.10000"
+FIXTURE_APP_CODEX = "0.175.0"
 
 
 def free_port():
@@ -597,10 +602,12 @@ def build_feed_trees(run):
 
 def start_pkgcache(run):
     """Local stand-in for GitHub's Codex release downloads (pkgcache.py) with the
-    package of CODEX_PKG_VERSION cached (downloaded once if missing)."""
+    packages of CODEX_PKG_VERSION and CODEX_PIN_VERSION cached (downloaded once
+    if missing)."""
     import pkgcache
 
-    pkgcache.ensure_cached(PKGCACHE, CODEX_PKG_VERSION, CODEX_PKG_TARGET)
+    for version in (CODEX_PKG_VERSION, CODEX_PIN_VERSION):
+        pkgcache.ensure_cached(PKGCACHE, version, CODEX_PKG_TARGET)
     control = run.work / "pkgcache-control.json"
     control.write_text(json.dumps({"mode": "normal"}))
     ports = _start_server(run, "pkgcache", [str(LIB / "pkgcache.py"), "--cache", str(PKGCACHE),
@@ -674,7 +681,7 @@ def write_sites(run):
         "homepage": "https://www.krill-code.com/",
         "lines": [line(x) for x in sorted(run.d["ports"]) if x in ("a", "b", "c")],
         "capabilities": {
-            "auth_modes": ["pat", "apikey"],
+            "auth_modes": ["apikey", "pat"],
             "codex_paths": ["backend_api_codex", "codex_v1"],
             "latency_probe": True,
             "key_check": True,
@@ -712,7 +719,7 @@ def write_sites(run):
                        "origin": f"https://127.0.0.1:{port}", "source": "test"}
                       for lid, port in sorted(run.d["mock_ports"].items())],
             "capabilities": {
-                "auth_modes": ["pat", "apikey"],
+                "auth_modes": ["apikey", "pat"],
                 "codex_paths": ["backend_api_codex", "codex_v1"],
                 "latency_probe": True, "key_check": True, "account_summary": True,
                 "usage_api": True, "model_catalog": True,

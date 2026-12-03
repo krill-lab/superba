@@ -23,6 +23,7 @@ from scenarios import (
     Check,
     _with_cdp,
     acall,
+    api_key_auth,
     app_procs,
     auth_shape,
     config,
@@ -41,15 +42,32 @@ from scenarios import (
     xdo,
 )
 
-CATALOG_VERSION = "0.162.0-alpha.17.2"
-# Keys only a newer Codex knows (catalog 0.163.0), skipped for 0.162.0-alpha.17.2.
-NEWER_KEY = "include_environment_context_time"
+# A key only a newer Codex knows: catalog 0.175.0-alpha.14 has it, the Codex the
+# desktop app bundles (26.1123: 0.173.0-alpha.4.1) does not. s11 checks both
+# against the catalog files first, so a newer app build fails with a clear reason.
+NEWER_KEY, NEWER_LIT = "tui.max_conversation_width", "120"
+NEWER_CATALOG = "0.175.0-alpha.14"
 STABLE_KEYS = [("hide_agent_reasoning", "true", True), ("project_doc_max_bytes", "65536", 65536)]
 FEATURE = ("features.memories", "true", True)
 
 
 def codex_bin(run):
     return run.d["app_dir"] + "/resources/codex"
+
+
+def bundled_codex_version(run):
+    """The version of the Codex the desktop app bundles (`codex-cli X` -> X)."""
+    out = subprocess.run([codex_bin(run), "--version"], capture_output=True, text=True).stdout
+    m = re.search(r"(\d+\.\d+\.\d+\S*)", out)
+    return m.group(1) if m else None
+
+
+def catalog_keys(version):
+    """Config paths of the settings catalog of Codex `version` (None: no catalog file)."""
+    f = infra.REPO / "catalog" / "dist" / f"codex-{version}.json"
+    if not f.exists():
+        return None
+    return {k["path"] for k in json.loads(f.read_text()).get("config_keys", [])}
 
 
 def features_list(run):
@@ -110,21 +128,24 @@ def profile_lines(p):
 def s11(run):
     c = Check()
     p = profile_of(run, "e2e")
-    c.info(f"profile e2e after the v1 scenarios: lines {profile_lines(p)}, auth {p.get('auth')} "
-           "(`spb switch --line X` makes X the primary line and `--auth` stores a manual choice: executor after_success)")
-    r = run.spb("profile", "edit", "e2e", "--line", "a", "--line", "b", "--auth", "auto", label="s11 profile edit")
+    c.info(f"profile e2e after the v1 scenarios: lines {profile_lines(p)} "
+           "(`spb switch --line X` makes X the primary line: executor after_success)")
+    r = run.spb("profile", "edit", "e2e", "--line", "a", "--line", "b", label="s11 profile edit")
     p = profile_of(run, "e2e")
-    c.ok(r["rc"] == 0 and profile_lines(p) == ["a", "b"] and p.get("auth") == "auto",
-         f"spb profile edit e2e --line a --line b --auth auto: lines {profile_lines(p)}, auth {p.get('auth')}")
+    c.ok(r["rc"] == 0 and profile_lines(p) == ["a", "b"], f"spb profile edit e2e --line a --line b: lines {profile_lines(p)}")
+    CATALOG_VERSION = bundled_codex_version(run)
+    own, newer = catalog_keys(CATALOG_VERSION), catalog_keys(NEWER_CATALOG)
+    c.ok(own is not None and newer is not None and NEWER_KEY in newer and NEWER_KEY not in own,
+         f"precondition: {NEWER_KEY} is in catalog {NEWER_CATALOG} and not in the bundled Codex {CATALOG_VERSION}'s catalog")
     # This computer's config.toml lists every catalog row; `--profile` only the
     # profile's own settings (user bug 72).
     view = json_of(run.spb("settings", "list", json_out=True, label="s11 settings list"))
-    c.ok(view.get("catalog_version") == CATALOG_VERSION,
+    c.ok(view.get("catalog_version") == CATALOG_VERSION and (view.get("catalog_match") or {}).get("kind") == "exact",
          f"settings catalog of the installed Codex: {view.get('catalog_version')} (match {json.dumps(view.get('catalog_match'))})")
     c.info("consumers of this home: " + json.dumps([(x.get("label"), x.get("version")) for x in view.get("consumers", [])]))
     rows = {r["path"]: r for r in view.get("rows", [])}
     c.ok("features.memories" in rows and "hide_agent_reasoning" in rows and NEWER_KEY not in rows,
-         f"default view lists stable keys and features ({len(rows)} rows); {NEWER_KEY} (Codex 0.163+) is not offered")
+         f"default view lists stable keys and features ({len(rows)} rows); {NEWER_KEY} ({NEWER_CATALOG}) is not offered")
     text_list = run.spb("settings", "list", label="s11 settings list text")
     save(run, "s11-settings-list.txt", text_list["out"])
     c.info("spb settings list (text): evidence/s11-settings-list.txt")
@@ -143,10 +164,10 @@ def s11(run):
     gz = run.spb("--locale", "zh-CN", "settings", "get", "hide_agent_reasoning", "--profile", "e2e", label="s11 get zh")
     c.info("zh-CN get (official English + Chinese status): " + " | ".join(l.strip() for l in gz["out"].splitlines()[:4]))
 
-    r = run.spb("settings", "set", NEWER_KEY, "true", "--profile", "e2e", label="s11 set newer key")
+    r = run.spb("settings", "set", NEWER_KEY, NEWER_LIT, "--profile", "e2e", label="s11 set newer key")
     c.ok(r["rc"] != 0 and "not a Codex setting of this Codex version" in r["out"] + r["err"],
          f"{NEWER_KEY} refused without --force (exit {r['rc']}): {(r['err'] or r['out']).strip()[:160]}")
-    r = run.spb("settings", "set", NEWER_KEY, "true", "--profile", "e2e", "--force", label="s11 set newer key --force")
+    r = run.spb("settings", "set", NEWER_KEY, NEWER_LIT, "--profile", "e2e", "--force", label="s11 set newer key --force")
     c.ok(r["rc"] == 0, f"stored with --force (exit {r['rc']}): {r['out'].strip()[:200]}")
 
     r = run.spb("settings", "migrate", "features.collab", "--profile", "e2e", label="s11 migrate")
@@ -188,8 +209,8 @@ def s11(run):
     save(run, "s11-features-list.txt", r["out"])
     c.ok(r["rc"] == 0 and feats, f"`codex features list` (bundled {CATALOG_VERSION}, isolated CODEX_HOME): {len(feats)} features")
     c.ok(feats.get("memories") == ("stable", True), f"memories: {feats.get('memories')} (catalog default false; set by the profile)")
-    c.ok(feats.get("multi_agent") == ("stable", False), f"multi_agent: {feats.get('multi_agent')} (migrated from collab = false)")
-    c.ok(feats.get("fast_mode", ("", False))[1] is True, f"fast_mode (Krill recommended): {feats.get('fast_mode')}")
+    c.ok(feats.get("multi_agent", ("", None))[1] is False, f"multi_agent: {feats.get('multi_agent')} (migrated from collab = false)")
+    c.ok(feats.get("fast_mode", ("", False))[1] is True, f"fast_mode (Codex's default, not written by Superba): {feats.get('fast_mode')}")
     gen = Path(run.d["spb"]).parent / "superba-catalog-gen"
     if gen.exists():
         lst = run.work / "features-list.txt"
@@ -357,8 +378,19 @@ def s13(run):
     c.ok(r["rc"] != 0 and st.get("running") and st.get("codex_routed"),
          f"spb router uninstall refused while Codex is routed (exit {r['rc']}): {(r['err'] or r['out']).strip()[:200]}")
 
-    status, route, _ = infra.router_request(run, "GET", "/backend-api/codex/models?client_version=0.162.0", token=token)
-    c.ok(status == 200 and route and route.endswith("/a"), f"direct request through the router: HTTP {status}, x-superba-route: {route}")
+    # The router owns Codex's model list (its merged catalog): /models is answered
+    # by the router itself. Below /backend-api/codex only model traffic goes to a
+    # line (local_backend::upstream), e.g. a path below /models; the rest is
+    # answered locally (x-superba-route: local).
+    status, route, body = infra.router_request(run, "GET", "/backend-api/codex/models?client_version=0.173.0", token=token)
+    c.ok(status == 200 and '"models"' in body and route is None,
+         f"/models answered by the router's merged catalog: HTTP {status}, x-superba-route {route}")
+    marker = "e2e-route-probe"
+    t_probe = time.time()
+    status, route, _ = infra.router_request(run, "GET", f"/backend-api/codex/models/{marker}", token=token)
+    a_hits = [e for e in infra.fwd_entries(run, "a", t_probe) if marker in (e.get("path") or "")]
+    c.ok(route and route.endswith("/a") and a_hits and status not in (401, 502, 503),
+         f"direct request through the router reached line A: HTTP {status} (the relay's answer), x-superba-route {route}")
     status, route, _ = infra.router_request(run, "GET", "/backend-api/codex/models?client_version=0.162.0")
     c.ok(status == 401, f"request without the router token refused: HTTP {status}")
 
@@ -430,10 +462,11 @@ def s13(run):
         infra.set_fault(run, "a", code)
         t_fault = time.time()
         try:
-            # A marker in the query tells this request apart from the app's own
-            # background requests in the forwarder logs.
+            # A marker in the path tells this request apart from the app's own
+            # background requests in the forwarder logs (below /models: bare
+            # /models is the router's merged catalog).
             marker = f"e2e-fault-{code}"
-            status, route, body = infra.router_request(run, "GET", f"/backend-api/codex/models?client_version=0.162.0&{marker}=1", token=token)
+            status, route, body = infra.router_request(run, "GET", f"/backend-api/codex/models/{marker}", token=token)
             a_hits = [e for e in infra.fwd_entries(run, "a", t_fault) if marker in (e.get("path") or "")]
             b_hits = [e for e in infra.fwd_entries(run, "b", t_fault) if marker in (e.get("path") or "")]
         finally:
@@ -451,13 +484,13 @@ def s13(run):
     hot_switch_ok(c, res, before, after, "spb router disable")
     cfg = flatten(config(run))
     st = router_status(run, "s13 status disabled")
-    c.ok(cfg.get("openai_base_url") == run.line_url("a") + "/backend-api/codex" and auth_shape(run) == ["OPENAI_API_KEY", "personal_access_token"]
+    c.ok(cfg.get("openai_base_url") == run.line_url("a") + "/backend-api/codex" and api_key_auth(run)
          and not st.get("codex_routed") and not (st.get("settings") or {}).get("enabled") and st.get("running"),
-         f"direct mode again (line A, PAT); router still running, mode off: {cfg.get('openai_base_url')}")
+         f"direct mode again (line A, the profile's own key as an API key); router still running, mode off: {cfg.get('openai_base_url')}")
     since = time.time()
     send_turn(run, "E2E-R7: reply with exactly the text PONG-R7")
     line, e = wait_turn(run, "E2E-R7", since)
-    c.ok(line == "a" and e["auth_kind"] == "pat", f"direct turn after disable: {fmt_entry(e)}")
+    c.ok(line == "a" and e["auth_kind"] == "bearer", f"direct turn after disable: {fmt_entry(e)}")
 
     # Watchdog: the router dies while Codex is routed.
     res = spb_stream(run, "router", "enable", "--countdown", "0", "--yes", label="s13-enable-again")
@@ -614,17 +647,18 @@ def s14(run):
     c.ok(r["rc"] == 0 and "Daily" in r["out"] and "Saved data from" in both and "limits usage queries" in both,
          "429: the saved report is shown with a rate-limit note and its time [transcripts/s14-rate-limited.log]")
     c.info("429 notice: " + " | ".join(l.strip() for l in both.splitlines() if "limits usage" in l or "Saved" in l))
-    m = re.search(r"Saved data from (\S+)", both)
+    # Local time to the second ("Saved data from 2026-12-03 17:35:03").
+    m = re.search(r"Saved data from (\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})", both)
     saved_at = None
     if m:
         try:
             from datetime import datetime
 
-            saved_at = datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp()
+            saved_at = datetime.fromisoformat(m.group(1)).timestamp()
         except ValueError:
             pass
     cached = jj.get("usage") or {}
-    c.ok(saved_at is not None and saved_at < t0 and abs(saved_at * 1000 - (cached.get("fetched_at") or 0)) < 1000,
+    c.ok(saved_at is not None and saved_at < t0 and -1000 < (cached.get("fetched_at") or 0) - saved_at * 1000 < 2000,
          f"the time shown is when the saved report was fetched (before the 429; cached fetched_at {cached.get('fetched_at')}), "
          f"not the time of the failed refresh: {m.group(1) if m else None}")
     c.ok("Try again in 30 min" in both, "the note carries the site's Retry-After (1800 s -> 30 min)")
