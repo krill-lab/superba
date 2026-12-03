@@ -175,7 +175,7 @@ class Cdp:
     async def send_turn(self, prompt):
         """Type `prompt` into the composer and press Enter (like a user)."""
         ok = await self.eval(
-            "(() => { const el = document.querySelector('.ProseMirror'); if (!el) return false;"
+            "(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0); if (!el) return false;"
             " el.focus(); return document.activeElement === el || el.contains(document.activeElement); })()"
         )
         if not ok:
@@ -190,7 +190,7 @@ class Cdp:
                                                    "windowsVirtualKeyCode": 8, "commands": ["deleteBackward"]})
         await self.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Backspace", "code": "Backspace",
                                                    "windowsVirtualKeyCode": 8})
-        left = await self.eval("(() => { const el = document.querySelector('.ProseMirror');"
+        left = await self.eval("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
                                " return el ? (el.innerText || '').trim().length : -1; })()")
         if left:
             raise RuntimeError(f"the composer still holds {left} characters; nothing was sent")

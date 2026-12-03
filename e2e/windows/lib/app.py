@@ -258,7 +258,8 @@ class App:
     def new_chat(self):
         return self.click_text(["New chat", "New thread"])
 
-    FOCUS_JS = ("(() => { const el = document.querySelector('.ProseMirror'); if (!el) return false;"
+    # The visible composer: app 26.1123 keeps a second, hidden (0x0) one first in the page.
+    FOCUS_JS = ("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0); if (!el) return false;"
                 " el.focus(); return document.activeElement === el || el.contains(document.activeElement); })()")
 
     KEEP_MODEL_JS = r"""(() => {
@@ -280,7 +281,7 @@ class App:
       const visible = e => !!e && (e.offsetParent !== null || e.getClientRects().length > 0);
       const dialogs = [...document.querySelectorAll('[role=dialog],dialog,[aria-modal=true]')].filter(visible);
       const text = dialogs.map(d => (d.innerText || '').trim()).filter(Boolean).join(' | ');
-      const pm = document.querySelector('.ProseMirror');
+      const pm = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);
       const state = pm ? (pm.getAttribute('contenteditable') === 'false' ? 'composer read-only' : 'composer present')
                        : 'no composer';
       return (state + (text ? '; dialog: ' + text : '; body: ' + (document.body.innerText || '').trim()))
@@ -436,7 +437,7 @@ class App:
                     "commands": ["deleteBackward"]},
                    {"type": "keyUp", "key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8}):
             self.cdp("Input.dispatchKeyEvent", ev)
-        left = self.eval("(() => { const el = document.querySelector('.ProseMirror');"
+        left = self.eval("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
                          " return el ? (el.innerText || '').trim().length : -1; })()")
         if left:
             raise AppError(f"the composer still holds {left} characters; nothing was sent")
@@ -453,7 +454,7 @@ class App:
             end = time.time() + 5
             left = -1
             while time.time() < end:
-                left = self.eval("(() => { const el = document.querySelector('.ProseMirror');"
+                left = self.eval("(() => { const el = [...document.querySelectorAll('.ProseMirror')].find(e => e.getClientRects().length > 0);"
                                  " return el ? (el.innerText || '').trim().length : -1; })()")
                 if left is None or left <= 0:
                     return
