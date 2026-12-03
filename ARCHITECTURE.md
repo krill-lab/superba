@@ -1327,9 +1327,12 @@ tier only for a ChatGPT, personal-access-token or Bedrock sign-in. With the API 
 Superba writes it sends no tier at all, even though Codex itself would. Turning that
 around without touching the app's files (`superba_appctl::speedmenu`):
 
-1. **Plan, once per app build** (`plan`, cached per `app.asar` stamp under
-   `cache/speed-menu/`). The renderer is an Rspack build: each chunk under
-   `webview/assets/` exports `__webpack_modules__ = {id(e,t,n){...}}`; in app 26.1120
+1. **Plan, once per app build** (`plan`, cached per renderer-archive stamp under
+   `cache/speed-menu/`). The renderer ships in `app.asar` up to app 26.1120; from
+   26.1123 on, `app.asar` holds only the main process and the renderer is in
+   `webview.asar` next to it, with the same `webview/...` paths inside
+   (`speedmenu::renderer_archive` takes that file when it exists). The renderer
+   is an Rspack build: each chunk under `webview/assets/` exports `__webpack_modules__ = {id(e,t,n){...}}`; in app 26.1120
    some chunks write `{id:(function(e,t,n){...})}` instead (6 024 of 56 634 factories,
    one form per chunk). Chunks holding the anchors are read from the asar (`asar`,
    ~0.5 s for 760 MB) and split into factories with a small lexer (`jslex`). The

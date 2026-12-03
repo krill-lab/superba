@@ -5,6 +5,12 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Fixed
+- ChatGPT 26.1123: the speed menu (Fast) with an API key and forced message predictions are back. App 26.1123 moved its window's code out of `app.asar` into a separate `webview.asar` next to it, so Superba found none of the checks it changes and planned nothing for that build (the log said "page patches: none in this window", with "ui_access: 0 matches, requirements: 0 matches, …"). Superba now reads the window's code from `webview.asar` when the app has one, and from `app.asar` as before otherwise. Checked on app 26.1123.92249 (Linux): every check matched, and in the app's window the speed menu and prediction modules were swapped at start-up.
+- ChatGPT 26.1123: the minimum Codex version the app accepts is read from the app again (26.1123 writes it in another form); Superba used its built-in 0.141.0, which is also what 26.1123 requires, so nothing changed in practice.
+
 ## [0.1.2-alpha.5] - 2026-11-30
 
 ### Fixed
