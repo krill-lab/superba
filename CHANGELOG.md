@@ -5,7 +5,7 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.7] - 2026-12-03
 
 ### Added
 - PAT mode is back as an option: a Krill provider can use its key as a personal access token instead of an API key (Providers → Connection → Auth, or `spb switch --auth pat` / `spb profile edit ID --auth pat`). API key stays the default. With a token, ChatGPT signs in to your Krill account and offers its own image generation, Fast and message predictions. Switching between an API key and a token restarts ChatGPT (it signs in to the account at its start); conversations, projects and archived chats stay, and the open conversation continues with its history. ChatGPT 26.1123 confirms the token's account, so a message sent while a reply is running goes through as usual (26.1106 failed it with "Account is not confirmed", which is why 0.1.1-alpha.16 removed the mode). The token is used for Codex on this computer when it connects directly, terminals included (`CODEX_AUTHAPI_BASE_URL` is set again for them); through the router, in WSL and on remote hosts the key stays an API key, and the switch preview says so. Before switching, Superba checks that the line signs the token in (whoami); a line that refuses it blocks the switch. Profiles saved with PAT by 0.1.1-alpha.15 or earlier keep using an API key until you choose PAT again.
