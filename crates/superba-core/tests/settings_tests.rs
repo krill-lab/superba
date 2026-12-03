@@ -228,6 +228,48 @@ fn key_auth_uses_an_api_key_where_the_site_and_line_take_one() {
 }
 
 #[test]
+fn a_personal_access_token_is_offered_on_krill_sites_only() {
+    let krill = catalog::krill_site();
+    let d = key_auth_for(&krill, None, AuthMode::Pat);
+    assert_eq!(
+        (d.mode, d.reason),
+        (Some(AuthMode::Pat), AuthReason::Available)
+    );
+    let d = key_auth_for(
+        &krill,
+        Some(&caps(true, false, Some("backend_api_codex"))),
+        AuthMode::Pat,
+    );
+    assert_eq!((d.mode, d.reason), (None, AuthReason::LineUnavailable));
+    let mut custom = catalog::krill_site();
+    custom.kind = superba_core::SiteKind::Compatible;
+    let d = key_auth_for(&custom, None, AuthMode::Pat);
+    assert_eq!((d.mode, d.reason), (None, AuthReason::NoPat));
+    // An API key stays available there.
+    assert_eq!(
+        key_auth_for(&custom, None, AuthMode::ApiKey).mode,
+        Some(AuthMode::ApiKey)
+    );
+    let official = catalog::official_site();
+    let d = key_auth_for(&official, None, AuthMode::Pat);
+    assert_eq!((d.mode, d.reason), (None, AuthReason::NoKeyMode));
+}
+
+#[test]
+fn a_personal_access_token_is_saved_under_its_own_name() {
+    // `"pat"` is the PAT mode of alpha.15 and earlier, which reads as an API
+    // key; the token chosen again from alpha.7 is saved under another name.
+    assert_eq!(
+        serde_json::to_value(AuthMode::Pat).unwrap(),
+        json!("personal_access_token")
+    );
+    let back: AuthMode = serde_json::from_value(json!("personal_access_token")).unwrap();
+    assert_eq!(back, AuthMode::Pat);
+    let old: AuthMode = serde_json::from_value(json!("pat")).unwrap();
+    assert_eq!(old, AuthMode::ApiKey);
+}
+
+#[test]
 fn a_former_pat_reads_as_an_api_key() {
     // Profiles, settings and catalogs saved before user bug 139.
     let mode: AuthMode = serde_json::from_value(json!("pat")).unwrap();
@@ -565,7 +607,11 @@ fn settings_plan_round_trips_through_json() {
 
 fn all_texts() -> Vec<LocalizedText> {
     let mut texts: Vec<LocalizedText> = Vec::new();
-    for r in [AuthReason::LineUnavailable, AuthReason::NoKeyMode] {
+    for r in [
+        AuthReason::LineUnavailable,
+        AuthReason::NoKeyMode,
+        AuthReason::NoPat,
+    ] {
         texts.push(r.text());
     }
     for s in [

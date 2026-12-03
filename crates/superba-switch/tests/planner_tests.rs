@@ -1149,3 +1149,94 @@ async fn an_explicit_model_choice_is_never_unprefixed() {
         );
     }
 }
+
+// --- personal access token (alpha.7) ---------------------------------------
+
+fn pat_home(w: &World) {
+    let mut st = w.config.state.lock().unwrap();
+    st.auth = AuthShape::Pat {
+        key_last4: "1111".into(),
+    };
+    st.chatgpt_base_url = Some(format!("{OVERSEAS}/backend-api/"));
+}
+
+#[tokio::test]
+async fn api_key_to_personal_access_token_restarts_the_app_with_its_auth_address() {
+    let w = World::new();
+    w.set_session(Some(session(None, true)));
+    let p = plan(&w, with_line("work", "overseas", Some(AuthMode::Pat))).await;
+    assert_eq!(p.primary, full(FullRestartReason::AuthModeChanged));
+    assert_eq!(p.to.auth_mode, Some(AuthMode::Pat));
+    assert_eq!(
+        w.config.last_desired.lock().unwrap().as_deref(),
+        Some("token:Pat:https://api.kbsfdxc.net/backend-api/codex")
+    );
+    // Terminal Codex gets the auth address too.
+    let env = p.env.as_ref().expect("env plan");
+    assert!(format!("{env:?}").contains(OVERSEAS), "{env:?}");
+}
+
+#[tokio::test]
+async fn a_profile_saved_with_a_personal_access_token_uses_it() {
+    let w = World::new();
+    w.profiles
+        .set
+        .lock()
+        .unwrap()
+        .profiles
+        .iter_mut()
+        .find(|p| p.id.as_str() == "work")
+        .unwrap()
+        .auth_mode = AuthMode::Pat;
+    w.set_session(None);
+    let p = plan(&w, req("work")).await;
+    assert_eq!(p.to.auth_mode, Some(AuthMode::Pat));
+    assert_eq!(p.primary, RestartKind::None);
+}
+
+#[tokio::test]
+async fn personal_access_token_on_the_same_line_stays_hot() {
+    let w = World::new();
+    pat_home(&w);
+    w.set_session(Some(session(Some(OVERSEAS), true)));
+    let p = plan(&w, with_line("work", "overseas", Some(AuthMode::Pat))).await;
+    assert_eq!(p.primary, hot());
+}
+
+#[tokio::test]
+async fn personal_access_token_needs_the_app_started_with_its_auth_address() {
+    let w = World::new();
+    pat_home(&w);
+    for observed in [None, Some(CN_FAST)] {
+        w.set_session(Some(session(observed, true)));
+        let p = plan(&w, with_line("work", "overseas", Some(AuthMode::Pat))).await;
+        assert_eq!(p.primary, full(FullRestartReason::AuthAddressChanged));
+    }
+}
+
+#[tokio::test]
+async fn personal_access_token_back_to_an_api_key_restarts_the_app() {
+    let w = World::new();
+    pat_home(&w);
+    w.set_session(Some(session(Some(OVERSEAS), true)));
+    let p = plan(&w, with_line("work", "overseas", Some(AuthMode::ApiKey))).await;
+    assert_eq!(p.primary, full(FullRestartReason::AuthModeChanged));
+    assert_eq!(p.to.auth_mode, Some(AuthMode::ApiKey));
+}
+
+#[tokio::test]
+async fn a_rejected_personal_access_token_blocks() {
+    let w = World::new();
+    *w.prober.pat_access.lock().unwrap() = Some(KeyAccess::Unknown {
+        status: Some(500),
+        message: "whoami: missing field".into(),
+    });
+    let p = plan(&w, with_line("work", "overseas", Some(AuthMode::Pat))).await;
+    assert!(
+        blocks(&p)
+            .iter()
+            .any(|b| matches!(b, BlockReason::KeyRejected { .. })),
+        "{:?}",
+        p.primary
+    );
+}

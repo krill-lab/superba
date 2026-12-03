@@ -1210,3 +1210,60 @@ async fn compatible_base_url_on_a_bare_origin_has_no_trailing_slash() {
         Some("\"https://example.com/v1\"")
     );
 }
+
+#[tokio::test]
+async fn a_personal_access_token_and_back_to_an_api_key() {
+    let env = Env::new();
+    let e = &env.engine;
+    e.apply(
+        &e.plan(&env.home, &token(OVERSEAS, AuthMode::Pat, PAT_KEY))
+            .await
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    let auth = env.auth_json();
+    assert_eq!(auth["personal_access_token"], PAT_KEY);
+    assert_eq!(auth["OPENAI_API_KEY"], PAT_KEY);
+    assert!(auth.get("auth_mode").is_none(), "{auth}");
+    let cfg = env.config();
+    assert!(
+        cfg.contains(&format!("chatgpt_base_url = \"{OVERSEAS}/backend-api/\"")),
+        "{cfg}"
+    );
+    assert!(
+        cfg.contains(&format!(
+            "openai_base_url = \"{OVERSEAS}/backend-api/codex\""
+        )),
+        "{cfg}"
+    );
+    let st = e.read_state(&env.home).await.unwrap();
+    assert_eq!(st.auth.mode(), Some(AuthMode::Pat));
+    let creds = e.active_credentials(&env.home).await.unwrap().unwrap();
+    assert_eq!(creds.auth_mode, AuthMode::Pat);
+    assert_eq!(
+        creds.chatgpt_base_url.unwrap().as_str(),
+        format!("{OVERSEAS}/backend-api/")
+    );
+
+    // Back to an API key: the token and `chatgpt_base_url` go.
+    e.apply(
+        &e.plan(&env.home, &token(OVERSEAS, AuthMode::ApiKey, PAT_KEY))
+            .await
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    let auth = env.auth_json();
+    assert!(auth.get("personal_access_token").is_none(), "{auth}");
+    assert_eq!(auth["auth_mode"], "apikey");
+    assert!(
+        !env.config().contains("chatgpt_base_url"),
+        "{}",
+        env.config()
+    );
+    assert_eq!(
+        e.read_state(&env.home).await.unwrap().auth.mode(),
+        Some(AuthMode::ApiKey)
+    );
+}

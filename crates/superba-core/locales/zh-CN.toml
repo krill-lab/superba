@@ -12,6 +12,7 @@ overseas = "海外线路"
 cdn = "三网优化 CDN"
 
 [auth_mode]
+pat = "个人访问令牌（PAT）"
 apikey = "API Key"
 chatgpt = "官方 ChatGPT 登录"
 mixed = "官方 ChatGPT 登录 + 本地路由（混合登录）"
@@ -29,6 +30,8 @@ unknown = "意外的响应（{status}）：{message}"
 [restart.reason]
 certificate_trust_changed = "需要重启 ChatGPT，才能使用更新后的本机路由证书设置。"
 account_changed = "要切换到另一个 ChatGPT 账号：ChatGPT 会重启并用它登录。"
+auth_mode_changed = "要在 API Key 和个人访问令牌（PAT）之间切换：ChatGPT 会重启并用它登录。"
+auth_address_changed = "个人访问令牌（PAT）需要 ChatGPT 以这条线路的登录地址启动。"
 no_cdp = "ChatGPT 不是从 Superba 打开的，无法热切。"
 no_bridge = "当前 ChatGPT 版本没有提供重启接口。"
 cross_auth_family = "要在官方登录和 API Key 之间切换。"
@@ -122,6 +125,7 @@ refresh_failed = "刷新失败（{reason}），当前显示的是已保存的数
 [auth_reason]
 line_unavailable = "线路不可用。"
 no_key_mode = "这个站点不使用密钥。"
+no_pat = "只有 Krill 线路支持个人访问令牌（PAT），这个站点请用 API Key。"
 
 [feature_stage]
 under_development = "开发中"

@@ -23,7 +23,7 @@ pub use catalog_view::{
     CatalogFeature, CatalogKey, CatalogMatch, CatalogSnapshot, CatalogSource, FeatureStage,
     LegacyKind, LegacyRule, SettingEnumValue, SettingKind, StaticCatalog,
 };
-pub use key_auth::{AuthDecision, AuthReason, key_auth};
+pub use key_auth::{AuthDecision, AuthReason, key_auth, key_auth_for};
 pub use report::{
     ChangeReason, ConsumerSupport, FeatureCrossCheck, FeatureListEntry, FeatureMismatch,
     FeaturesList, KeySupport, LegacyMigration, MigrationSource, SettingChange, SettingsConsumer,

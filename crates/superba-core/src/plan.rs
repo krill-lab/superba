@@ -125,6 +125,12 @@ pub enum FullRestartReason {
     /// Another saved ChatGPT account replaces the signed-in one (the app
     /// reloads its account, as for a change of authentication).
     AccountChanged,
+    /// Switching between an API key and a personal access token: the app
+    /// signs in to the token's account (or out of it) at its start.
+    AuthModeChanged,
+    /// A personal access token needs the app started with the line's auth
+    /// address (`CODEX_AUTHAPI_BASE_URL`), which only a launch sets.
+    AuthAddressChanged,
 }
 
 impl FullRestartReason {
@@ -158,6 +164,14 @@ impl FullRestartReason {
             Self::AccountChanged => (
                 "restart.reason.account_changed",
                 "Switching to another ChatGPT account: ChatGPT restarts to sign in with it.",
+            ),
+            Self::AuthModeChanged => (
+                "restart.reason.auth_mode_changed",
+                "Switching between an API key and a personal access token: ChatGPT restarts to sign in with it.",
+            ),
+            Self::AuthAddressChanged => (
+                "restart.reason.auth_address_changed",
+                "A personal access token needs ChatGPT started with this line's sign-in address.",
             ),
             Self::Requested => (
                 "restart.reason.requested",

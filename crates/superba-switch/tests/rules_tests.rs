@@ -34,6 +34,8 @@ fn ready_facts() -> LocalFacts {
         current_family: Some(AuthFamily::Token),
         target_family: Some(AuthFamily::Token),
         account_change: false,
+        auth_mode_change: false,
+        auth_address_change: false,
         app: running(true, true),
         hot_supported: true,
     }
@@ -191,6 +193,16 @@ fn documented_decision(facts: &LocalFacts) -> RestartKind {
             is_running && facts.account_change,
             full(FullRestartReason::AccountChanged),
         ),
+        (
+            36,
+            is_running && facts.auth_mode_change,
+            full(FullRestartReason::AuthModeChanged),
+        ),
+        (
+            37,
+            is_running && facts.auth_address_change,
+            full(FullRestartReason::AuthAddressChanged),
+        ),
         (40, !is_running, RestartKind::None),
         (
             50,
@@ -210,10 +222,10 @@ fn documented_decision(facts: &LocalFacts) -> RestartKind {
 
 #[test]
 fn all_local_fact_combinations_follow_the_documented_first_match_order() {
-    // Plan 7.1 rules 1-6: every combination also exercises non-adjacent precedence.
+    // Plan 7.1 rules 1-6 (and the PAT rules): every combination also exercises non-adjacent precedence.
     let families = [None, Some(AuthFamily::Token), Some(AuthFamily::ChatGpt)];
     let mut checked = 0;
-    for mask in 0..128 {
+    for mask in 0..512 {
         let flag = |bit| mask & (1 << bit) != 0;
         for current_family in families {
             for target_family in families {
@@ -233,6 +245,8 @@ fn all_local_fact_combinations_follow_the_documented_first_match_order() {
                     current_family,
                     target_family,
                     account_change: flag(6),
+                    auth_mode_change: flag(7),
+                    auth_address_change: flag(8),
                 };
                 assert_eq!(
                     rules::decide_local(&facts),
@@ -243,7 +257,7 @@ fn all_local_fact_combinations_follow_the_documented_first_match_order() {
             }
         }
     }
-    assert_eq!(checked, 1152);
+    assert_eq!(checked, 4608);
 }
 
 #[test]

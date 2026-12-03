@@ -2,6 +2,9 @@
 # providers.en.toml with the same {placeholders} (tests/i18n_tests.rs).
 
 [connection]
+auth.apikey = "API Key"
+auth.body = "默认 API Key。个人访问令牌（PAT）让 ChatGPT 登录你的 Krill 账号，可用内置生图；只用于本机 Codex，切换时会重启 ChatGPT，对话和项目都保留。"
+auth.pat = "个人访问令牌（PAT）"
 key.placeholder_compatible = "API Key（sk-…）"
 lines.current = "当前"
 lines.down = "下移"

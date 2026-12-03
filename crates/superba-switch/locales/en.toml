@@ -158,6 +158,7 @@ shared_home = "These hosts share one home directory: {hosts}. Write it once and 
 [switch.warn]
 windows_force_quit = "ChatGPT was not opened by Superba, so Superba cannot ask it to quit: on Windows it keeps running in the notification area when its window closes. Superba ends its processes right away instead (force quit), without waiting; unsaved input in ChatGPT may be lost."
 line_fallback = "Line {first} cannot be used ({reason}); {line}, the next line of this profile, is used instead."
+pat_api_key_elsewhere = "The personal access token is used only by Codex on this computer when it connects directly; through the router, in WSL and on remote hosts the key is used as an API key."
 router_mode = "Traffic for {site} goes through Superba's local router (127.0.0.1:{port}), a process on this computer, with the site's own key. Remote hosts stay direct."
 router_gone = "Router mode is on, but the local router is not installed and does not answer ({detail}): {site} is connected directly, and router mode is turned off after the switch. Turn it on again on the Router page when you want it."
 mixed_login = "Mixed login: ChatGPT keeps your official account ({email}) for remote control, Codex Cloud and the app's ChatGPT features; only model traffic for {site} goes through the local router (127.0.0.1:{port})."

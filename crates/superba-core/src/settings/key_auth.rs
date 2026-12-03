@@ -1,8 +1,9 @@
-//! Whether a key-based profile's API key can be used on a destination.
+//! Whether a key-based profile's key can be used on a destination.
 //!
-//! Key-based profiles always authenticate with an API key, directly and
-//! through the local router (user bug 139): there is no auth choice to make,
-//! only whether the site and line take an API key.
+//! Key-based profiles authenticate with an API key by default; a Krill profile
+//! may ask for a personal access token instead ([`AuthMode::Pat`]), which is
+//! used only for direct switches on this computer. The router, WSL
+//! distributions and remote hosts always take the key as an API key.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,23 @@ use crate::site::Site;
 /// [`AuthDecision`] for `site` with the line's probe result (`None` = not
 /// probed yet: the key is checked when switching).
 pub fn key_auth(site: &Site, caps: Option<&LineCaps>) -> AuthDecision {
+    key_auth_for(site, caps, AuthMode::ApiKey)
+}
+
+/// [`key_auth`] for the mode a profile asks for (`wanted`: [`AuthMode::ApiKey`]
+/// or [`AuthMode::Pat`]; anything else is treated as an API key).
+pub fn key_auth_for(site: &Site, caps: Option<&LineCaps>, wanted: AuthMode) -> AuthDecision {
+    let wanted = if wanted == AuthMode::Pat {
+        AuthMode::Pat
+    } else {
+        AuthMode::ApiKey
+    };
+    if wanted == AuthMode::Pat && site.supports(AuthMode::ApiKey) && !site.supports(AuthMode::Pat) {
+        return AuthDecision {
+            mode: None,
+            reason: AuthReason::NoPat,
+        };
+    }
     let reason = if !site.supports(AuthMode::ApiKey) {
         AuthReason::NoKeyMode
     } else if caps.is_some_and(|c| !c.allows(AuthMode::ApiKey)) {
@@ -22,7 +40,7 @@ pub fn key_auth(site: &Site, caps: Option<&LineCaps>) -> AuthDecision {
         AuthReason::Available
     };
     AuthDecision {
-        mode: (reason == AuthReason::Available).then_some(AuthMode::ApiKey),
+        mode: (reason == AuthReason::Available).then_some(wanted),
         reason,
     }
 }
@@ -58,6 +76,9 @@ pub enum AuthReason {
     LineUnavailable,
     /// The site offers no key-based auth mode.
     NoKeyMode,
+    /// A personal access token was asked for, but the site has no account
+    /// endpoints for one (only Krill lines do).
+    NoPat,
 }
 
 impl AuthReason {
@@ -71,6 +92,10 @@ impl AuthReason {
             AuthReason::NoKeyMode => {
                 LocalizedText::new("auth_reason.no_key_mode", "This site does not use keys.")
             }
+            AuthReason::NoPat => LocalizedText::new(
+                "auth_reason.no_pat",
+                "Only Krill lines take a personal access token; use an API key for this site.",
+            ),
         }
     }
 }

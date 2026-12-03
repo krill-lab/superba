@@ -1446,8 +1446,12 @@ async fn open_terminals_must_be_closed_and_cancel_reopens_the_app() {
     assert_eq!(d.asked_kinds(), vec!["close_consumers"]);
     let calls = w.calls();
     assert!(!calls.contains(&"config.apply".to_owned()));
-    // The app was quit already: it is reopened as it was (same auth address).
-    assert!(calls.contains(&format!("app.launch authapi={OVERSEAS}")));
+    // The app was quit already: it is reopened, with the auth address of the
+    // home as it is (an API key: none, the old app's address is not kept).
+    assert!(
+        calls.contains(&"app.launch authapi=".to_owned()),
+        "{calls:?}"
+    );
 }
 
 /// GH#2: "stop them for me" asks each process to exit, then the switch goes on.
@@ -1632,7 +1636,10 @@ async fn cancelling_the_force_question_ends_nothing_and_reopens_the_app() {
     let calls = w.calls();
     assert!(!calls.iter().any(|c| c.contains("force=true")), "{calls:?}");
     assert!(!calls.contains(&"config.apply".to_owned()));
-    assert!(calls.contains(&format!("app.launch authapi={OVERSEAS}")));
+    assert!(
+        calls.contains(&"app.launch authapi=".to_owned()),
+        "{calls:?}"
+    );
     assert!(
         w.app.processes.lock().unwrap().iter().any(|p| p.pid == 300),
         "the terminal codex still runs"

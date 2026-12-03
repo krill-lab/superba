@@ -1,7 +1,7 @@
 //! Command syntax. Help text comes from the CLI catalog.
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
-use superba_core::{ProviderRestore, TargetId, TargetSelection, catalog};
+use superba_core::{AuthMode, ProviderRestore, TargetId, TargetSelection, catalog};
 
 use crate::text::english;
 
@@ -218,6 +218,24 @@ pub enum CodexDataCommand {
     },
 }
 
+/// How a key-based profile authenticates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum AuthArg {
+    /// API key (the default).
+    Apikey,
+    /// Personal access token (Krill lines, this computer only).
+    Pat,
+}
+
+impl From<AuthArg> for AuthMode {
+    fn from(value: AuthArg) -> Self {
+        match value {
+            AuthArg::Apikey => Self::ApiKey,
+            AuthArg::Pat => Self::Pat,
+        }
+    }
+}
+
 /// Options shared by all commands that execute a plan.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Args)]
 pub struct ExecArgs {
@@ -257,6 +275,8 @@ impl ExecArgs {
 pub struct SwitchAnswers {
     #[arg(long, help = english("cli.help.line"))]
     pub line: Option<String>,
+    #[arg(long, value_enum, help = english("cli.help.auth"))]
+    pub auth: Option<AuthArg>,
     #[arg(long, help = english("cli.help.model"))]
     pub model: Option<String>,
     #[arg(long, conflicts_with = "skip_legacy_sessions", help = english("cli.help.migrate_legacy_sessions"))]
@@ -461,6 +481,8 @@ pub struct ProfileAddArgs {
     pub site: String,
     #[arg(long = "line", value_name = "LINE", help = english("cli.help.profile_lines"))]
     pub lines: Vec<String>,
+    #[arg(long, value_enum, help = english("cli.help.auth"))]
+    pub auth: Option<AuthArg>,
     #[arg(long, value_name = "VAR", help = english("cli.help.key_env"))]
     pub key_env: Option<String>,
     #[arg(long, visible_alias = "stdin", help = english("cli.help.stdin"))]
@@ -488,6 +510,8 @@ pub struct ProfileEditArgs {
     pub lines: Vec<String>,
     #[arg(long, help = english("cli.help.auto_line"))]
     pub auto_line: bool,
+    #[arg(long, value_enum, help = english("cli.help.auth"))]
+    pub auth: Option<AuthArg>,
     #[arg(long = "disable-line", value_name = "LINE", help = english("cli.help.disable_line"))]
     pub disable_lines: Vec<String>,
     #[arg(long = "enable-line", value_name = "LINE", help = english("cli.help.enable_line"))]

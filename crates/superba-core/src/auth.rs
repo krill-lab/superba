@@ -11,14 +11,22 @@ use crate::i18n::LocalizedText;
 /// query these methods instead of matching on variants, so a future mode only needs
 /// new method arms here plus its own rendering in `superba-config`.
 ///
-/// Key-based profiles always use an API key (user bug 139): the desktop app
-/// 26.1106 never confirms an account for a personal access token, so queued
-/// messages fail with "Account is not confirmed". Profiles saved with the
-/// former PAT mode (`"pat"`) read as an API key and get API-key auth the next
-/// time they are applied.
+/// Key-based profiles use an API key by default. A Krill profile may choose a
+/// personal access token instead ([`AuthMode::Pat`], again from alpha.7):
+/// desktop app 26.1106 never confirmed an account for one (user bug 139, queued
+/// messages failed with "Account is not confirmed"); 26.1123 does, and gives
+/// the app's own image generation, Fast and predictions. Profiles saved with
+/// the PAT mode of alpha.15 and earlier (`"pat"`) still read as an API key, so
+/// none of them turns back into a PAT by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum AuthMode {
+    /// Personal access token (Krill lines):
+    /// auth.json `{"personal_access_token":K,"OPENAI_API_KEY":K}`,
+    /// `chatgpt_base_url = <line>/backend-api/`, `openai_base_url =
+    /// <line>/backend-api/codex`, env `CODEX_AUTHAPI_BASE_URL=<line origin>`.
+    #[serde(rename = "personal_access_token")]
+    Pat,
     /// Plain API key:
     /// auth.json `{"auth_mode":"apikey","OPENAI_API_KEY":K}`; no env needed.
     #[serde(rename = "apikey", alias = "pat")]
@@ -41,14 +49,24 @@ impl AuthMode {
     /// S18 proves otherwise (plan 7.1 rule 3).
     pub fn family(self) -> AuthFamily {
         match self {
-            AuthMode::ApiKey => AuthFamily::Token,
+            AuthMode::Pat | AuthMode::ApiKey => AuthFamily::Token,
             AuthMode::OfficialChatGpt | AuthMode::MixedOfficial => AuthFamily::ChatGpt,
         }
     }
 
     /// True if the mode needs a Superba-managed key ([`crate::KeyRef`]).
     pub fn uses_key(self) -> bool {
-        matches!(self, AuthMode::ApiKey)
+        matches!(self, AuthMode::Pat | AuthMode::ApiKey)
+    }
+
+    /// True if Codex must see `CODEX_AUTHAPI_BASE_URL` (PAT whoami origin).
+    pub fn needs_authapi_env(self) -> bool {
+        matches!(self, AuthMode::Pat)
+    }
+
+    /// True if `chatgpt_base_url` must point at the line (`wham/accounts/check`).
+    pub fn writes_chatgpt_base_url(self) -> bool {
+        matches!(self, AuthMode::Pat)
     }
 
     /// True if `auth.json` holds the user's own ChatGPT login.
@@ -59,6 +77,7 @@ impl AuthMode {
     /// Display name.
     pub fn text(self) -> LocalizedText {
         match self {
+            AuthMode::Pat => LocalizedText::new("auth_mode.pat", "Personal access token"),
             AuthMode::ApiKey => LocalizedText::new("auth_mode.apikey", "API key"),
             AuthMode::OfficialChatGpt => {
                 LocalizedText::new("auth_mode.chatgpt", "Official ChatGPT login")
@@ -139,7 +158,8 @@ impl AuthShape {
         match self {
             AuthShape::ChatGpt { .. } => Some(AuthMode::OfficialChatGpt),
             AuthShape::ApiKey { .. } => Some(AuthMode::ApiKey),
-            AuthShape::Missing | AuthShape::Pat { .. } | AuthShape::Unknown { .. } => None,
+            AuthShape::Pat { .. } => Some(AuthMode::Pat),
+            AuthShape::Missing | AuthShape::Unknown { .. } => None,
         }
     }
 

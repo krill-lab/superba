@@ -140,6 +140,8 @@ pub(crate) fn routed(base: &ResolvedProfile, origin: &Origin, token: &Secret) ->
             allow_plain_http: false,
             origin: origin.clone(),
             openai_base_url: origin.join(ROUTER_BASE_PATH),
+            chatgpt_base_url: None,
+            authapi_origin: None,
             codex_path: endpoints.codex_path,
             ca_certificate: None,
         };

@@ -52,9 +52,10 @@ pub struct Profile {
     /// lines stays enabled ([`Profile::set_line_disabled`]).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub disabled_lines: std::collections::BTreeSet<LineId>,
-    /// Auth mode: [`AuthMode::ApiKey`] for key-based profiles (profiles saved
-    /// with the former PAT mode read as an API key; their former `auth` choice
-    /// is ignored); built-in profiles use [`AuthMode::OfficialChatGpt`].
+    /// Auth mode: [`AuthMode::ApiKey`] (the default) or, for Krill profiles,
+    /// [`AuthMode::Pat`] for key-based profiles (profiles saved with the PAT
+    /// mode of alpha.15 and earlier read as an API key; their former `auth`
+    /// choice is ignored); built-in profiles use [`AuthMode::OfficialChatGpt`].
     pub auth_mode: AuthMode,
     /// Where the key is stored; required when `auth_mode.uses_key()`.
     #[serde(default)]

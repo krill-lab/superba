@@ -12,7 +12,7 @@ use crate::env::{EnvSnapshot, RcLine};
 use crate::error::{Error, Result};
 use crate::i18n::Notice;
 use crate::ids::{LineId, ProfileId, SiteId};
-use crate::origin::{CodexPath, Origin};
+use crate::origin::{CodexPath, Origin, chatgpt_base_url};
 use crate::profile::ModelDefaults;
 use crate::secret::{Secret, SecretBytes};
 use crate::site::SiteKind;
@@ -28,6 +28,13 @@ pub struct ResolvedEndpoints {
     pub allow_plain_http: bool,
     /// Value of top-level `openai_base_url`.
     pub openai_base_url: Url,
+    /// Value of `chatgpt_base_url` (personal access token only; `None` =
+    /// restore the user's value).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chatgpt_base_url: Option<Url>,
+    /// Value for `CODEX_AUTHAPI_BASE_URL` (personal access token only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authapi_origin: Option<Origin>,
     /// The Codex path used.
     pub codex_path: CodexPath,
     /// Public router certificate to install in a managed WSL home. Never a
@@ -39,7 +46,31 @@ pub struct ResolvedEndpoints {
 impl ResolvedEndpoints {
     /// API-key-only transport exception (user-defined compatible sites).
     pub fn allows_plain_http(&self) -> bool {
-        self.allow_plain_http && self.codex_path == CodexPath::AsIs
+        self.allow_plain_http
+            && self.codex_path == CodexPath::AsIs
+            && self.chatgpt_base_url.is_none()
+            && self.authapi_origin.is_none()
+    }
+
+    /// Endpoints for a personal access token on a Krill line: `openai_base_url =
+    /// origin/backend-api/codex`, `chatgpt_base_url = origin/backend-api/` and
+    /// the auth address `origin`. Needs an https line (Codex refuses a
+    /// plain-http `chatgpt_base_url`).
+    pub fn for_pat_line(origin: &Origin) -> Result<Self> {
+        if !origin.is_https() {
+            return Err(Error::invalid(format!(
+                "a personal access token needs an https line, not {origin}"
+            )));
+        }
+        let mut e = Self::for_line(origin, CodexPath::BackendApiCodex)?;
+        e.chatgpt_base_url = Some(chatgpt_base_url(origin));
+        e.authapi_origin = Some(origin.clone());
+        Ok(e)
+    }
+
+    /// True for personal-access-token endpoints ([`Self::for_pat_line`]).
+    pub fn is_pat(&self) -> bool {
+        self.authapi_origin.is_some()
     }
 
     /// Endpoints for a Krill-style line: `openai_base_url = origin + path`.
@@ -51,6 +82,8 @@ impl ResolvedEndpoints {
             origin: origin.clone(),
             allow_plain_http: false,
             openai_base_url: path.base_url(origin),
+            chatgpt_base_url: None,
+            authapi_origin: None,
             codex_path: path,
             ca_certificate: None,
         })
@@ -87,6 +120,8 @@ impl ResolvedEndpoints {
             origin,
             allow_plain_http,
             openai_base_url: base.clone(),
+            chatgpt_base_url: None,
+            authapi_origin: None,
             codex_path: CodexPath::AsIs,
             ca_certificate: None,
         })

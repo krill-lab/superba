@@ -63,8 +63,7 @@ pub const KEPT_MODEL_FILE: &str = "kept-model.json";
 /// How Codex chooses a model when `config.toml` names none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelForm {
-    /// A personal access token (only ever found in a home Superba set up
-    /// before user bug 139): the default of the provider's own list.
+    /// A personal access token: the default of the provider's own list.
     ProviderList,
     /// An API key (direct or through the router): Codex's bundled list or the
     /// catalog file, with the desktop app's own choice of a default.
@@ -76,7 +75,10 @@ pub enum ModelForm {
 impl ModelForm {
     /// The form of a key-based auth mode (`None` for the official login).
     pub fn of(auth: AuthMode) -> Option<ModelForm> {
-        auth.uses_key().then_some(ModelForm::ApiKey)
+        match auth {
+            AuthMode::Pat => Some(ModelForm::ProviderList),
+            a => a.uses_key().then_some(ModelForm::ApiKey),
+        }
     }
 
     /// The form of the credential in a home's `auth.json` now: a personal

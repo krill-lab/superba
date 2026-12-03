@@ -549,7 +549,7 @@ fn auth_mode_and_shape_helpers_agree_on_token_and_chatgpt_families() {
             AuthShape::Pat {
                 key_last4: "abcd".into(),
             },
-            None,
+            Some(AuthMode::Pat),
         ),
         (
             AuthShape::ApiKey {
@@ -566,11 +566,7 @@ fn auth_mode_and_shape_helpers_agree_on_token_and_chatgpt_families() {
         ),
     ] {
         assert_eq!(shape.mode(), mode);
-        let family = match shape {
-            // A personal access token Superba wrote before user bug 139 is a key.
-            AuthShape::Pat { .. } => Some(AuthFamily::Token),
-            _ => mode.map(AuthMode::family),
-        };
+        let family = mode.map(AuthMode::family);
         assert_eq!(shape.family(), family);
     }
 }

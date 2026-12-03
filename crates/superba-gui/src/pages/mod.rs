@@ -1218,7 +1218,9 @@ impl Cx<'_> {
 
     /// Short auth label ("API key", "Official login").
     pub fn auth_short(&self, mode: AuthMode) -> String {
-        if mode.uses_key() {
+        if mode == AuthMode::Pat {
+            self.tr.t("auth.short.pat")
+        } else if mode.uses_key() {
             self.tr.t("auth.short.apikey")
         } else {
             self.tr.t("auth.short.chatgpt")

@@ -17,8 +17,8 @@ use crate::design::fonts::{Weight, mono_font};
 use crate::design::icons::{self, Icon};
 use crate::design::tokens::text;
 use crate::design::widgets::{
-    Button, KeyInput as KeyField, Latency, LatencyBadge, Status, StatusDot, Text, Toggle,
-    link_button,
+    Button, KeyInput as KeyField, Latency, LatencyBadge, Segmented, Status, StatusDot, Text,
+    Toggle, link_button,
 };
 use crate::pages::shared::providers::{Provider, ProviderKind};
 use crate::pages::shared::{new_profile, telemetry_actions};
@@ -61,6 +61,9 @@ pub(super) fn show(
     ui.add_space(6.0);
     divider(ui, cx);
     ui.add_space(6.0);
+    if site.supports(AuthMode::Pat) {
+        auth(ui, cx, p, out);
+    }
     key(ui, cx, state, p, out);
     super::compaction::poll(ui, cx, p);
     super::compaction::show(ui, cx, p, out);
@@ -292,6 +295,52 @@ fn save_base_url(state: &mut State, cx: &Cx<'_>, p: &Provider) {
         Err(e) => {
             state.base_url_error = Some(super::add::form_error_text(cx, &e));
         }
+    }
+}
+
+/// API key (the default) or personal access token (Krill providers). The
+/// applied provider is switched at once (ChatGPT restarts to sign in with the
+/// token, or out of it); another one is saved for its next switch.
+fn auth(ui: &mut Ui, cx: &Cx<'_>, p: &Provider, out: &mut Vec<Action>) {
+    let Some(profile) = p.profile.as_ref() else {
+        return;
+    };
+    let mut mode = if profile.auth_mode == AuthMode::Pat {
+        AuthMode::Pat
+    } else {
+        AuthMode::ApiKey
+    };
+    let before = mode;
+    row(ui, cx, &cx.tr.t("providers.row.auth"), |ui| {
+        ui.add_enabled_ui(!cx.busy, |ui| {
+            Segmented::new("providers-auth", &mut mode)
+                .small()
+                .option(AuthMode::ApiKey, cx.tr.t("connection.auth.apikey"))
+                .option(AuthMode::Pat, cx.tr.t("connection.auth.pat"))
+                .show(ui);
+        });
+        let body = cx.tr.t("connection.auth.body");
+        ui.add(egui::Label::new(Text::caption(&body, cx.pal)).truncate())
+            .on_hover_text(body);
+    });
+    if mode == before {
+        return;
+    }
+    let applied = cx.data.active_profile().is_some_and(|a| a.id == profile.id);
+    if applied {
+        // The switch saves the choice once it succeeded.
+        out.push(Action::Switch {
+            profile: profile.id.clone(),
+            line: None,
+            auth: Some(mode),
+        });
+    } else {
+        let mut changed = profile.clone();
+        changed.auth_mode = mode;
+        out.push(Action::SaveProfile {
+            profile: Box::new(changed),
+            key: None,
+        });
     }
 }
 

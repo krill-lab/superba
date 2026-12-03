@@ -739,6 +739,8 @@ pub struct FakeProber {
     pub model_list_calls: Mutex<Vec<String>>,
     /// The Codex version of each `model_list` call.
     pub model_list_versions: Mutex<Vec<Option<String>>>,
+    /// `check_key` access for a personal access token (`None` = Ok).
+    pub pat_access: Mutex<Option<KeyAccess>>,
     /// Explicit source selection and the standard-list endpoint of each call.
     pub model_list_sources: Mutex<Vec<(Option<superba_core::ModelSource>, Option<Url>)>>,
 }
@@ -791,9 +793,18 @@ impl LineProber for FakeProber {
         &self,
         site: &Site,
         line: &Line,
-        _mode: AuthMode,
+        mode: AuthMode,
         key: &Secret,
     ) -> Result<KeyCheck> {
+        let access = match mode {
+            AuthMode::Pat => self
+                .pat_access
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(KeyAccess::Ok),
+            _ => KeyAccess::Ok,
+        };
         Ok(KeyCheck {
             site_id: site.id.clone(),
             line_id: line.id.clone(),
@@ -801,7 +812,7 @@ impl LineProber for FakeProber {
             key_last4: key.last4(),
             whoami: Some(AuthApiHealth::Healthy),
             identity: None,
-            access: KeyAccess::Ok,
+            access,
             codex_path: Some(CodexPath::BackendApiCodex),
         })
     }
@@ -2692,6 +2703,7 @@ impl World {
                 model_list: Mutex::new(None),
                 model_list_calls: Mutex::new(Vec::new()),
                 model_list_versions: Mutex::new(Vec::new()),
+                pat_access: Mutex::new(None),
                 model_list_sources: Mutex::new(Vec::new()),
             }),
             sessions: Arc::new(FakeSessions {

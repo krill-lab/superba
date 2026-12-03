@@ -197,6 +197,8 @@ fn every_full_restart_reason_has_complete_translations() {
         FullRestartReason::Requested,
         FullRestartReason::CertificateTrustChanged,
         FullRestartReason::AccountChanged,
+        FullRestartReason::AuthModeChanged,
+        FullRestartReason::AuthAddressChanged,
     ]
     .into_iter()
     .map(FullRestartReason::text)
@@ -604,7 +606,7 @@ fn io_errors_keep_the_os_code_and_name_the_open_file_limit() {
 #[test]
 fn every_auth_mode_has_complete_translations() {
     let texts: Vec<_> = [
-        AuthMode::ApiKey,
+        AuthMode::Pat,
         AuthMode::ApiKey,
         AuthMode::OfficialChatGpt,
         AuthMode::MixedOfficial,

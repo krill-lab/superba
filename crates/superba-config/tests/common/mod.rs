@@ -122,8 +122,13 @@ impl Env {
     }
 }
 
-pub fn endpoints(origin: &str, path: CodexPath, _mode: AuthMode) -> ResolvedEndpoints {
-    ResolvedEndpoints::for_line(&Origin::parse(origin).unwrap(), path).unwrap()
+pub fn endpoints(origin: &str, path: CodexPath, mode: AuthMode) -> ResolvedEndpoints {
+    let origin = Origin::parse(origin).unwrap();
+    if mode == AuthMode::Pat {
+        ResolvedEndpoints::for_pat_line(&origin).unwrap()
+    } else {
+        ResolvedEndpoints::for_line(&origin, path).unwrap()
+    }
 }
 
 /// A Krill profile with `key`. The profile [`pat`] stands for (the one a

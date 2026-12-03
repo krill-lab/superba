@@ -36,11 +36,18 @@ Geist look).
   app's Codex core restarts in about a second, the window, the open
   conversation and the recents list stay, and the next turn goes to the new line
   with its full history.
-- **API-key authentication.** A Krill or custom-site key is written to Codex as
-  an API key, directly and through the local router. (Superba no longer uses
-  personal access tokens: desktop app 26.1106 cannot confirm an account for one,
-  so queued messages fail with "Account is not confirmed". A profile saved with
-  PAT gets API-key auth the next time it is applied.)
+- **API key by default, personal access token on request.** A Krill or
+  custom-site key is written to Codex as an API key, directly and through the
+  local router. A Krill profile can use its key as a personal access token
+  instead (Providers → Connection → Auth, or `spb switch --auth pat`): ChatGPT
+  then signs in to your Krill account and offers its own image generation,
+  Fast and message predictions. PAT is used for Codex on this computer when it
+  connects directly; through the router, in WSL and on remote hosts the key
+  stays an API key. Switching between the two restarts ChatGPT; conversations
+  and projects stay. Needs ChatGPT 26.1123 or later (26.1106 cannot confirm an
+  account for a token, so queued messages fail with "Account is not
+  confirmed"). A profile saved with PAT by 0.1.1-alpha.15 or earlier keeps
+  using an API key until you choose PAT again.
 - **Profiles = connection + Codex settings.** A profile is a site, its lines in
   priority order (the next one is used when the first is down), the auth choice
   and the key, plus the `config.toml` settings Superba manages for it. Settings
@@ -582,7 +589,7 @@ See [SECURITY.md](SECURITY.md#the-local-router) for what the router can see.
 |---|---|---|
 | `~/.codex/config.toml` (or `$CODEX_HOME`) | every switch | only the keys Superba owns (`model_provider`, `openai_base_url`, `chatgpt_base_url`, the profile's model and the Codex settings it manages); a key the profile stops managing gets its earlier value back; comments, MCP servers, plugins and everything else stay byte-for-byte; a key another program changed after Superba wrote it is kept (see above) |
 | `~/.codex/auth.json` | every switch | written with mode 0600; your ChatGPT login is stashed encrypted before it is replaced; a credential another program put there is kept by restores and replaced by a switch only when you take it over |
-| Shell startup files | only to clean up | Superba no longer writes them; the marked block exporting `CODEX_AUTHAPI_BASE_URL` that its personal-access-token mode wrote before (Linux shell files and `~/.config/environment.d/60-superba.conf`, macOS LaunchAgent `com.krill-code.superba.env.codex-authapi-base-url`, Windows `HKCU\Environment`) is removed by the next switch, and old Krill tutorial lines it had commented out come back |
+| Shell startup files | PAT mode only | with a personal access token, a marked block exporting `CODEX_AUTHAPI_BASE_URL` (Linux shell files and `~/.config/environment.d/60-superba.conf`, macOS LaunchAgent `com.krill-code.superba.env.codex-authapi-base-url`, Windows `HKCU\Environment`), so Codex in a terminal signs in through the line too; removed when you switch back to an API key, and old Krill tutorial lines it had commented out come back |
 | `state_5.sqlite`, `thread_history_*.sqlite`, `sessions/**/rollout-*.jsonl` | only when you migrate sessions | backups plus a ledger; `spb sessions rollback <id>` |
 | Remote hosts' `~/.codex` and shell files | only for hosts you select | per-host backups on the host; `spb remote rollback <target>` |
 | Router service (Linux: `~/.config/systemd/user/superba-router.service`; macOS: `~/Library/LaunchAgents/com.krill.superba.router.plist`; Windows: the `SuperbaRouter` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`) | only while the local router is installed | `spb router uninstall` / `spb uninstall` |

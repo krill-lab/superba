@@ -497,7 +497,9 @@ impl Switcher {
         }
         let set = d.profiles.load().await?;
         let mut env = BTreeMap::new();
-        let env_remove = self.prepare_router_launch_env(&mut env).await;
+        let mut env_remove = self.prepare_router_launch_env(&mut env).await;
+        self.prepare_auth_launch_env(&mut env, &mut env_remove)
+            .await;
         let options = self
             .with_pin(LaunchOptions {
                 install_id: set.settings.preferred_app_id.clone(),
@@ -510,6 +512,47 @@ impl Switcher {
             })
             .await;
         d.app.launch(&options).await
+    }
+
+    /// Before Superba starts the app: a home on a personal access token needs
+    /// the app started with its line's auth address (`CODEX_AUTHAPI_BASE_URL`,
+    /// read once at the app's start and inherited by every app-server it
+    /// starts). The address is the origin of the home's `chatgpt_base_url`.
+    /// Any other home gets no auth address: an inherited one is removed.
+    pub(crate) async fn prepare_auth_launch_env(
+        &self,
+        env: &mut BTreeMap<String, String>,
+        env_remove: &mut Vec<String>,
+    ) {
+        let key = superba_core::codex::ENV_AUTHAPI_BASE_URL;
+        match self.pat_auth_origin().await {
+            Some(origin) => {
+                env.insert(key.to_owned(), origin);
+            }
+            None => {
+                env.remove(key);
+                if !env_remove.iter().any(|k| k == key) {
+                    env_remove.push(key.to_owned());
+                }
+            }
+        }
+    }
+
+    /// The auth address of the local home's personal access token (`None`
+    /// when the home holds none, or its `chatgpt_base_url` is unreadable).
+    pub(crate) async fn pat_auth_origin(&self) -> Option<String> {
+        let d = &self.deps;
+        let creds = d
+            .config
+            .active_credentials(&d.ctx.codex_home())
+            .await
+            .ok()
+            .flatten()?;
+        if creds.auth_mode != superba_core::AuthMode::Pat {
+            return None;
+        }
+        let url = creds.chatgpt_base_url?;
+        Some(url.origin().ascii_serialization())
     }
 
     /// Before Superba starts the app: Superba itself may have started while

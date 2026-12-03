@@ -241,14 +241,34 @@ impl HttpLineProber {
             },
             self.models_access(site, line, key, &paths),
         );
+        let mut access = models.access;
+        // A personal access token signs Codex in through whoami: it must
+        // answer with every field Codex reads.
+        if mode == AuthMode::Pat
+            && access.is_ok()
+            && let Some(w) = who.as_ref()
+            && let AuthApiHealth::Unhealthy { reason } = &w.health
+        {
+            access = if w.status == Some(401) {
+                KeyAccess::InvalidKey
+            } else {
+                KeyAccess::Unknown {
+                    status: w.status,
+                    message: format!("whoami: {reason}"),
+                }
+            };
+        }
         Ok(KeyCheck {
             site_id: site.id.clone(),
             line_id: line.id.clone(),
             checked_at: self.clock.now(),
             key_last4: key.last4(),
-            whoami: None,
+            whoami: who
+                .as_ref()
+                .filter(|_| mode == AuthMode::Pat)
+                .map(|w| w.health.clone()),
             identity: who.as_ref().and_then(|w| w.info.as_ref()).map(identity),
-            access: models.access,
+            access,
             codex_path: models.path,
         })
     }

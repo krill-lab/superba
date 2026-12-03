@@ -12,6 +12,7 @@ overseas = "Overseas"
 cdn = "Multi-carrier CDN"
 
 [auth_mode]
+pat = "Personal access token"
 apikey = "API key"
 chatgpt = "Official ChatGPT login"
 mixed = "Official ChatGPT login + router (mixed login)"
@@ -29,6 +30,8 @@ unknown = "Unexpected answer ({status}): {message}"
 [restart.reason]
 certificate_trust_changed = "ChatGPT must restart to use the updated local router certificate settings."
 account_changed = "Switching to another ChatGPT account: ChatGPT restarts to sign in with it."
+auth_mode_changed = "Switching between an API key and a personal access token: ChatGPT restarts to sign in with it."
+auth_address_changed = "A personal access token needs ChatGPT started with this line's sign-in address."
 no_cdp = "ChatGPT was not opened from Superba, so it cannot be hot-switched."
 no_bridge = "This ChatGPT version does not expose the restart bridge."
 cross_auth_family = "Switching between the official login and an API key."
@@ -122,6 +125,7 @@ refresh_failed = "Could not refresh ({reason}); showing saved data."
 [auth_reason]
 line_unavailable = "The line is unavailable."
 no_key_mode = "This site does not use keys."
+no_pat = "Only Krill lines take a personal access token; use an API key for this site."
 
 [feature_stage]
 under_development = "Under development"

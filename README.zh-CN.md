@@ -30,10 +30,14 @@ Superba 是一个小巧的桌面启动器（附带无界面 CLI），用来把
 - **热切换。** app 运行中直接换线路（Krill：国内极速、海外线路、三网优化 CDN）
   或换认证方式：app 内部的 Codex 核心约 1 秒重启，窗口、正在看的对话和最近
   列表都保留，下一轮直接走新线路并带上完整历史。
-- **API Key 认证。** Krill 和自定义站点的 Key 一律以 API Key 写给 Codex，直连和
-  本地路由都一样。（Superba 不再使用个人访问令牌 PAT：桌面 app 26.1106 无法为 PAT
-  确认账号，排队的消息会报“Account is not confirmed”。保存为 PAT 的配置下次应用时
-  改用 API Key。）
+- **默认 API Key，可选个人访问令牌（PAT）。** Krill 和自定义站点的 Key 默认以
+  API Key 写给 Codex，直连和本地路由都一样。Krill 配置也可以把 Key 当作个人访问
+  令牌使用（提供商 → 连接 → 认证，或 `spb switch --auth pat`）：ChatGPT 会登录你的
+  Krill 账号，可用它自带的生图、Fast 和消息预测。PAT 只用于本机直连的 Codex；经本地
+  路由、在 WSL 和远程主机上，Key 仍按 API Key 使用。两种方式互相切换时会重启
+  ChatGPT，对话和项目都保留。需要 ChatGPT 26.1123 或更新版本（26.1106 无法为 PAT
+  确认账号，排队的消息会报“Account is not confirmed”）。0.1.1-alpha.15 及更早版本
+  保存为 PAT 的配置，会一直用 API Key，直到你重新选择 PAT。
 - **配置 = 连接 + Codex 设置。** 一个配置包括站点、按优先级排列的线路（第一条
   不可用时用下一条）、认证方式和 Key，以及 Superba 为它管理的 `config.toml` 设置。
   设置项来自按每个 Codex 版本自己的 schema 和功能列表生成的目录（英文说明取自官方，
@@ -427,7 +431,7 @@ Codex 只在 app-server 进程启动时读取 `config.toml`、`auth.json` 和环
 |---|---|---|
 | `~/.codex/config.toml`（或 `$CODEX_HOME`） | 每次切换 | 只改 Superba 负责的键（`model_provider`、`openai_base_url`、`chatgpt_base_url`、配置的模型以及它管理的 Codex 设置）；配置不再管理的键会恢复原值；注释、MCP 服务、插件和其他内容逐字节保留；Superba 写入后被其他程序改过的键会被保留（见上文） |
 | `~/.codex/auth.json` | 每次切换 | 以 0600 权限写入；替换前会加密暂存你的 ChatGPT 登录；其他程序放进去的凭据，还原时保留，切换时只有你选择接管才会替换 |
-| shell 启动文件 | 仅用于清理 | Superba 不再写入；以前 PAT 模式写的、导出 `CODEX_AUTHAPI_BASE_URL` 的标记块（Linux shell 文件和 `~/.config/environment.d/60-superba.conf`、macOS LaunchAgent `com.krill-code.superba.env.codex-authapi-base-url`、Windows `HKCU\Environment`）会在下次切换时删除，被它注释掉的旧 Krill 教程行会恢复 |
+| shell 启动文件 | 仅 PAT 模式 | 用 PAT 时写入导出 `CODEX_AUTHAPI_BASE_URL` 的标记块（Linux shell 文件和 `~/.config/environment.d/60-superba.conf`、macOS LaunchAgent `com.krill-code.superba.env.codex-authapi-base-url`、Windows `HKCU\Environment`），让终端里的 Codex 也用这条线路登录；切回 API Key 时删除，被它注释掉的旧 Krill 教程行会恢复 |
 | `state_5.sqlite`、`thread_history_*.sqlite`、`sessions/**/rollout-*.jsonl` | 仅在迁移会话时 | 备份加迁移账本；`spb sessions rollback <id>` |
 | 远程主机的 `~/.codex` 和 shell 文件 | 仅限你选中的主机 | 在主机上按次备份；`spb remote rollback <目标>` |
 | 路由服务（Linux：`~/.config/systemd/user/superba-router.service`；macOS：`~/Library/LaunchAgents/com.krill.superba.router.plist`；Windows：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `SuperbaRouter` 启动项） | 仅在安装了本地路由时 | `spb router uninstall` / `spb uninstall` |

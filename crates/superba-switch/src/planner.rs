@@ -264,8 +264,8 @@ struct LineEval {
 }
 
 /// Judge `line` for the profile's API key from its probe (`None` = not probed).
-fn evaluate_line(site: &Site, line: &Line, caps: Option<&LineCaps>) -> LineEval {
-    let decision = superba_core::key_auth(site, caps);
+fn evaluate_line(site: &Site, line: &Line, caps: Option<&LineCaps>, wanted: AuthMode) -> LineEval {
+    let decision = superba_core::key_auth_for(site, caps, wanted);
     let mut blocks = Vec::new();
     let mut path = site
         .capabilities
@@ -292,17 +292,41 @@ fn evaluate_line(site: &Site, line: &Line, caps: Option<&LineCaps>) -> LineEval 
             }
         }
     }
+    let auth = decision.mode.unwrap_or(AuthMode::ApiKey);
+    if auth == AuthMode::Pat {
+        // A personal access token signs in through the line's ChatGPT-style
+        // API (`/backend-api/`), over https only.
+        path = CodexPath::BackendApiCodex;
+        if !line.origin.is_https() && blocks.is_empty() {
+            blocks.push(BlockReason::AuthModeUnavailable {
+                line_id: line.id.clone(),
+                auth_mode: AuthMode::Pat,
+            });
+        }
+    }
     if decision.mode.is_none() && blocks.is_empty() {
         blocks.push(BlockReason::AuthModeUnavailable {
             line_id: line.id.clone(),
-            auth_mode: AuthMode::ApiKey,
+            auth_mode: wanted,
         });
     }
-    LineEval {
-        auth: AuthMode::ApiKey,
-        path,
-        blocks,
+    LineEval { auth, path, blocks }
+}
+
+/// True when a key-based home changes between an API key and a personal
+/// access token (the app signs in to, or out of, the token's account).
+fn auth_mode_change(from: Option<AuthMode>, to: Option<AuthMode>) -> bool {
+    match (from, to) {
+        (Some(a), Some(b)) if a.uses_key() && b.uses_key() => {
+            (a == AuthMode::Pat) != (b == AuthMode::Pat)
+        }
+        _ => false,
     }
+}
+
+/// `observed` (an environment value) names `origin`, ignoring a trailing `/`.
+fn same_origin(observed: Option<&str>, origin: &str) -> bool {
+    observed.is_some_and(|v| v.trim().trim_end_matches('/') == origin.trim_end_matches('/'))
 }
 
 /// Label of the local Codex home in the diff preview.
@@ -1102,6 +1126,17 @@ impl Switcher {
                     current_family: state.auth.family(),
                     target_family: dest.auth.map(AuthMode::family),
                     account_change: dest.account_change,
+                    auth_mode_change: auth_mode_change(state.auth.mode(), dest.auth),
+                    auth_address_change: dest
+                        .endpoints
+                        .as_ref()
+                        .and_then(|e| e.authapi_origin.as_ref())
+                        .filter(|_| dest.auth == Some(AuthMode::Pat))
+                        .is_some_and(|origin| {
+                            session.as_ref().is_some_and(|s| {
+                                !same_origin(s.authapi_env.value(), &origin.to_string())
+                            })
+                        }),
                     app: app_facts,
                     hot_supported: rules::platform_hot_supported(),
                 })
@@ -1832,8 +1867,9 @@ impl Switcher {
         draft: &mut Draft,
     ) -> Result<Dest> {
         let d = &self.deps;
-        // Key-based profiles always use their key as an API key (user bug
-        // 139); an override can only ask for that.
+        // Key-based profiles use their key as an API key, or (Krill lines,
+        // this computer only) as a personal access token when the profile or
+        // the request asks for one.
         if let Some(mode) = auth_override
             && (!mode.uses_key() || !site.supports(mode))
         {
@@ -1916,7 +1952,15 @@ impl Switcher {
 
         // Direct mode for the local home, and for remote hosts in router mode.
         let need_direct = !router_on || !request.targets.remotes.is_empty();
-        let auth = AuthMode::ApiKey;
+        let wanted = match auth_override.unwrap_or(profile.auth_mode) {
+            AuthMode::Pat if !router_on && request.targets.local => AuthMode::Pat,
+            AuthMode::Pat => {
+                draft.info(text("switch.warn.pat_api_key_elsewhere"));
+                AuthMode::ApiKey
+            }
+            _ => AuthMode::ApiKey,
+        };
+        let mut auth = AuthMode::ApiKey;
         let mut endpoints = None;
         if need_direct {
             // A compatible site created from a base URL keeps its base path in the
@@ -1929,10 +1973,14 @@ impl Switcher {
                     None
                 };
             if let Some(base) = profile.base_url_override.as_ref().or(derived_base.as_ref()) {
-                if superba_core::key_auth(&site, None).mode.is_none() {
+                if superba_core::key_auth_for(&site, None, wanted)
+                    .mode
+                    .is_none()
+                    || wanted == AuthMode::Pat
+                {
                     draft.block(BlockReason::AuthModeUnavailable {
                         line_id: superba_core::LineId::new("-"),
-                        auth_mode: auth,
+                        auth_mode: wanted,
                     });
                 }
                 endpoints = Some(ResolvedEndpoints::for_site_base_url(&site, base)?);
@@ -1989,7 +2037,7 @@ impl Switcher {
                     let caps = self
                         .probe_for_switch(&site, &line, key.as_ref(), draft)
                         .await;
-                    let eval = evaluate_line(&site, &line, caps.as_ref());
+                    let eval = evaluate_line(&site, &line, caps.as_ref(), wanted);
                     if eval.blocks.is_empty() || i == last {
                         chosen = Some((line, caps, eval));
                         break;
@@ -2010,10 +2058,35 @@ impl Switcher {
                             .arg_text("line", line.name.clone()),
                     );
                 }
+                let line_ok = eval.blocks.is_empty();
                 for b in eval.blocks {
                     draft.block(b);
                 }
-                endpoints = match ResolvedEndpoints::for_line(&line.origin, eval.path) {
+                auth = eval.auth;
+                if auth == AuthMode::Pat
+                    && line_ok
+                    && site.capabilities.key_check
+                    && let Some(k) = key.as_ref()
+                {
+                    // The app signs in with the token through whoami: a line
+                    // that does not answer it would leave ChatGPT signed out.
+                    match d.prober.check_key(&site, &line, AuthMode::Pat, k).await {
+                        Ok(check) if !check.access.is_ok() => {
+                            draft.block(BlockReason::KeyRejected {
+                                line_id: line.id.clone(),
+                                access: check.access,
+                            });
+                        }
+                        Ok(_) => {}
+                        Err(e) => draft.skipped("personal access token", &e),
+                    }
+                }
+                let resolved_endpoints = if auth == AuthMode::Pat {
+                    ResolvedEndpoints::for_pat_line(&line.origin)
+                } else {
+                    ResolvedEndpoints::for_line(&line.origin, eval.path)
+                };
+                endpoints = match resolved_endpoints {
                     Ok(e) => Some(e),
                     Err(_) => {
                         draft.block(BlockReason::AuthModeUnavailable {
@@ -2051,7 +2124,8 @@ impl Switcher {
         };
 
         if router_on {
-            // Remote hosts stay direct: keep the direct resolution for them.
+            // Remote hosts stay direct: keep the direct resolution for them
+            // (an API key; `wanted` is never a personal access token here).
             if let (Some(e), Some(k)) = (&endpoints, &key) {
                 let mut r = resolved(e, auth, k);
                 r.line_id = dest.line.as_ref().map(|l| l.id.clone());
@@ -2083,9 +2157,16 @@ impl Switcher {
             let mut r = resolved(endpoints, auth, key);
             r.line_id = dest.line.as_ref().map(|l| l.id.clone());
             dest.resolved = Some(r);
-            // An API key needs no auth address: what Superba persisted for a
-            // personal access token before user bug 139 (or the router) goes.
-            if self.authapi_persisted().await {
+            if let Some(origin) = endpoints.authapi_origin.as_ref() {
+                // A personal access token: terminal Codex needs the line's
+                // auth address too (the app gets it at its launch).
+                dest.env_op = Some(EnvOp::Set {
+                    value: origin.to_string(),
+                    take_over_foreign: false,
+                });
+            } else if self.authapi_persisted().await {
+                // An API key needs no auth address: the one Superba
+                // persisted for a personal access token goes.
                 dest.env_op = Some(EnvOp::Clear);
             }
         }
@@ -3283,6 +3364,17 @@ pub(crate) fn remote_resolution(
     followed: bool,
 ) -> (ResolvedProfile, superba_core::RemoteApplyScope) {
     let mut resolved = base.clone();
+    // Remote hosts and WSL distributions take the key as an API key: a
+    // personal access token is used on this computer only.
+    if let ResolvedMode::Token {
+        auth, endpoints, ..
+    } = &mut resolved.mode
+        && *auth == AuthMode::Pat
+    {
+        *auth = AuthMode::ApiKey;
+        endpoints.chatgpt_base_url = None;
+        endpoints.authapi_origin = None;
+    }
     match resolved.mode {
         ResolvedMode::Token { .. }
         | ResolvedMode::Official

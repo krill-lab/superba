@@ -21,8 +21,7 @@ use superba_core::{
     ProcessInfo, QuitOptions, QuitOutcome, RemoteApplyReport, RemoteHost, RemoteOutcome,
     RemotePlan, RemoteVerifyRequest, RestartKind, Result, Severity, StepStatus, SwitchDecider,
     SwitchEvent, SwitchEvents, SwitchIntent, SwitchOutcome, SwitchPhase, SwitchPlan, SwitchStep,
-    TargetId, ThreadActivity, ThreadRef, Timestamp, TurnActivity, Verification,
-    codex::ENV_AUTHAPI_BASE_URL, plan::CheckResult,
+    TargetId, ThreadActivity, ThreadRef, Timestamp, TurnActivity, Verification, plan::CheckResult,
 };
 use tokio::time::Instant;
 
@@ -1635,12 +1634,12 @@ impl Run<'_> {
         }
         self.ev.step(SwitchStep::LaunchApp, StepStatus::Running);
         let mut env = BTreeMap::new();
-        // Reopen exactly as before: keep the auth address it had (an app
-        // started for a personal access token before user bug 139).
-        if reopen && let Some(o) = self.session.as_ref().and_then(|s| s.authapi_env.value()) {
-            env.insert(ENV_AUTHAPI_BASE_URL.to_owned(), o.to_owned());
-        }
-        let env_remove = self.sw.prepare_router_launch_env(&mut env).await;
+        let mut env_remove = self.sw.prepare_router_launch_env(&mut env).await;
+        // The home is written by now: its personal access token (if any)
+        // decides the auth address the app starts with.
+        self.sw
+            .prepare_auth_launch_env(&mut env, &mut env_remove)
+            .await;
         let mut options = LaunchOptions {
             install_id: self.pc.install_id.clone(),
             cdp: launch_cdp_mode(self.pc.safe_mode, effective_root()),

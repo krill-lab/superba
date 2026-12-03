@@ -97,7 +97,7 @@ async fn add(args: &ProfileAddArgs, rt: &Runtime, out: &mut Output) -> Result {
         line_id: None,
         backup_lines: Vec::new(),
         disabled_lines: Default::default(),
-        auth_mode: AuthMode::ApiKey,
+        auth_mode: auth_mode(args.auth, &site, out)?,
         key_ref: args
             .key_env
             .as_ref()
@@ -124,12 +124,27 @@ async fn add(args: &ProfileAddArgs, rt: &Runtime, out: &mut Output) -> Result {
     Ok(exit::OK)
 }
 
+/// The profile's auth mode from `--auth` (API key by default); a personal
+/// access token only for sites that take one (Krill).
+fn auth_mode(
+    arg: Option<crate::args::AuthArg>,
+    site: &superba_core::Site,
+    out: &Output,
+) -> Result<AuthMode> {
+    let mode: AuthMode = arg.map_or(AuthMode::ApiKey, Into::into);
+    if mode == AuthMode::Pat && !site.supports(AuthMode::Pat) {
+        return Err(usage(out, superba_core::AuthReason::NoPat.text()));
+    }
+    Ok(mode)
+}
+
 async fn edit(args: &ProfileEditArgs, rt: &Runtime, out: &mut Output) -> Result {
     let nothing = args.name.is_none()
         && args.lines.is_empty()
         && !args.auto_line
         && args.disable_lines.is_empty()
         && args.enable_lines.is_empty()
+        && args.auth.is_none()
         && args.model.is_none()
         && args.effort.is_none()
         && args.base_url.is_none()
@@ -165,6 +180,10 @@ async fn edit(args: &ProfileEditArgs, rt: &Runtime, out: &mut Output) -> Result 
         for line in &args.disable_lines {
             profile.set_line_disabled(&site, &LineId::new(line), true)?;
         }
+    }
+    if args.auth.is_some() {
+        let site = super::site(rt, out, profile.site_id.as_str()).await?;
+        profile.auth_mode = auth_mode(args.auth, &site, out)?;
     }
     if let Some(model) = &args.model {
         profile.model.model = (!model.trim().is_empty()).then(|| model.trim().to_owned());

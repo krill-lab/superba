@@ -250,8 +250,7 @@ pub struct KeyCheck {
     pub checked_at: Timestamp,
     /// Last four characters of the key that was checked.
     pub key_last4: String,
-    /// whoami health of a personal access token; always `None` since user
-    /// bug 139 (keys are API keys).
+    /// whoami health of a personal access token (`None` for an API key).
     #[serde(default)]
     pub whoami: Option<AuthApiHealth>,
     /// Identity from whoami.

@@ -981,9 +981,17 @@ impl AppController for DesktopAppController {
         let spec = launch::build_spec(&program, options, &app_args, plan.clone());
         // Plan the page patches (the speed menu, forced predictions) while the
         // app starts (cached per app build).
+        // A personal access token signs the app in to an account whose window
+        // has the app's own speed menu and predictions; it also replaces the
+        // first window once the account is confirmed (ChatGPT 26.1123), which
+        // the patches would not follow.
+        let pat = options
+            .env
+            .get(superba_core::codex::ENV_AUTHAPI_BASE_URL)
+            .is_some_and(|v| !v.trim().is_empty());
         let sets = speedmenu::PatchSets {
-            speed_menu: options.speed_menu,
-            predictions: options.predictions,
+            speed_menu: options.speed_menu && !pat,
+            predictions: options.predictions && !pat,
         };
         let page_plan = (sets.any() && plan != CdpPlan::Disabled)
             .then(|| speedmenu::start_planning(&install, self.ctx.data_dir.cache_dir(), sets));
@@ -1011,7 +1019,7 @@ impl AppController for DesktopAppController {
         let app_state = self.ctx.data_dir.app_state_dir();
         // With the speed menu, a token sign-in also gets Max in the app's
         // reasoning efforts (see `reasoning_efforts`).
-        let offer_max = options.speed_menu && plan != CdpPlan::Disabled;
+        let offer_max = sets.speed_menu && plan != CdpPlan::Disabled;
         // LaunchServices may take several seconds to expose the new main pid.
         let spawned = tokio::task::spawn_blocking(move || {
             // After the running-instance check, before any platform starts the

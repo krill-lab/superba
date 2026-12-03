@@ -191,6 +191,11 @@ pub struct LocalFacts {
     pub target_family: Option<AuthFamily>,
     /// Another saved ChatGPT account replaces the login in `auth.json` (PR #20).
     pub account_change: bool,
+    /// The key changes between an API key and a personal access token.
+    pub auth_mode_change: bool,
+    /// The destination is a personal access token and the running app was
+    /// not started with its line's auth address.
+    pub auth_address_change: bool,
     /// Desktop app.
     pub app: AppFacts,
     /// This platform build can hot-restart the app-server at all.
@@ -217,7 +222,10 @@ pub const fn platform_hot_supported() -> bool {
 /// 3. auth family changes while the app runs -> `FullAppRestart(CrossAuthFamily)`
 ///    (with the app stopped no process can race on auth.json, so rule 4 applies);
 ///    another ChatGPT account while it runs -> `FullAppRestart(AccountChanged)`
-///    (the app reloads its signed-in account, as for a change of family)
+///    (the app reloads its signed-in account, as for a change of family);
+///    API key <-> personal access token -> `FullAppRestart(AuthModeChanged)`;
+///    a personal access token whose auth address the app was not started
+///    with -> `FullAppRestart(AuthAddressChanged)`
 /// 4. app not running -> `None`
 /// 5. no hot switch on this platform / no CDP / no bridge ->
 ///    `FullAppRestart(PlatformNoHot | NoCdp | NoBridge)`
@@ -242,6 +250,12 @@ pub fn decide_local(f: &LocalFacts) -> RestartKind {
     }
     if f.account_change {
         return full(FullRestartReason::AccountChanged);
+    }
+    if f.auth_mode_change {
+        return full(FullRestartReason::AuthModeChanged);
+    }
+    if f.auth_address_change {
+        return full(FullRestartReason::AuthAddressChanged);
     }
     if !f.hot_supported {
         return full(FullRestartReason::PlatformNoHot);

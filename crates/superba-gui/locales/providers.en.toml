@@ -3,6 +3,9 @@
 # defined in another area file (tests/i18n_tests.rs).
 
 [connection]
+auth.apikey = "API key"
+auth.body = "Default: API key. A personal access token signs ChatGPT in to your Krill account and gives its built-in image generation; it is used for Codex on this computer only, and switching restarts ChatGPT. Conversations and projects stay."
+auth.pat = "Personal access token"
 key.placeholder_compatible = "API key (sk-…)"
 lines.current = "current"
 lines.down = "Move down"

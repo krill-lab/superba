@@ -106,7 +106,16 @@ impl Site {
 
     /// True if `mode` is offered by this site.
     pub fn supports(&self, mode: AuthMode) -> bool {
-        self.capabilities.auth_modes.contains(&mode)
+        match mode {
+            // A personal access token needs Krill's account endpoints (whoami,
+            // `wham/accounts/check`); site data never lists it (a `"pat"`
+            // written before alpha.16 reads as an API key).
+            AuthMode::Pat => {
+                self.kind == SiteKind::Krill
+                    && self.capabilities.auth_modes.contains(&AuthMode::ApiKey)
+            }
+            _ => self.capabilities.auth_modes.contains(&mode),
+        }
     }
 
     /// The site's name for Codex's model `model` ([`Site::model_map`]; unmapped

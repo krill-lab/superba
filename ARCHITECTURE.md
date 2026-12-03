@@ -158,24 +158,42 @@ its default). `profiles.json` schema 2; schema 1 files are migrated on load (v1 
 -> `AuthChoice::Auto`, API key stays manual, v1 recommended keys of Krill PAT
 profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
 
-- **Auth.** Key-based profiles always authenticate with an API key, directly and
-  through the router (user bug 139: desktop app 26.1106 never confirms an
-  account for a personal access token, so queued messages fail with "Account is
-  not confirmed"). `key_auth(site, caps)` (`superba-core`) only says whether the
-  site and the probed line take the key (`AuthReason::LineUnavailable` /
-  `NoKeyMode` block the switch). A former `"pat"` deserializes as
-  `AuthMode::ApiKey` and the old `auth` choice field is ignored, so such a
-  profile gets API-key auth the next time it is applied. `AuthShape::Pat` stays
-  as an observation of an `auth.json` written before. One-off alpha.16
+- **Auth.** Key-based profiles authenticate with an API key by default,
+  directly and through the router. A Krill profile may use its key as a
+  personal access token instead (`AuthMode::Pat`, serialized
+  `"personal_access_token"`; again from 0.1.2-alpha.7: desktop app 26.1106 never
+  confirmed an account for one, user bug 139, and 26.1123 does). PAT applies to
+  direct switches of this computer only: router mode, WSL distributions and
+  remote hosts get the key as an API key (`remote_resolution`, a plan info
+  line). `key_auth_for(site, caps, wanted)` (`superba-core`) says whether the
+  site and the probed line take the key in that mode (`AuthReason::
+  LineUnavailable` / `NoKeyMode` / `NoPat`: only Krill-kind sites take a
+  token); `key_auth` is the API-key case. Before a PAT switch the planner checks
+  whoami with the token (`LineProber::check_key(.., Pat, ..)` turns an unhealthy
+  whoami into a rejected key). A former `"pat"` (alpha.15 and earlier)
+  deserializes as `AuthMode::ApiKey`, so no old profile turns into a token by
+  itself; `AuthShape::Pat` reads as `AuthMode::Pat`. The one-off alpha.16
   migration (`superba-switch::pat_migration`, remove with
-  `Settings::pat_migration`): at the window's first start the applied profile
-  still on Superba's token is written once more, write-only, with the same key
-  as an API key (a line that refuses it gets a notice asking for a key).
-- Config shapes:
+  `Settings::pat_migration`) leaves a token alone when the applied generation
+  or the profile asks for one.
+- PAT restarts (`rules::decide_local`): API key <-> PAT is a full restart
+  (`FullRestartReason::AuthModeChanged`: the app signs in to the token's account,
+  confirms it and replaces its window); a PAT destination whose auth address the
+  running app was not started with (`AppSession::authapi_env`) is a full restart
+  too (`AuthAddressChanged`; `CODEX_AUTHAPI_BASE_URL` is read once by the app's
+  main process and inherited by every app-server). PAT -> PAT on the same line
+  stays hot. Every launch through Superba (`Switcher::prepare_auth_launch_env`,
+  switches and `spb launch`) sets `CODEX_AUTHAPI_BASE_URL` to the origin of the
+  home's `chatgpt_base_url` when `auth.json` holds a token, and removes it
+  otherwise. A PAT launch registers no page patches (the token's account has
+  the app's own speed menu and predictions, and 26.1123 replaces the first
+  window after the account is confirmed).
+- Config shapes:- Config shapes:
 
 | Mode | config.toml (owned keys) | auth.json | env |
 |---|---|---|---|
-| Krill API key | `model_provider="openai"`, `openai_base_url` (`/backend-api/codex` or `/codex/v1` per `LineCaps`), `chatgpt_base_url` restored, the profile's Codex settings | `{"auth_mode":"apikey","OPENAI_API_KEY":K}` | none; a `CODEX_AUTHAPI_BASE_URL` Superba persisted for a PAT before is cleared |
+| Krill API key | `model_provider="openai"`, `openai_base_url` (`/backend-api/codex` or `/codex/v1` per `LineCaps`), `chatgpt_base_url` restored, the profile's Codex settings | `{"auth_mode":"apikey","OPENAI_API_KEY":K}` | none; a `CODEX_AUTHAPI_BASE_URL` Superba persisted for a PAT is cleared |
+| Krill PAT | `model_provider="openai"`, `openai_base_url=<line>/backend-api/codex`, `chatgpt_base_url=<line>/backend-api/` (https only), the profile's Codex settings | `{"personal_access_token":K,"OPENAI_API_KEY":K}` | `CODEX_AUTHAPI_BASE_URL=<line origin>`: in the app's launch environment, and persisted for terminals (`EnvOp::Set`) |
 | Compatible site | `model_provider="openai"`, `openai_base_url=<base>`, the profile's Codex settings | API key form | none |
 | Official | owned keys removed | stashed ChatGPT login restored | may stay |
 

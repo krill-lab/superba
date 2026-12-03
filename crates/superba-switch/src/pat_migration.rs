@@ -223,9 +223,14 @@ impl Switcher {
         let Some(active) = state.active.clone() else {
             return Ok(None);
         };
+        // A token this Superba wrote for a profile that asks for one (PAT
+        // mode again from alpha.7) stays.
+        if active.auth_mode == Some(superba_core::AuthMode::Pat) {
+            return Ok(None);
+        }
         let Some(id) = active.profile_id.clone().filter(|id| {
             set.profile(id)
-                .is_some_and(|p| !p.is_builtin() && p.auth_mode.uses_key())
+                .is_some_and(|p| !p.is_builtin() && p.auth_mode == superba_core::AuthMode::ApiKey)
         }) else {
             return Ok(None);
         };
