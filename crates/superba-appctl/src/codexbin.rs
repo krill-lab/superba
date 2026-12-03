@@ -30,6 +30,14 @@ pub const DEBUG_MODELS_MAX_OUTPUT: u64 = 32 * 1024 * 1024;
 /// minimum version is the string constant declared right before it.
 pub const FLOOR_MARKER: &[u8] = b"=`codex-app-server-version-unsupported:`";
 
+/// The same declaration as app 26.1123 minifies it, in double quotes and with
+/// another statement between (`let ec="0.141.0";var ep=n(84698);let
+/// eu="codex-app-server-version-unsupported:"`).
+pub const FLOOR_MARKER_QUOTED: &[u8] = b"=\"codex-app-server-version-unsupported:\"";
+
+/// How far before [`FLOOR_MARKER_QUOTED`] its version constant may be.
+const QUOTED_FLOOR_WINDOW: usize = 160;
+
 /// Environment variables never passed to `codex debug models` (credentials,
 /// homes, a pin): the run sees only its private, empty Codex home.
 fn scrubbed(key: &str) -> bool {
@@ -289,7 +297,10 @@ pub fn asar_path(install: &AppInstall) -> Option<PathBuf> {
 }
 
 /// Floor candidates in `bytes`: for each [`FLOOR_MARKER`], the string constant
-/// assigned right before it (`var x=`0.141.0`,S=`codex-app-server-...`).
+/// assigned right before it (`var x=`0.141.0`,S=`codex-app-server-...`); for
+/// each [`FLOOR_MARKER_QUOTED`], the last `="<version>"` constant before it
+/// with no other string in between (`let ec="0.141.0";var ep=n(84698);let
+/// eu="codex-app-server-..."`).
 pub fn floor_candidates(bytes: &[u8]) -> Vec<CodexVersion> {
     let mut out = Vec::new();
     for pos in memchr::memmem::find_iter(bytes, FLOOR_MARKER) {
@@ -297,7 +308,34 @@ pub fn floor_candidates(bytes: &[u8]) -> Vec<CodexVersion> {
             out.push(v);
         }
     }
+    for pos in memchr::memmem::find_iter(bytes, FLOOR_MARKER_QUOTED) {
+        if let Some(v) = quoted_floor_before(&bytes[pos.saturating_sub(QUOTED_FLOOR_WINDOW)..pos]) {
+            out.push(v);
+        }
+    }
     out
+}
+
+/// The `="<version>"` constant closest to the end of `head` (followed by `;`
+/// or `,`), when nothing after it is a string (no quote or backtick).
+fn quoted_floor_before(head: &[u8]) -> Option<CodexVersion> {
+    let close = memchr::memrchr2(b'"', b'`', head)?;
+    if head[close] != b'"' || !matches!(head.get(close + 1), Some(b';' | b',')) {
+        return None;
+    }
+    let open = memchr::memrchr(b'"', &head[..close])?;
+    if open == 0 || head[open - 1] != b'=' || close - open > 48 {
+        return None;
+    }
+    let text = std::str::from_utf8(&head[open + 1..close]).ok()?;
+    if !text.starts_with(|c: char| c.is_ascii_digit())
+        || !text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    {
+        return None;
+    }
+    CodexVersion::parse(text).ok()
 }
 
 /// Parse `` =`<semver>`,<ident> `` backwards from the end of `head`.

@@ -176,6 +176,30 @@ fn floor_is_the_constant_declared_before_the_marker() {
 }
 
 #[test]
+fn floor_is_read_from_the_quoted_26_1123_declaration() {
+    // App 26.1123's main bundle (both copies in its app.asar).
+    let main = "enai-bearer.${e}`]}let ec=\"0.141.0\";var ep=n(84698);let eu=\"codex-app-server-version-unsupported:\",ed=/^.+";
+    assert_eq!(
+        floor_candidates(main.as_bytes()),
+        vec![CodexVersion::new(0, 141, 0)]
+    );
+    let other = "u,jZ:()=>c,dl:()=>p});let n=\"0.142.3\";var i=r(38600);let s=\"codex-app-server-version-unsupported:\",a=\"code";
+    assert_eq!(
+        floor_candidates(other.as_bytes()),
+        vec![CodexVersion::new(0, 142, 3)]
+    );
+    // Its renderer copy declares no version before the marker: another
+    // string comes between, so nothing is taken from further back.
+    let renderer = "let v=\"0.141.0\";if(\"348410\"==n.j)var a=n(\"ldD6\");let i=\"codex-app-server-version-unsupported:\",o=\"code";
+    assert!(floor_candidates(renderer.as_bytes()).is_empty());
+    // Not a version, or not a declaration.
+    let junk = "let x=\"hello\";let i=\"codex-app-server-version-unsupported:\"";
+    assert!(floor_candidates(junk.as_bytes()).is_empty());
+    let call = "f(\"0.141.0\");let i=\"codex-app-server-version-unsupported:\"";
+    assert!(floor_candidates(call.as_bytes()).is_empty());
+}
+
+#[test]
 fn floor_scan_streams_across_chunk_boundaries() {
     let tmp = tempfile::tempdir().unwrap();
     let asar = tmp.path().join("app.asar");
