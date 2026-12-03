@@ -30,6 +30,7 @@ pub mod cdp;
 pub mod clibin;
 pub mod codexbin;
 pub mod codexid;
+pub mod config_refresh;
 pub mod daemon;
 pub mod install;
 pub mod launch;
@@ -1211,6 +1212,19 @@ impl AppController for DesktopAppController {
         if local && !before.is_empty() {
             let new_pid = self.wait_new_app_server(session.main_pid, &before).await?;
             tracing::info!(new_pid, ?before, "new app-server running");
+        }
+        // The window keeps what the old core said about the configuration
+        // (model, service tier, ...) for minutes (ChatGPT 26.1123): read it
+        // again from the new one.
+        match cdp::evaluate(
+            &ws,
+            &config_refresh::refresh_js(),
+            self.tunables.cdp_timeout,
+        )
+        .await
+        {
+            Ok(v) => tracing::info!(refresh = %v, "configuration queries marked stale"),
+            Err(e) => tracing::warn!(error = %e, "cannot mark the configuration queries stale"),
         }
         Ok(HotRestartOutcome { sent_at })
     }
