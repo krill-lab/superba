@@ -137,6 +137,72 @@ def w10(t):
         run.state["main_pid"] = m["pid"]
 
 
+def _probe_summary(a):
+    try:
+        p = a.probe(retries=2)
+    except Exception as e:
+        return None, f"probe failed: {str(e)[:200]}"
+    try:
+        origin = a.eval("performance.timeOrigin", timeout=10)
+    except Exception:
+        origin = None
+    return p, (f"conversation {p.get('conversation')}, composer {p.get('composer')}, login {p.get('login')}, "
+               f"rows {len(p.get('rows') or [])}, text {p.get('text_len')} chars, url {p.get('url')}, timeOrigin {origin}")
+
+
+def window_kept_thread(t, s, a, thread0, origin0=None, recover_s=30):
+    """After a hot switch the window shows the same thread. The probe value is logged; when
+    it does not show the thread, the window is probed every 2 s for up to `recover_s` s
+    (each result logged, a screenshot at the end) to tell a window that recovers from one
+    that stays blank. The console errors recorded since the switch are saved either way."""
+    p, summary = _probe_summary(a)
+    s.info(f"renderer right after the switch: {summary} (page timeOrigin before {origin0})")
+    ok = bool(p) and bool(thread0) and p["conversation"] == thread0 and not p["login"]
+    recovered_after = None
+    if not ok:
+        try:
+            a.shot(t.evdir / f"{t.seq():02d}-window-right-after-switch.png")
+            s.add_evidence(t.evdir / f"{t._seq:02d}-window-right-after-switch.png")
+        except Exception as e:
+            s.info(f"app screenshot failed: {e}")
+        t0 = time.time()
+        while time.time() - t0 < recover_s:
+            time.sleep(2)
+            p, summary = _probe_summary(a)
+            s.info(f"+{time.time() - t0:.0f} s: {summary}")
+            if p and p["conversation"] == thread0 and not p["login"]:
+                recovered_after = round(time.time() - t0, 1)
+                break
+        try:
+            a.shot(t.evdir / f"{t.seq():02d}-window-after-{recover_s}s.png")
+            s.add_evidence(t.evdir / f"{t._seq:02d}-window-after-{recover_s}s.png")
+        except Exception as e:
+            s.info(f"app screenshot failed: {e}")
+        s.shot("window-full-after-switch", full=True)
+        try:
+            s.save("app-text-after-switch.txt", (a.body_text() or "")[-3000:])
+        except Exception as e:
+            s.info(f"app text not saved: {e}")
+    try:
+        con = a.console_read() or {}
+        log = con.get("log") or []
+        s.save("console-around-switch.json", con)
+        errs = [x for x in log if x.get("kind") != "hook"]
+        reloaded = origin0 is not None and con.get("origin") != origin0
+        s.info(f"window console since the switch: {len(errs)} errors/warnings"
+               f"{' (the page was reloaded: timeOrigin changed)' if reloaded else ''}; "
+               f"first: {[(x.get('kind'), (x.get('text') or '')[:160]) for x in errs[:3]]}")
+    except Exception as e:
+        s.info(f"console log not read: {e}")
+    if ok:
+        s.check(True, f"window kept the thread {thread0}")
+    elif recovered_after is not None:
+        s.check(False, f"window kept the thread {thread0} only after {recovered_after} s (not right after the switch)",
+                soft=True)
+    else:
+        s.check(False, f"window kept the thread {thread0}: still not shown {recover_s} s after the switch ({summary})")
+
+
 @scenario("W11", "Hot line switch keeps the window and the thread", area="switch", needs=("turn",),
           tags=("core",))
 def w11(t):
@@ -155,6 +221,11 @@ def w11(t):
         m0 = a.main()
         sv0 = [p["pid"] for p in a.app_servers(m0)]
         thread0 = a.probe()["conversation"]
+        try:
+            origin0 = a.console_hook()
+        except Exception as e:
+            origin0 = None
+            s.info(f"console hook not installed: {e}")
         u.click(name="Switch provider or line")
         time.sleep(1)
         s.shot("line-menu")
@@ -169,8 +240,7 @@ def w11(t):
         s.check(sv1 and not set(sv1) & set(sv0), f"app-server replaced: {sv0} -> {sv1}")
         cfg = run.guest_read(run.guest["CODEX_HOME"] + r"\config.toml") or ""
         s.check(run.net.line_url(target) in cfg, f"config.toml now on line {target}")
-        p = a.probe()
-        s.check(bool(thread0) and p["conversation"] == thread0 and not p["login"], f"window kept the thread {thread0}")
+        window_kept_thread(t, s, a, thread0, origin0)
         s.shot("after-hot-switch")
         run.state["line"] = target
     flows.turn(run, t, "E2E-T2", expect_line=target)

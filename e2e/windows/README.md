@@ -8,6 +8,7 @@ UI Automation. The scenario matrix (ids W01–W88, what each one checks) lives w
 ```sh
 e2e/windows/run.py list
 e2e/windows/run.py run W01 W04 W10 W11 W30 W31 W32 W33 W40 W42      # the core path
+e2e/windows/run.py run W01 W04 W10 W11 W30 W31 W32 W33 W38          # + PAT mode (ChatGPT 26.1123: --chatgpt-msix)
 SUPERBA_E2E_ENV=/path/to/e2e.env e2e/windows/run.py run W12 W13 --net real
 e2e/windows/run.py run --all
 e2e/windows/run.py run W01 W04 W10 W11 W30 W40 W42 --base uacoff     # the UAC-off machine (snapshot `clean`)
@@ -65,6 +66,15 @@ UI Automation dumps, saved files), `transcripts/` (every `spb` call) and `net/` 
   The Windows wrapper reuses the screenshot relay and emits the complete final-answer Responses
   event sequence, including item/part creation and completion, for the router's stats line.
   Run `python3 e2e/lib/windows_mockrelay.py --self-test` to check both relay contracts.
+  Its request log says how each request authenticated (`auth_kind`: `account` with a
+  `chatgpt-account-id` header in PAT mode, else `bearer`) and, for Responses, the last user
+  text and the E2E markers of the thread's history; zstd request bodies are decoded.
+- **PAT mode (W38)**: on the mock, after the core path (`... W33 W38`). The mock lines block
+  whoami / wham like an edge; W38 lifts that for its run (`Net.mock_control(edge_open=...)`)
+  and switches API key -> PAT -> API key with `spb switch --auth`. The mock answers an
+  `E2E-IMG` prompt with a call of Codex's `exec` tool running `tools.image_gen__imagegen`,
+  `.../images/generations` with a 64x64 PNG, and holds an `E2E-LONG` answer (`long_secs`)
+  so a message can be queued while a turn runs.
 - **Scenarios** (`lib/scenarios/`): functions that record steps and checks (`lib/runner.py`);
   prerequisites (`installed` → `superba` → `configured` → `app_ready` → `turn` → `router_on`,
   `lib/flows.py`) run when the VM state lacks them. A failed scenario makes the next one start from

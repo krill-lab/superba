@@ -4,8 +4,9 @@
   imported into the guest's LocalMachine\\Root, which Superba (rustls platform
   verifier), the desktop app (Chromium) and Codex use on Windows.
 - `mock`: e2e/lib/windows_mockrelay.py on host loopback
-  (whoami, accounts/check, models, billing, usage, Responses that answer "pong"),
-  with a random fake key.
+  (whoami, accounts/check, models, billing, usage, Responses that answer "pong",
+  images/generations), with a random fake key; its request log says how each request
+  authenticated (`auth_kind`) and, for Responses, the last user text and markers.
 - `real`: logging line forwarders (e2e/lib/linefwd.py, needs aiohttp) in front of
   the test relay named by SUPERBA_E2E_ENV (values never printed).
 - Every host port is reverse-forwarded into the guest at the same port number
@@ -121,8 +122,8 @@ class Net:
                               "--key", str(self.tls / "server.key"), "--api-key", self.key,
                               "--latency", "a=30,b=60,c=90",
                               # every mock line blocks the PAT endpoints like an edge would, so
-                              # Automatic resolves to the API key (the desktop app cannot finish a
-                              # PAT sign-in against the mock; PAT runs use --net real)
+                              # Automatic resolves to the API key; a PAT scenario lifts the block
+                              # for its lines while it runs (mock_control(edge_open=...), W38)
                               "--edge-block", "a", "--edge-block", "b", "--edge-block", "c",
                               "--log", str(self.dir / "mockrelay.jsonl"), "--fault-file", str(self.faults)],
                              stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -208,6 +209,7 @@ class Net:
         n.pids = list(st["pids"])
         n.tunnel_pid = st.get("tunnel_pid")
         n.tls = n.dir.parent.parent / "dummy"
+        n.faults = n.dir / "mock-faults.json"
         if st["mode"] == "mock":
             n.key = st["mock_key"]
         else:
@@ -286,6 +288,28 @@ ipconfig /flushdns | Out-Null
     def responses_posts(self, since=0.0):
         return [e for e in self.entries(since)
                 if e.get("method") == "POST" and "/responses" in e.get("path", "")]
+
+    def mock_control(self, **kw):
+        """The mock relay's switches in its fault file (read per request):
+        edge_open=[lines] lifts --edge-block for those lines (whoami and wham/* answer as
+        on a line that takes a personal access token), long_secs=N sets the pause of an
+        E2E-LONG turn. Path faults in the file are kept."""
+        if self.mode != "mock":
+            raise NotImplementedError("mock_control: --net mock only")
+        try:
+            data = json.loads(self.faults.read_text() or "{}")
+        except (OSError, ValueError, AttributeError):
+            data = {}
+        if "edge_open" in kw:
+            data["__edge_open__"] = sorted(kw.pop("edge_open") or [])
+        if "long_secs" in kw:
+            data["long_secs"] = kw.pop("long_secs")
+        if kw:
+            raise TypeError(f"unknown mock switches {sorted(kw)}")
+        tmp = self.faults.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data))
+        os.replace(tmp, self.faults)
+        return data
 
     def set_fault(self, line, status=None):
         if self.mode == "real":

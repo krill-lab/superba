@@ -156,6 +156,42 @@ class App:
                 time.sleep(1.5)
         raise AppError(f"renderer probe failed: {last}")
 
+    # Console errors / warnings and uncaught errors of the window, kept in sessionStorage so
+    # they survive a reload of the page (the agent's CDP calls are one-shot: no event stream).
+    CONSOLE_HOOK_JS = r"""(() => {
+      const KEY = '__spbConsole';
+      const push = (kind, args) => {
+        try {
+          const text = [...args].map((a) => (a && a.stack) ? String(a.stack) : (typeof a === 'string' ? a : JSON.stringify(a)))
+            .join(' ').slice(0, 600);
+          const log = JSON.parse(sessionStorage.getItem(KEY) || '[]');
+          log.push({t: Date.now(), kind, text, origin: performance.timeOrigin});
+          sessionStorage.setItem(KEY, JSON.stringify(log.slice(-200)));
+        } catch (e) {}
+      };
+      if (!window.__spbConsoleHooked) {
+        window.__spbConsoleHooked = true;
+        for (const k of ['error', 'warn']) {
+          const orig = console[k].bind(console);
+          console[k] = (...a) => { push(k, a); orig(...a); };
+        }
+        window.addEventListener('error', (e) => push('uncaught', [e.message, e.filename + ':' + e.lineno]));
+        window.addEventListener('unhandledrejection', (e) => push('rejection', [e.reason]));
+      }
+      push('hook', ['installed']);
+      return performance.timeOrigin;
+    })()"""
+    CONSOLE_READ_JS = ("(() => ({origin: performance.timeOrigin, hooked: !!window.__spbConsoleHooked,"
+                       " log: JSON.parse(sessionStorage.getItem('__spbConsole') || '[]')}))()")
+
+    def console_hook(self):
+        """Start recording the window's console errors; returns the page's timeOrigin."""
+        return self.eval(self.CONSOLE_HOOK_JS)
+
+    def console_read(self):
+        """{origin, hooked (false after a reload), log: [{t, kind, text, origin}]}."""
+        return self.eval(self.CONSOLE_READ_JS)
+
     def body_text(self):
         return self.eval("document.body ? document.body.innerText : ''") or ""
 
