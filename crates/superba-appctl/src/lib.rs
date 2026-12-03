@@ -1223,16 +1223,16 @@ impl AppController for DesktopAppController {
         }
         // The window keeps what the old core said about the configuration
         // (model, service tier, ...) for minutes (ChatGPT 26.1123): read it
-        // again from the new one.
+        // again from the new one, and return once a new thread gets it.
         match cdp::evaluate(
             &ws,
             &config_refresh::refresh_js(),
-            self.tunables.cdp_timeout,
+            config_refresh::timeout().max(self.tunables.cdp_timeout),
         )
         .await
         {
-            Ok(v) => tracing::info!(refresh = %v, "configuration queries marked stale"),
-            Err(e) => tracing::warn!(error = %e, "cannot mark the configuration queries stale"),
+            Ok(v) => tracing::info!(refresh = %v, "configuration queries read again"),
+            Err(e) => tracing::warn!(error = %e, "cannot read the configuration queries again"),
         }
         Ok(HotRestartOutcome { sent_at })
     }
