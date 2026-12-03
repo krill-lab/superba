@@ -24,6 +24,12 @@ turn stays running in Codex for a known time whatever the model answers. With --
 given certificate (the e2e harness makes a private CA and points Codex and
 Superba at it through SSL_CERT_FILE / CODEX_CA_CERTIFICATE).
 
+Image generation: POST .../images/generations (what the app's built-in image
+tool calls in PAT mode, `<openai_base_url>/images/generations`) is answered here
+with a small generated PNG in the Images API shape (`created`, `data[].b64_json`)
+instead of being forwarded: the test relay does not serve the route. The log
+line carries `mock: "image"`, the model and size asked for, never the prompt.
+
 Fault injection: with --fault-file, a file whose first word is an HTTP status
 (e.g. `401`) makes the forwarder answer every request (or, with a second word,
 only paths containing it) with that status and an OpenAI-style JSON error instead
@@ -32,11 +38,14 @@ behaviour without restarting it. A missing or empty file means normal forwarding
 """
 
 import asyncio
+import base64
 import json
 import os
 import ssl
+import struct
 import sys
 import time
+import zlib
 
 import aiohttp
 from aiohttp import web
@@ -153,7 +162,46 @@ def fault_for(path):
     return int(words[0])
 
 
+def png(width=64, height=64, rgb=(220, 40, 40)):
+    """A solid-colour RGB PNG (no imaging library needed)."""
+    def chunk(kind, data):
+        c = kind + data
+        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+    row = b"\x00" + bytes(rgb) * width
+    raw = zlib.compress(row * height, 9)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+
+async def image_generation(req: web.Request, meta):
+    """Answer the built-in image tool with a generated picture."""
+    body = await req.read()
+    try:
+        asked = json.loads(body or b"{}")
+    except ValueError:
+        asked = {}
+    log(kind="http", method=req.method, path=req.path_qs, status=200, mock="image",
+        model=asked.get("model"), size=asked.get("size"), fields=sorted(asked), **meta)
+    return web.json_response({
+        "created": int(time.time()),
+        "background": asked.get("background") or "opaque",
+        "output_format": "png",
+        "quality": asked.get("quality") or "low",
+        "size": asked.get("size") or "1024x1024",
+        "data": [{"b64_json": base64.b64encode(png()).decode()}],
+        "usage": {"input_tokens": 10, "output_tokens": 100, "total_tokens": 110,
+                  "input_tokens_details": {"text_tokens": 10, "image_tokens": 0}},
+    })
+
+
 async def handle(req: web.Request):
+    if req.method == "POST" and req.path.endswith("/images/generations"):
+        names = {k.lower() for k in req.headers}
+        meta = {
+            "auth_kind": "account" if "chatgpt-account-id" in names else ("bearer" if "authorization" in names else "none"),
+            "originator": req.headers.get("originator"),
+        }
+        return await image_generation(req, meta)
     fault = fault_for(req.path)
     if fault is not None:
         names = {k.lower() for k in req.headers}

@@ -26,7 +26,7 @@ import cdp
 import infra
 import legacy
 
-ORDER = ["s1", "s2", "s3", "s5", "s8", "s6", "s11", "s12", "s13", "s14",
+ORDER = ["s1", "s2", "s3", "s5", "s8", "s6", "s25", "s26", "s11", "s12", "s13", "s14",
          "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s10", "s16", "s7", "s9", "s15"]
 NAMES = {
     "s1": "First takeover of a legacy Codex home (profile: Krill key as an API key, lines A>B, recommended settings; sessions migrated)",
@@ -34,6 +34,8 @@ NAMES = {
     "s3": "Hot switch to line B: same main process, new app-server, turn 2 in the same thread on B",
     "s5": "Busy turn: switch is held (cancel / --wait-turn), --force proceeds",
     "s6": "Launch line down: the switch to line C stays hot; a full restart on request (spb launch --restart) verifies the core and returns to the open thread",
+    "s25": "PAT mode: the profile's key as a personal access token (full restart, account sign-in on the line, auth address for the app and terminals), earlier threads listed and resumable, a queued message, built-in image generation, no account/workspace error",
+    "s26": "Back to the API key: full restart, no account sign-in or auth address, every thread (also the PAT one) listed and resumable",
     "s7": "spb restore original (reverse-migrate): files, env block and sessions back",
     "s8": "codex exec (bundled CLI) after a switch hits the new line",
     "s9": "Remote hosts: superba-remote docker sshd integration test",
@@ -930,6 +932,7 @@ def s9(run):
 import scenarios_v2  # noqa: E402,F401  (registers s10-s15)
 import scenarios_v3  # noqa: E402,F401  (registers s16-s23)
 import scenarios_v4  # noqa: E402,F401  (registers s24)
+import scenarios_v5  # noqa: E402,F401  (registers s25-s26)
 
 
 # ---------------------------------------------------------------------------
