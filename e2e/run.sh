@@ -39,7 +39,7 @@ done
   exit 2
 }
 
-for tool in python3 Xvfb xdotool scrot openssl cargo unshare nsenter; do
+for tool in python3 Xvfb xdotool scrot tesseract openssl cargo unshare nsenter; do
   command -v "$tool" > /dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
 python3 -c 'import aiohttp, websockets' 2> /dev/null || {

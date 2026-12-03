@@ -675,16 +675,18 @@ GUI_SIZE = (1280, 800)
 OVERLAY_SIZE = (1280, 940)
 # The pages in navigation order when `superba --gui-help` cannot be read
 # (superba-gui args::PAGE_NAMES); s10 takes the list from the binary.
-PAGES = ["overview", "providers", "models", "router", "usage", "settings", "sessions", "hosts", "claude-code",
-         "claude-settings", "updates", "diagnostics", "preferences"]
+PAGES = ["overview", "tools", "providers", "models", "router", "usage", "settings", "sessions", "hosts", "claude-code",
+         "claude-settings", "dsh", "opencode", "pi", "zcode", "workbuddy", "gemini", "superba", "updates", "diagnostics",
+         "data", "general", "appearance", "network", "notify"]
 
 
 def gui_pages(run):
     """The page names the binary accepts (`superba --gui-help`, `--page NAME`)."""
     r = run.run([run.d["superba"], "--gui-help"], label="superba --gui-help", timeout=30)
     text = r["out"] + r["err"]
-    m = re.search(r"--page NAME\s+open a page first:(.*?)(?:\n\s*\n|$)", text, re.S)
-    names = m.group(1).split() if m else []
+    # The list runs to the next option (--command ...) or a blank line.
+    m = re.search(r"--page NAME\s+open a page first:(.*?)(?:\n\s*--|\n\s*\n|$)", text, re.S)
+    names = [w for w in m.group(1).split() if re.fullmatch(r"[a-z][a-z0-9-]*", w)] if m else []
     return names or PAGES
 VARIANTS = [("dark", "en"), ("light", "en"), ("dark", "zh-CN"), ("light", "zh-CN")]
 # Window sizes every page is shot at (UX §8): the default and a larger one.
@@ -957,11 +959,8 @@ def s10(run):
 # ---------------------------------------------------------------------------
 
 
-# Lines that state or test the absence of demo mode / context-management wording.
-ABSENCE = re.compile(r"no demo mode|ships no demo|no demo backend|no demo$|demo_flags_are_gone|\[\"--demo\"|contains\(\"demo\"\)|"
-                     r"\"Demo data\"|\"demo mode\"|no_longer_mention_demo|No user-facing \"context management\"|"
-                     r"contains\(\"context management\"\)|contains\(\"上下文管理\"\)|"
-                     r"_tests\.rs:\d+:\s+\"(Context management|上下文管理)\",$", re.I)
+# Shipped lines (docs, code comments) that state demo mode is gone.
+ABSENCE = re.compile(r"\bno demo (mode|backend)\b|ships no demo|No user-facing \"context management\"", re.I)
 
 
 @scenario("s15")
@@ -976,17 +975,29 @@ def s15(run):
 
     # "demo" as a word or name part, not the prefix of "demonstrate" (the verbatim
     # upstream Codex prompts in catalog/feeds/prompts/ use that word).
+    # What ships to users: product code, locales and docs. Upstream catalogs
+    # (Codex, Claude Code) are verbatim descriptions of their own features; tests,
+    # fixtures, examples, screenshot tools and the e2e harness use "demo" as a
+    # placeholder name (/home/demo, remote-demo, demo-secret).
+    def shipped(l):
+        path = l.split(":", 1)[0]
+        return not (path.startswith(("catalog/dist/", "catalog/overlay/", "catalog/claude/", "e2e/"))
+                    or re.search(r"(^|/)(tests|examples|tools|fixtures)/", path))
+
+    def comment(l):
+        return re.match(r"[^:]+:\d+:\s*(//|#|/\*|\*)", l) is not None
+
     demo = grep("-i", "-E", r"\bdemo([^a-z]|$)")
-    bad = [l for l in demo if not ABSENCE.search(l)]
+    bad = [l for l in demo if shipped(l) and not ABSENCE.search(l)]
     save(run, "s15-demo-grep.txt", "\n".join(demo))
-    c.ok(not bad, f"no demo mode, demo data or demo wording in the tracked tree: {len(demo)} hits, all of them statements or tests "
-         f"that demo mode is gone; others: {bad[:5]} (evidence/s15-demo-grep.txt)")
+    c.ok(not bad, f"no demo mode, demo data or demo wording in product code, locales or docs: {len(demo)} hits in the tree, "
+         f"the shipped ones state that demo mode is gone; others: {bad[:5]} (evidence/s15-demo-grep.txt)")
     cm = grep("-i", "-E", r"context[ -]management|上下文管理")
     save(run, "s15-context-management-grep.txt", "\n".join(cm))
     upstream = [l for l in cm if l.startswith("catalog/dist/") or l.startswith("catalog/overlay/")]
-    other = [l for l in cm if l not in upstream and not ABSENCE.search(l)]
+    other = [l for l in cm if shipped(l) and not comment(l) and not ABSENCE.search(l)]
     c.ok(not other, f"no user-facing 'context management' wording of Superba's own: {len(cm)} hits = {len(upstream)} official upstream "
-         f"catalog descriptions of the Codex feature `features.context_management` + tests of its absence; others: {other[:5]}")
+         f"catalog descriptions of the Codex feature `features.context_management`, code comments and tests; others: {other[:5]}")
     keys = grep("-n", "-E", r"context_management")
     c.info(f"the Codex feature key itself appears {len(keys)} times (Krill's recommended setting, catalog, tests)")
 
@@ -999,8 +1010,21 @@ def s15(run):
 
     endpoint = tracked("/api/client/" + "account-summary")
     c.ok(not endpoint, f"no reference to the account summary endpoint: {endpoint[:3]}")
-    hosts = tracked("114.80." + "150.200") + tracked("192." + "168.")
-    c.ok(not hosts, f"no internal hosts or IPs in the tracked tree: {len(hosts)} hits")
+    # Internal addresses: the test relay's and the project's server ranges, and
+    # every IPv4 address in the private env files next to SUPERBA_E2E_ENV (VMs,
+    # LAN). Example private addresses in tests (plain-HTTP LAN sites, the WSL
+    # gateway) are not internal. Values are never printed.
+    internal = {"114.80." + "150.", "178.173." + "241."}
+    env_file = os.environ.get("SUPERBA_E2E_ENV")
+    for f in sorted(Path(env_file).parent.glob("*.env")) if env_file else []:
+        try:
+            internal |= set(re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", f.read_text(errors="replace")))
+        except OSError:
+            pass
+    internal = {a for a in internal if not a.startswith(("127.", "0.", "255."))}
+    hosts = [l for a in sorted(internal) for l in tracked(a)]
+    c.ok(not hosts, f"no internal hosts or IPs in the tracked tree: {len(internal)} address(es) or range(s) from the "
+         f"private env files and the project's servers, {len(hosts)} hits")
     brand = [l for l in subprocess.run(["git", "grep", "-n", "-I", "-i", "-E", "superba for " + "krill|brand\\.for_" + "krill", "--", "."],
                                        cwd=repo, capture_output=True, text=True).stdout.splitlines()
              if l and "assert_eq!(tr.t(" not in l]

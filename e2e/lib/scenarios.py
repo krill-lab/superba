@@ -45,7 +45,7 @@ NAMES = {
     "s13": "Local router (real binaries): install, enable, stickiness, failover between turns and mid-turn, 401/403/429 not failed over, disable, watchdog fallback",
     "s14": "Account data from standard endpoints (mock): balance + usage, each endpoint 404 hidden, 429 cached with note",
     "s15": "Tracked tree: no demo mode artifacts, no user-facing 'context management' wording, no account-summary endpoint, no 'for Krill' brand string, no internal hosts, no key bytes",
-    "s16": "Setup wizard with the Krill preset (fresh home, GUI): first start, key typed, lines, finish = profile + switch; re-run from Preferences edits the profile; Skip writes nothing",
+    "s16": "Setup wizard with the Krill preset (fresh home, GUI): first start, key typed, lines, finish = profile + switch; Skip is remembered (only the dismissal saved), re-run from Settings edits the profile",
     "s17": "Model lists from the provider (Codex-native and /v1/models) and the signed feeds through raced mirrors: 404 / HTML / stale / valid, winner remembered, cache, built-in snapshot",
     "s18": "Per-model context override: catalog file at <CODEX_HOME>/superba/models-<sha8>.json, preflight, picker list, rollout context window, reset and pruning, a refused preflight writes nothing",
     "s19": "Fast / Ultrafast in API-key direct mode: service_tier for the CLI, the app sends the configured tier (Superba's speed menu), Ultrafast through the catalog, a tier-name site keeps the model name (speed menu on), Standard = no tier",
@@ -832,8 +832,32 @@ def s6(run):
     finish(run, "s6", c)
 
 
-def xdo(run, *args):
-    return subprocess.run(["xdotool", *args], env=run.base_env(), capture_output=True, text=True)
+def xdo(run, *args, timeout=90):
+    """xdotool on the run's display. A --sync wait for a window that never
+    shows up raises TimeoutExpired instead of hanging the run."""
+    return subprocess.run(["xdotool", *args], env=run.base_env(), capture_output=True, text=True, timeout=timeout)
+
+
+def ocr_find(png, phrase):
+    """Centres (x, y) of every line-level occurrence of `phrase` on a screenshot
+    (tesseract word boxes, case kept), left to right, top to bottom."""
+    r = subprocess.run(["tesseract", str(png), "-", "tsv"], capture_output=True, text=True, timeout=60)
+    words = []
+    for row in r.stdout.splitlines()[1:]:
+        f = row.split("\t")
+        if len(f) == 12 and f[11].strip():
+            words.append(((int(f[2]), int(f[3]), int(f[4])), [int(v) for v in f[6:10]], f[11].strip()))
+    want = phrase.split()
+    hits = []
+    for i in range(len(words) - len(want) + 1):
+        group = words[i:i + len(want)]
+        if all(g[0] == group[0][0] for g in group) and [g[2] for g in group] == want:
+            x0 = group[0][1][0]
+            x1 = group[-1][1][0] + group[-1][1][2]
+            y0 = min(g[1][1] for g in group)
+            y1 = max(g[1][1] + g[1][3] for g in group)
+            hits.append(((x0 + x1) // 2, (y0 + y1) // 2))
+    return sorted(hits, key=lambda h: (h[1], h[0]))
 
 
 @scenario("s7")
@@ -842,8 +866,11 @@ def s7(run):
     if f"fwd-a" not in run.d["pids"]:
         infra.start_forwarder(run, "a")
     main0, _ = app_procs(run)
+    # reverse-migrate is the default (restore fix of 2026-10-19): the plan moves
+    # every session on "openai" back to the original provider without asking.
     dry = spb_stream(run, "restore", "original", "--dry-run", label="s7-dry-run")
-    c.ok(dry["rc"] == 4 and "--provider keep-openai|reverse-migrate|no-migrate" in dry["all"], f"restore asks how to treat the provider [{dry['log']}]")
+    m = re.search(r"Migration: (\d+) sessions? .*→ krill", dry["all"])
+    c.ok(dry["rc"] == 0 and m is not None, f"restore's default plan migrates the sessions back to 'krill' ({m and m.group(0)}) [{dry['log']}]")
     res = spb_stream(run, "restore", "original", "--provider", "reverse-migrate", "--yes", label="s7-restore")
     c.ok(res["rc"] == 0 and "Restored Original configuration" in res["all"], f"restore original --provider reverse-migrate exit 0 in {res['secs']} s [{res['log']}]")
     c.ok("Full restart of ChatGPT" in res["all"], "reverse migration ran as a full restart (all Codex processes closed first)")
@@ -867,12 +894,11 @@ def s7(run):
         c.ok(now == content, f"{rel} {'byte-identical' if content is not None else 'absent'} as before")
     sq = legacy.sqlite_providers(run.codex_home)
     ro = legacy.rollout_providers(run.codex_home)
-    # Plan 10.4 option 2: the reverse migration takes the takeover ledger plus the
-    # sessions created while a Krill site was active; a session created on another
-    # site (s12's custom compatible site) is not Krill's and stays on "openai".
-    # A thread belongs to the site whose line carried its first request (the
-    # forwarders log Codex's conversation key, the thread id): line D is the
-    # custom site (s12, s18, s19); A, B, C and E are Krill-kind.
+    # The reverse migration takes every session on "openai", those created on a
+    # compatible site included (s12, s18, s19 on line D): restore means the
+    # original provider for all of them. A thread belongs to the site whose line
+    # carried its first request (the forwarders log Codex's conversation key, the
+    # thread id); the custom site's threads are listed for the record.
     first = {}
     for line in run.d["ports"]:
         for e in infra.fwd_entries(run, line):
@@ -882,10 +908,10 @@ def s7(run):
     other_site = {t for t in sq if first.get(t, (0, "a"))[1] == "d"}
     if run.d.get("compat_thread"):
         other_site.add(run.d["compat_thread"])
-    want = {tid: ("openai" if tid in other_site else "krill") for tid in sq}
+    want = {tid: "krill" for tid in sq}
     c.ok(sq and other_site <= set(sq) and all(sq[t]["provider"] == w for t, w in want.items()),
-         f"state_5.sqlite: all {len(sq) - len(other_site)} Krill-era threads back on 'krill' (incl. the ones created during the run), "
-         f"the custom site's thread {sorted(other_site)} still 'openai': {sorted({t: v['provider'] for t, v in sq.items()}.items())}")
+         f"state_5.sqlite: all {len(sq)} threads back on 'krill' (incl. the ones created during the run and the custom "
+         f"site's {sorted(other_site)}): {sorted({t: v['provider'] for t, v in sq.items()}.items())}")
     c.ok(ro and all(ro.get(t, {}).get("provider") == w for t, w in want.items() if t in ro) and set(ro) == set(sq),
          f"rollout session_meta: the same {len(ro)} providers as the database")
     save(run, "s7-providers-after.json", json.dumps({"sqlite": sq, "rollout": ro}, indent=1))
@@ -898,8 +924,6 @@ def s7(run):
         listed = {r["id"].split(":")[-1] for r in p["rows"] if r.get("id")}
         expected = {tid for tid, v in sq.items() if v["source"] != "exec" and v["provider"] == "krill"}
         c.ok(expected <= listed, f"the app (provider 'krill' again) lists every reverse-migrated non-exec thread ({len(expected)}): {[r['title'] for r in p['rows']]}")
-        if other_site:
-            c.info(f"the custom site's thread (provider 'openai') listed by the app: {bool(other_site & listed)}")
         since = time.time()
         send_turn(run, "E2E-T8: reply with exactly the text PONG-8")
         line, e = wait_turn(run, "E2E-T8", since)

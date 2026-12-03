@@ -35,6 +35,7 @@ from scenarios import (
     config,
     finish,
     flatten,
+    ocr_find,
     onboarding,
     parent,
     probe,
@@ -1472,6 +1473,16 @@ def krill_profiles(home):
     return [p for p in json.loads(f.read_text()).get("profiles", []) if p.get("site_id") == "krill"]
 
 
+def saved_setup(home):
+    """(settings.wizard_dismissed, number of profiles that are not built in)
+    from the home's profiles.json, or None without one."""
+    f = Path(home) / ".local" / "share" / "superba" / "profiles.json"
+    if not f.exists():
+        return None
+    j = json.loads(f.read_text())
+    return (j.get("settings") or {}).get("wizard_dismissed", False), len([p for p in j.get("profiles", []) if not p.get("builtin")])
+
+
 class WizardGui:
     """The Superba GUI of the wizard's home, inside the nested namespace."""
 
@@ -1497,6 +1508,22 @@ class WizardGui:
     def click(self, x, y, wait=1.5):
         xdo(self.run, "mousemove", str(x), str(y), "click", "1")
         time.sleep(wait)
+
+    def run_setup_again(self, name):
+        """Superba > Settings > General, its last row "Run setup again": the row's
+        title and its button share the text, the button is the right one."""
+        self.stop()
+        self.start(page="general")
+        for _ in range(4):
+            xdo(self.run, "mousemove", "700", "500", "click", "--repeat", "5", "5")
+            time.sleep(0.4)
+        png = self.shot(f"{name}-settings")
+        hits = ocr_find(png, "Run setup again")
+        button = max(hits, key=lambda h: h[0]) if hits else None
+        if not button or button[0] < 900:
+            raise RuntimeError(f"no \"Run setup again\" button on {png.name}: {hits}")
+        self.click(*button, wait=3)
+        return button
 
     def primary(self, name, wait=2.0):
         """Click the step's enabled primary button (Continue / Apply)."""
@@ -1605,16 +1632,28 @@ def _s16(run, c, ns, g, home, env):
     g.start()
     png = g.shot("first-start")
     c.ok(is_wizard(png), f"first start opens the setup wizard (no sidebar) [{png.name}]")
+    # Skip saves the dismissal only (settings.wizard_dismissed in profiles.json):
+    # no provider, no key, no Codex file.
     g.click(935, 50, wait=3)
     png = g.shot("after-skip")
+    try:
+        saved = infra.wait_for("the dismissal saved", lambda: (lambda v: v if v and v[0] else None)(saved_setup(home)), 15, 0.5)
+    except TimeoutError:
+        saved = saved_setup(home)
     files = wizard_files(home)
-    c.ok(not is_wizard(png) and not any(files.values()), f"\"Skip setup\" closes it and writes nothing: {files}")
+    c.ok(not is_wizard(png) and saved == (True, 0) and not (files["secrets"] or files["config.toml"] or files["auth.json"]),
+         f"\"Skip setup\" closes it and saves only the dismissal: (wizard_dismissed, providers) = {saved}, files {files}")
     g.stop()
 
-    # Second start: the wizard again; Krill is pre-selected; key; lines; apply.
+    # Second start: the skip is remembered (the main window); the wizard runs
+    # from Settings. Krill is pre-selected; key; lines; apply.
     g.start()
     png = g.shot("second-start")
-    c.ok(is_wizard(png), "nothing was saved, so the next start opens the wizard again")
+    c.ok(not is_wizard(png), f"the skip is remembered: the next start opens the main window, not the wizard [{png.name}]")
+    if not is_wizard(png):
+        button = g.run_setup_again("first-run")
+        png = g.shot("first-run-start")
+        c.ok(is_wizard(png), f"Settings → General → \"Run setup again\" (button at {button}) opens the wizard")
     go_through(g, "first-run")
     time.sleep(6)
     png = g.shot("after-apply")
@@ -1653,15 +1692,10 @@ def _s16(run, c, ns, g, home, env):
     # hold them; GUI hot switches are covered by s10).
     infra.kill_pids([main] + infra.descendants(main), grace=15)
     g.stop()
-    # Re-run from Preferences.
-    g.start(page="preferences")
-    for _ in range(4):
-        xdo(run, "mousemove", "700", "500", "click", "--repeat", "5", "5")
-        time.sleep(0.4)
-    g.shot("preferences-scrolled")
-    g.click(1168, 254, wait=3)
+    # Re-run from Superba > Settings > General.
+    button = g.run_setup_again("rerun-prefs")
     png = g.shot("rerun-prefs-start")
-    c.ok(is_wizard(png), "Preferences → \"Run setup again\" opens the wizard")
+    c.ok(is_wizard(png), f"with a profile: Settings → General → \"Run setup again\" (button at {button}) opens the wizard")
     other = "e2e-b" if line == "e2e-a" else "e2e-a"
     g.primary("rerun-prefs-1-detect")
     g.primary("rerun-prefs-2-provider")
@@ -1684,6 +1718,6 @@ def _s16(run, c, ns, g, home, env):
     g.shot("rerun-prefs-after")
     c.ok(len(profiles) == 1 and profiles[0].get("line_id") == other
          and flat.get("openai_base_url") == run.line_url(other[-1]) + "/backend-api/codex",
-         f"re-run from Preferences edits the existing profile (still one Krill profile, now on {profiles[0].get('line_id') if profiles else None}) "
+         f"re-run from Settings edits the existing profile (still one Krill profile, now on {profiles[0].get('line_id') if profiles else None}) "
          f"and switches: openai_base_url = {flat.get('openai_base_url')}")
     g.stop()

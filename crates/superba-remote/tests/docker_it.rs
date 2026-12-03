@@ -319,20 +319,28 @@ async fn remote_hosts_against_an_sshd_container() {
     );
     assert!(st.app_server_pids.is_empty());
 
-    let pat = token_profile(ORIGIN, AuthMode::ApiKey, KEY);
-    let plan = rh.plan_apply(&alice, &pat).await.expect("plan");
+    let api_key = token_profile(ORIGIN, AuthMode::ApiKey, KEY);
+    let plan = rh.plan_apply(&alice, &api_key).await.expect("plan");
     assert!(plan.blocked.is_empty(), "{:?}", plan.blocked);
-    assert!(plan.env.is_some());
+    // An API key needs no environment. The legacy tutorial line is the user's
+    // own and stays (only a Superba marker block would be removed).
+    assert!(plan.env.is_none(), "{:?}", plan.env);
     let report = rh.apply(&alice, &plan).await.expect("apply");
     assert_eq!(report.files.len(), 2);
 
     let st = rh.probe(&alice).await.expect("probe after apply");
-    assert_eq!(st.authapi_env, EnvObservation::Present(ORIGIN.into()));
-    assert!(matches!(st.auth, AuthShape::Pat { .. }));
+    assert_eq!(
+        st.authapi_env,
+        EnvObservation::Present("https://api-slb.kbsfdxc.net".into())
+    );
+    assert_eq!(
+        st.auth,
+        AuthShape::ApiKey {
+            key_last4: "abcd".into()
+        }
+    );
     assert_eq!(st.marker_machine_id.as_deref(), Some(MACHINE_ID));
-    let rc_now = cat(&ssh, &alice, ".bashrc").await.unwrap();
-    assert!(rc_now.starts_with("# >>> superba >>>"), "{rc_now}");
-    assert!(rc_now.contains(&format!("# [superba] {legacy}")));
+    assert_eq!(cat(&ssh, &alice, ".bashrc").await.unwrap(), orig_rc);
     let cfg = cat(&ssh, &alice, ".codex/config.toml").await.unwrap();
     assert!(cfg.contains("openai_base_url = \"https://api.kbsfdxc.net/backend-api/codex\""));
     let auth_mode = sh(
@@ -343,8 +351,8 @@ async fn remote_hosts_against_an_sshd_container() {
     .await;
     assert_eq!(auth_mode.get("m"), Some("-rw-------"));
 
-    // Simulated app restart: a new app-server started through the login shell
-    // inherits the rc value.
+    // Simulated app restart: a new app-server started through the login shell.
+    // With an API key there is no origin to expect.
     let previous = st.app_server_pids.clone();
     start_app_server(&ssh, &alice).await;
     let v = rh
@@ -353,14 +361,13 @@ async fn remote_hosts_against_an_sshd_container() {
             &RemoteVerifyRequest {
                 report: report.clone(),
                 previous_app_server_pids: previous,
-                expected_authapi: Some(ORIGIN.into()),
+                expected_authapi: None,
                 timeout_ms: 10_000,
             },
         )
         .await
         .expect("verify");
     assert!(v.new_app_server && v.files_match, "{v:?}");
-    assert_eq!(v.authapi_env, EnvObservation::Present(ORIGIN.into()));
     // With the running pid counted as "previous", no new app-server appears.
     let running = rh.probe(&alice).await.unwrap().app_server_pids;
     assert_eq!(running.len(), 1, "{running:?}");
@@ -370,7 +377,7 @@ async fn remote_hosts_against_an_sshd_container() {
             &RemoteVerifyRequest {
                 report: report.clone(),
                 previous_app_server_pids: running,
-                expected_authapi: Some(ORIGIN.into()),
+                expected_authapi: None,
                 timeout_ms: 800,
             },
         )
@@ -415,7 +422,7 @@ async fn remote_hosts_against_an_sshd_container() {
     );
 
     // Apply again, then restore the original configuration.
-    let plan = rh.plan_apply(&alice, &pat).await.unwrap();
+    let plan = rh.plan_apply(&alice, &api_key).await.unwrap();
     rh.apply(&alice, &plan).await.unwrap();
     let plan = rh.plan_apply(&alice, &original_profile()).await.unwrap();
     assert!(plan.blocked.is_empty(), "{:?}", plan.blocked);
@@ -450,21 +457,22 @@ async fn remote_hosts_against_an_sshd_container() {
     let st = rh.probe(&bob).await.expect("probe bob");
     assert_eq!(st.shell, ShellKind::Zsh);
     assert_eq!(st.auth, AuthShape::Missing);
-    let plan = rh.plan_apply(&bob, &pat).await.unwrap();
+    let plan = rh.plan_apply(&bob, &api_key).await.unwrap();
+    assert!(plan.env.is_none(), "{:?}", plan.env);
     assert!(
         plan.warnings
             .iter()
             .any(|w| w.text.key == "remote.warn.no_host_id")
     );
     rh.apply(&bob, &plan).await.expect("apply bob");
-    assert!(
-        cat(&ssh, &alias_host("bob"), ".zshenv")
-            .await
-            .unwrap()
-            .contains(ORIGIN)
-    );
+    // Nothing in zsh's start files.
+    let zshenv = cat(&ssh, &alias_host("bob"), ".zshenv")
+        .await
+        .unwrap_or_default();
+    assert!(!zshenv.contains("CODEX_AUTHAPI_BASE_URL"), "{zshenv}");
     let st = rh.probe(&bob).await.unwrap();
-    assert_eq!(st.authapi_env, EnvObservation::Present(ORIGIN.into()));
+    assert_eq!(st.authapi_env, EnvObservation::Absent);
+    assert!(matches!(st.auth, AuthShape::ApiKey { .. }), "{:?}", st.auth);
 
     // --- failures are classified and never prompt.
     let err = rh.probe(&alias_host("carol")).await.unwrap_err();
