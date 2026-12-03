@@ -1639,12 +1639,12 @@ def _s16(run, c, ns, g, home, env):
     # Skip saves the dismissal only (settings.wizard_dismissed in profiles.json):
     # no provider, no key, no Codex file.
     skip = (ocr_find(png, "Skip setup") or [(935, 50)])[0]
-    for attempt in range(2):
+    for tries in (1, 2):
         g.click(*skip, wait=3)
         png = g.shot("after-skip")
         if not is_wizard(png):
             break
-    c.ok(not is_wizard(png), f"a click on \"Skip setup\" at {skip} closes the wizard (two tries) [{png.name}]")
+    c.ok(not is_wizard(png), f"a click on \"Skip setup\" at {skip} closes the wizard (click {tries} of at most 2) [{png.name}]")
     skipped = not is_wizard(png)
     try:
         saved = infra.wait_for("the dismissal saved", lambda: (lambda v: v if v and v[0] else None)(saved_setup(home)), 15, 0.5)

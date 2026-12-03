@@ -839,23 +839,47 @@ def xdo(run, *args, timeout=90):
 
 
 def ocr_find(png, phrase):
-    """Centres (x, y) of every line-level occurrence of `phrase` on a screenshot
-    (tesseract word boxes, case kept), left to right, top to bottom."""
-    r = subprocess.run(["tesseract", str(png), "-", "tsv"], capture_output=True, text=True, timeout=60)
-    words = []
+    """Centres (x, y) of every occurrence of `phrase` on a screenshot (tesseract,
+    case kept), top to bottom, left to right."""
+    # Sparse-text mode finds words in cards and rows of any layout; small
+    # light-on-dark text reads badly as it is: grey, dark themes inverted, twice
+    # the size (box coordinates are scaled back).
+    from PIL import Image, ImageOps
+
+    scale = 2
+    prep = Path(str(png) + ".ocr.png")
+    with Image.open(png) as img:
+        grey = img.convert("L")
+        if sum(grey.getdata()) / (grey.width * grey.height) < 128:
+            grey = ImageOps.invert(grey)
+        grey.resize((grey.width * scale, grey.height * scale), Image.LANCZOS).save(prep)
+    try:
+        r = subprocess.run(["tesseract", str(prep), "-", "--psm", "11", "tsv"], capture_output=True, text=True, timeout=60)
+    finally:
+        prep.unlink(missing_ok=True)
+    words = []  # (x, y, w, h, text)
     for row in r.stdout.splitlines()[1:]:
         f = row.split("\t")
         if len(f) == 12 and f[11].strip():
-            words.append(((int(f[2]), int(f[3]), int(f[4])), [int(v) for v in f[6:10]], f[11].strip()))
+            x, y, w, h = (int(v) // scale for v in f[6:10])
+            words.append((x, y, w, h, f[11].strip()))
     want = phrase.split()
+
+    def next_word(a, b):
+        # b follows a on the same text row, a word gap apart.
+        return abs((a[1] + a[3] / 2) - (b[1] + b[3] / 2)) <= max(a[3], b[3]) / 2 and 0 <= b[0] - (a[0] + a[2]) <= 2 * max(a[3], b[3])
+
     hits = []
-    for i in range(len(words) - len(want) + 1):
-        group = words[i:i + len(want)]
-        if all(g[0] == group[0][0] for g in group) and [g[2] for g in group] == want:
-            x0 = group[0][1][0]
-            x1 = group[-1][1][0] + group[-1][1][2]
-            y0 = min(g[1][1] for g in group)
-            y1 = max(g[1][1] + g[1][3] for g in group)
+    for first in (w for w in words if w[4] == want[0]):
+        group = [first]
+        for text in want[1:]:
+            nxt = next((w for w in words if w[4] == text and next_word(group[-1], w)), None)
+            if not nxt:
+                break
+            group.append(nxt)
+        if len(group) == len(want):
+            x0, x1 = group[0][0], group[-1][0] + group[-1][2]
+            y0, y1 = min(g[1] for g in group), max(g[1] + g[3] for g in group)
             hits.append(((x0 + x1) // 2, (y0 + y1) // 2))
     return sorted(hits, key=lambda h: (h[1], h[0]))
 
