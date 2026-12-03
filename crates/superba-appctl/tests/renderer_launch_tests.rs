@@ -122,6 +122,11 @@ fn renderer_scripts() {
     let hooks = DomHooks::default();
     let js = probe_js(&hooks);
     assert!(js.contains("data-above-composer-conversation-id"));
+    // The open thread is the one in a shown container (app 26.1123 keeps others hidden).
+    assert!(
+        js.contains("els.find((e) => visible(e.parentElement))"),
+        "{js}"
+    );
     assert!(js.starts_with("(() =>"));
     let t = ThreadRef {
         thread_id: "0199aaaa-0000-7000-8000-000000000001".into(),

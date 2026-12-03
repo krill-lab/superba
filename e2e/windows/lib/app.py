@@ -20,7 +20,10 @@ AUMID = "OpenAI.Codex_2p2nqsd0c76g0!App"
 PROBE_JS = r"""(() => {
   const all = (s) => { try { return [...document.querySelectorAll(s)]; } catch (e) { return []; } };
   const vis = (el) => !!(el && (el.offsetParent !== null || el.getClientRects().length > 0));
-  const conv = all('[data-above-composer-conversation-id]')[0];
+  // The open thread's element sits in a shown container (app 26.1123 keeps other threads' views hidden).
+  const convs = all('[data-above-composer-conversation-id]');
+  const conv = convs.find((e) => e.parentElement && e.parentElement.getClientRects().length > 0)
+    || (convs.length === 1 ? convs[0] : null);
   const rows = all('[data-app-action-sidebar-thread-row]').map((r) => ({
     id: r.getAttribute('data-app-action-sidebar-thread-id'),
     title: r.getAttribute('data-app-action-sidebar-thread-title') || r.getAttribute('aria-label'),

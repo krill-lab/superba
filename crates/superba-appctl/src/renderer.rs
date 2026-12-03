@@ -5,7 +5,9 @@
 //! new app build that renames something needs a data change, not new logic.
 //! Observed on app 26.1007 (Linux):
 //!
-//! - open thread: `[data-above-composer-conversation-id]` holds its id;
+//! - open thread: `[data-above-composer-conversation-id]` holds its id (an empty,
+//!   undisplayed portal; app 26.1123 also keeps other threads' views in the page,
+//!   hidden: the open thread's element is the one whose container is shown);
 //! - sidebar rows: `[data-app-action-sidebar-thread-row]` with
 //!   `data-app-action-sidebar-thread-{id,host-id,title,selected}`; a running thread
 //!   shows a spinner (`role="status"`, `aria-label="Working"`, `animate-spin`);
@@ -222,7 +224,10 @@ pub fn probe_js(hooks: &DomHooks) -> String {
   const visible = (el) => !!(el && (el.offsetParent !== null || el.getClientRects().length > 0));
   let conversation = null;
   for (const s of cfg.conversation) {{
-    const el = all(s)[0];
+    // App 26.1123 keeps other threads' views in the page, hidden: the open
+    // thread's element is the one in a visible container.
+    const els = all(s);
+    const el = els.find((e) => visible(e.parentElement)) || (els.length === 1 ? els[0] : null);
     const v = el && el.getAttribute(cfg.conversation_attr);
     if (v) {{ conversation = v; break; }}
   }}
@@ -467,7 +472,9 @@ pub fn navigate_js(hooks: &DomHooks, thread: &ThreadRef) -> String {
   const cur = () => {{
     for (const s of cfg.conversation) {{
       try {{
-        const el = document.querySelector(s);
+        const els = [...document.querySelectorAll(s)];
+        const shown = (e) => !!e && (e.offsetParent !== null || e.getClientRects().length > 0);
+        const el = els.find((e) => shown(e.parentElement)) || (els.length === 1 ? els[0] : null);
         const v = el && el.getAttribute(cfg.conversation_attr);
         if (v) return v;
       }} catch (e) {{}}
