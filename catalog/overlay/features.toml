@@ -205,6 +205,13 @@ zh_name = "代码模式"
 zh = "启用 JavaScript 代码模式：模型不再逐个直接调用工具，而是编写 JavaScript，在独立的代码模式宿主进程中通过 `exec` / `wait` 组合调用工具。模型元数据声明了工具模式时以模型为准，模型未声明支持时会警告可能降低效果；超时等细项在 `[features.code_mode]` 下配置。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:code_mode_all_tools_schema"]
+en = ""
+en_hash = ""
+zh_name = "代码模式工具签名"
+zh = "代码模式下，`exec` 工具说明里的 `ALL_TOOLS` 改为按 `{ name, description, signature }` 列出每个可用工具，并单独给出其 TypeScript 签名（参数和返回类型），取代原来的统一说明格式。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:code_mode_buffered_exec"]
 en = ""
 en_hash = ""
@@ -886,6 +893,13 @@ zh_name = "MCP OAuth 协调刷新"
 zh = "MCP 服务器的 OAuth 令牌改由 MCP 客户端（RMCP）通过 Codex 配置的凭据存储来协调刷新，而不是沿用原有的刷新与保存流程。0.164 起为稳定功能并默认开启。"
 zh_basis = ""
 
+["feature:mcp_refresh_reason_telemetry"]
+en = ""
+en_hash = ""
+zh_name = "MCP 刷新原因统计"
+zh = "MCP 运行时刷新成功后，把触发这次刷新的原因作为使用统计事件上报。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:mcp_shared_repl_cwd"]
 en = ""
 en_hash = ""
@@ -1019,6 +1033,20 @@ en = ""
 en_hash = ""
 zh_name = "人格选择"
 zh = "已移除。曾用于在终端界面中选择模型人格（personality）；现在保留为无效键，设置后被忽略，托管配置中的该项也会被跳过。"
+zh_basis = ""
+
+["feature:pets"]
+en = ""
+en_hash = ""
+zh_name = "允许宠物"
+zh = "依据源码推断，是否允许客户端（如桌面 app）提供宠物功能；它只表示允许，不会选择或显示宠物。终端界面的 `/pets` 命令不读取它。稳定，默认开启。"
+zh_basis = ""
+
+["feature:pets_creation"]
+en = ""
+en_hash = ""
+zh_name = "允许创建宠物"
+zh = "依据源码推断，是否允许客户端创建自定义宠物；客户端还须同时确认 `pets` 已允许。稳定，默认开启。"
 zh_basis = ""
 
 ["feature:plugin_discovery_prefetch"]

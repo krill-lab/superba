@@ -16,6 +16,7 @@ latest_prerelease = true
 # 0.167.0-alpha.4.1: desktop app 26.1106.51428 (catalog/feeds/app-versions.json).
 # 0.169.0-alpha.11.1: desktop app 26.1111.21308 (catalog/feeds/app-versions.json).
 # 0.171.0-alpha.13.2: desktop app 26.1120.50957 (Windows Store OpenAI.Codex 26.1120.6357.0; catalog/feeds/app-versions.json).
-extra_versions = ["0.162.0-alpha.17.2", "0.163.0-alpha.10.2", "0.164.0-alpha.11.1", "0.166.0-alpha.6", "0.167.0-alpha.4.1", "0.169.0-alpha.11.1", "0.171.0-alpha.13.2"]
+# 0.173.0-alpha.4.1: desktop app 26.1123.92249 (Windows Store OpenAI.Codex 26.1123.12889.0; catalog/feeds/app-versions.json).
+extra_versions = ["0.162.0-alpha.17.2", "0.163.0-alpha.10.2", "0.164.0-alpha.11.1", "0.166.0-alpha.6", "0.167.0-alpha.4.1", "0.169.0-alpha.11.1", "0.171.0-alpha.13.2", "0.173.0-alpha.4.1"]
 # Versions never included.
 exclude_versions = []

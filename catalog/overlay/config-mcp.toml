@@ -280,11 +280,20 @@ zh = "一个固定请求头：键为请求头名称，值为请求头内容。"
 zh_basis = ""
 
 ["config:mcp_servers.<name>.http_headers_helper"]
-en = ""
-en_hash = ""
+en = "Local shell command that prints a JSON object of HTTP headers. If the same entry sets http_headers_helper_env_vars (even to []), use an unquoted absolute executable path instead (ending in .exe on Windows)."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "30e335ade8de6521"
 zh_name = "动态请求头命令"
-zh = "仅本机 HTTP 服务器可用的 shell 命令，运行后应输出一个 JSON 对象作为动态请求头。请求被服务器以 401 或 403 拒绝时会重新运行一次以刷新请求头；命令行可能被本机其他进程看到，不要在其中写入凭据。"
-zh_basis = ""
+zh = "仅本机 HTTP 服务器可用的 shell 命令，运行后应输出一个 JSON 对象作为动态请求头。请求被服务器以 401 或 403 拒绝时会重新运行一次以刷新请求头；命令行可能被本机其他进程看到，不要在其中写入凭据。同一条目设置了 `http_headers_helper_env_vars`（即使为空列表）时，这里必须改为不带引号的可执行文件绝对路径（Windows 上以 `.exe` 结尾），不再经由 shell 运行。"
+zh_basis = "30e335ade8de6521"
+
+["config:mcp_servers.<name>.http_headers_helper_env_vars"]
+en = "Extra host environment variables to pass to the helper. A nonempty list requires the URL and absolute helper path in the same user or administrator entry. Set an empty list to clear an inherited grant. Revocation applies to new sessions and to open threads after a successful MCP configuration reload."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "5361f44261928d13"
+zh_name = "请求头命令环境变量"
+zh = "额外传给 `http_headers_helper` 的本机环境变量名列表；命令默认在清空的环境中运行，只拿到 MCP 服务器的基础变量。非空列表只能写在用户或管理员配置中，并且同一条目里必须同时写出 `url` 和命令的绝对路径，否则配置报错；项目配置覆盖了 `url` 时不传额外变量。设为空列表可清除继承的授权；撤销对新会话生效，已打开的会话在 MCP 配置重新加载成功后生效。"
+zh_basis = "5361f44261928d13"
 
 ["config:mcp_servers.<name>.name"]
 en = "Legacy display-name field accepted for backward compatibility."

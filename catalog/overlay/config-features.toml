@@ -193,12 +193,12 @@ zh = "`[features].unified_exec` 的旧名称：使用单一的、基于 PTY 的�
 zh_basis = ""
 
 ["config:features.guardianv2.async_classifier_conversation_token_limit"]
-en = "Reset retained async history when the next request exceeds this token estimate. Defaults to 100,000. Fresh requests remain subject to the model's input limit."
-en_source = "openai/codex rust-v0.161.0: codex-rs/core/config.schema.json"
-en_hash = "8584143d962173b0"
+en = "Soft reset limit for retained async history. Defaults to 100,000 tokens. If a fresh review reaches this limit, projected input may grow up to 20,000 tokens beyond that review's reported usage. Even a limit of 1 can allow reuse. The model's input limit still applies."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "26fc1b6952e51781"
 zh_name = "分类器会话 token 上限"
-zh = "Guardian v2 后台分类器以 `conversation` 模式运行时会保留历史；下一次请求的估算 token 数超过该值时，清空保留的历史重新开始。默认 100000；单次请求仍受模型输入上限约束。"
-zh_basis = "8584143d962173b0"
+zh = "依据源码推断，Guardian v2 后台分类器以 `conversation` 模式保留历史时的软重置上限：下一次审查的预计输入超过该值时，丢弃保留的历史重新开始。默认 100000；一次新开始的审查达到该值后，后续输入仍可能比它上报的用量多出最多 20000 token，即使设为 1 也可能复用历史。单次请求仍受模型输入上限约束。"
+zh_basis = "26fc1b6952e51781"
 
 ["config:features.guardianv2.async_classifier_mode"]
 en = "Deprecated and ignored; asynchronous classification always uses conversations."
@@ -508,7 +508,29 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "证据整理设置"
-zh = "依据源码推断，Guardian V3 证据整理器（housekeeper）的设置表，含 `routing_instructions` 和 `batch_timeout_ms`。整理器是一个独立的模型会话，把根会话中的用户原话、工具调用和结果等原始记录按主题分到 Guardian 证据板的频道，供审查会话检索。"
+zh = "依据源码推断，Guardian V3 证据整理器（housekeeper）的设置表，含 `routing_instructions`、`batch_limit` 和 `batch_timeout_ms`。整理器是一个独立的模型会话，把根会话中的用户原话、工具调用和结果等原始记录按主题分到 Guardian 证据板的频道，供审查会话检索。"
+zh_basis = ""
+
+["config:features.guardianv3.housekeeper.batch_limit"]
+en = "Size limit for one routing batch. Defaults to 100,000 estimated tokens."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "f67c4e43f8284896"
+zh_name = "整理批次大小"
+zh = '依据源码推断，证据整理器一次交给模型分组的原始记录上限，写成 `{ mode = "tokens", limit = N }` 或 `{ mode = "messages", limit = N }`。不设置时按估算 token 计，上限 100000；无论哪种方式都不超过整理模型的输入上限，放不下的记录留到下一批。'
+zh_basis = "f67c4e43f8284896"
+
+["config:features.guardianv3.housekeeper.batch_limit.limit"]
+en = ""
+en_hash = ""
+zh_name = "批次上限数值"
+zh = '依据源码推断，`batch_limit` 的上限数值，必须为正整数：`mode = "tokens"` 时是频道目录加新记录的估算 token 数，`mode = "messages"` 时是新记录条数（每个工具调用和每个结果各算一条）。'
+zh_basis = ""
+
+["config:features.guardianv3.housekeeper.batch_limit.mode"]
+en = ""
+en_hash = ""
+zh_name = "批次计量方式"
+zh = "依据源码推断，`batch_limit` 的计量方式：`tokens` 按序列化后的频道目录和新记录的估算 token 数限制；`messages` 按新记录条数限制，此时 token 上限取整理模型的输入上限。必须和 `limit` 一起写。"
 zh_basis = ""
 
 ["config:features.guardianv3.housekeeper.batch_timeout_ms"]
@@ -537,7 +559,7 @@ zh_basis = "c487b30a92356770"
 
 ["config:features.guardianv3.message_board_in_memory"]
 en = "Defaults to true for shadow boards and false for live boards. False disables shadow reviews."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "05325d139a907514"
 zh_name = "证据板仅存内存"
 zh = "依据源码推断，决定 Guardian 证据板只保存在内存中（运行时关闭即丢弃）还是写入本地 SQLite 状态库。正式启用 `guardianv3` 时默认 `false`；0.174.0-alpha.9 起影子审查（`guardianv3.shadow_enabled`）默认 `true`，设为 `false` 会关闭影子审查，因为影子审查不使用持久化的证据板。只存内存时证据板只能为新建或已清空的会话建立，恢复的旧会话不会启用。"
@@ -560,7 +582,7 @@ zh_basis = "a9cd7d03dbd6204c"
 
 ["config:features.guardianv3.shadow_board_limit_mib"]
 en = "Maximum evidence per root shadow board in MiB. Defaults to 32. Ignored in project config."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "90d75ee549d57f0a"
 zh_name = "影子证据板容量上限"
 zh = "依据源码推断，影子审查时每个根会话的证据板可保存的证据总量上限，单位 MiB，默认 32，必须为正整数。整理每批记录前先检查容量，超出时该根会话的影子整理停止（指标原因为 `payload_limit`）；正式启用 `guardianv3` 时不使用此项。项目内 `.codex/config.toml` 中的该项会被忽略。"
@@ -588,12 +610,12 @@ zh = "调用 `wait_agent` 等待子代理而未指定超时时使用的默认值
 zh_basis = ""
 
 ["config:features.multi_agent_v2.disable_direct_message"]
-en = "Disable the model's direct-message tools; spawning and automatic child results remain available."
-en_source = "openai/codex rust-v0.158.0: codex-rs/core/config.schema.json"
-en_hash = "3fcb7e7f482c6441"
+en = "Disable V2 direct-message tools while retaining automatic child results. V3 workers use `send_message` to report results, so V3 always includes it in the native tool set."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "cf07668226f3e78b"
 zh_name = "禁用直接消息"
-zh = "不向模型提供多代理的直接消息工具（`send_message`、`followup_task`）；派生子代理和子代理结果的自动回传仍可用。默认 `false`。"
-zh_basis = "3fcb7e7f482c6441"
+zh = "不向模型提供多代理 V2 的直接消息工具（`send_message`、`followup_task`）；派生子代理和子代理结果的自动回传仍可用。多代理 V3 的子代理用 `send_message` 回报结果，所以 V3 始终保留该工具，不受此项影响。默认 `false`。"
+zh_basis = "cf07668226f3e78b"
 
 ["config:features.multi_agent_v2.disable_native_tools"]
 en = "Hide native multi-agent tools while retaining the V2 runtime for host-provided tools."
@@ -620,7 +642,7 @@ zh_basis = "a6d01873f835d8d3"
 
 ["config:features.multi_agent_v2.expose_spawn_agent_service_tier"]
 en = "Allow V1 and V2 `spawn_agent` to select a `service_tier` for one child. Defaults to false."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "078aa983b5d662a5"
 zh_name = "允许指定子代理服务档位"
 zh = "依据源码推断，在 v1 和 v2 的 `spawn_agent` 工具上提供 `service_tier` 参数，让模型为单个子代理选择服务档位；所选档位不受该子代理的模型或模型供应商支持（或对应功能开关未开启）时派生失败。默认 `false`，此时子代理沿用通常的档位。"
@@ -1069,7 +1091,7 @@ zh_basis = "3217326d75fc5278"
 
 ["config:features.send_message_to_user_async.direct_only"]
 en = "Keep async user messages top-level only (default). Set to false to follow the session's tool mode."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "2c08c1ebdef35d57"
 zh_name = "仅作为直接工具提供"
 zh = "依据源码推断，为 `true`（默认）时，`send_message_to_user_async` 只出现在模型的直接工具列表中，不提供给代码模式脚本；设为 `false` 时按会话的工具模式提供，开启代码模式时也可作为嵌套工具调用。"
@@ -1077,7 +1099,7 @@ zh_basis = "2c08c1ebdef35d57"
 
 ["config:features.send_message_to_user_async.root_agent"]
 en = "Sets the root agent's feature flag, just like the plain boolean shorthand. The model catalog can still enable the tool for the root when this is false."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "deb1dd5e4debc654"
 zh_name = "主代理异步消息开关"
 zh = "`send_message_to_user_async` 写成表时的开关字段，作用与直接写 `send_message_to_user_async = true/false` 相同，为主代理提供该工具。为 `false` 时，若模型目录声明支持该工具，主代理仍会获得它。"
@@ -1085,7 +1107,7 @@ zh_basis = "deb1dd5e4debc654"
 
 ["config:features.send_message_to_user_async.subagents"]
 en = "Allow spawned subagents to use the tool independently of `root_agent` and the model catalog. Defaults to false."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "2260e1af5d8d967d"
 zh_name = "子代理异步消息"
 zh = "依据源码推断，允许派生出的子代理也使用 `send_message_to_user_async` 工具向用户发消息，不受 `root_agent` 和模型目录的影响。默认 `false`，即只有主代理可用。"

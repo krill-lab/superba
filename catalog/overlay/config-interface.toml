@@ -288,7 +288,7 @@ zh_basis = "1938c1c8cd355cbb"
 
 ["config:tui.collapse_turn_details"]
 en = "Summarize tool calls and collapse completed turns in the full-screen transcript. Defaults to `true`."
-en_source = "openai/codex rust-v0.174.0-alpha.9: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
 en_hash = "caee65d23283d05b"
 zh_name = "折叠轮次详情"
 zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。0.174.0-alpha.9 起默认 `true`，此前默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
@@ -333,6 +333,28 @@ en_hash = "e269114b1ce608f6"
 zh_name = "复制后取消选中"
 zh = "“选中即复制”确认内容已写入剪贴板后，自动取消只读的对话记录或底栏文字的选中状态；可编辑的输入框中的选中保持不变。默认 `false`；“选中即复制”关闭时无效。"
 zh_basis = "e269114b1ce608f6"
+
+["config:tui.default_cloud_environments"]
+en = "Preferred saved Cloud environment IDs, indexed by project and local user identity. Read from the user configuration only."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "7bb48f875bb7ce5a"
+zh_name = "项目默认云端环境"
+zh = "依据源码推断，终端界面为新会话选择云端运行时记住的已保存云端环境 ID，按项目和本地用户身份分两级保存，仅从用户配置读取。在终端界面中为新会话切换云端环境时由 Codex 自动写入或清除；命令行明确指定的环境优先。"
+zh_basis = "7bb48f875bb7ce5a"
+
+["config:tui.default_cloud_environments.<name>"]
+en = ""
+en_hash = ""
+zh_name = "项目云端环境偏好"
+zh = "依据源码推断，以项目的信任路径标识为表名，为该项目保存不同用户身份的默认云端环境。创建云端新会话时先定位项目根目录，再查找当前用户的记录。"
+zh_basis = ""
+
+["config:tui.default_cloud_environments.<name>.<name>"]
+en = ""
+en_hash = ""
+zh_name = "用户云端环境偏好"
+zh = "依据源码推断，记录某项目中一个用户身份对应的云端环境 ID；ChatGPT 用户使用 `chatgpt:<用户 ID>`，无 ChatGPT 账号的本地配置使用 `local`。该 ID 不在已保存环境列表中时不生效。"
+zh_basis = ""
 
 ["config:tui.default_hosts"]
 en = "Preferred hosts for new conversations, indexed by project and local user identity. Read from the user configuration only; values are never endpoints or credentials."
@@ -1978,6 +2000,14 @@ en_hash = "8e1be9e64396ca57"
 zh_name = "词对象"
 zh = "文本对象：一个词（word）。默认 `w`。"
 zh_basis = "8e1be9e64396ca57"
+
+["config:tui.max_conversation_width"]
+en = "Maximum width of the conversation and prompt box, in terminal columns. Unset uses the available width. Raw inline scrollback keeps native terminal wrapping."
+en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_hash = "f85ca94397b8e676"
+zh_name = "对话区最大宽度"
+zh = "终端界面中对话内容和输入框的最大宽度，单位为终端列数，最小 20。不设置时占满可用宽度。原始输出模式下的内联滚动内容仍由终端自行换行，不受此项限制。"
+zh_basis = "f85ca94397b8e676"
 
 ["config:tui.model_availability_nux"]
 en = "Startup tooltip availability NUX state persisted by the TUI."

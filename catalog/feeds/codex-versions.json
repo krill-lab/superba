@@ -2,6 +2,37 @@
   "format": 1,
   "releases": [
     {
+      "version": "0.173.0",
+      "tag": "rust-v0.173.0",
+      "date": 1796173706000,
+      "prerelease": false,
+      "sha256": {
+        "aarch64-apple-darwin": "128aac3bc103ec9bceb98245b3354d3feb064291d80ee4895753b9174ef6e13c",
+        "aarch64-pc-windows-msvc": "4c845565626fd8d679e57c91c5af10db175b007e384cea67faed229bf2e3e94d",
+        "aarch64-unknown-linux-musl": "607daed39194a57a0ce487e8dd201004c7648e2a07e7bda7d03a275f03e1a24c",
+        "x86_64-apple-darwin": "9e8538d101268d503e3659beb38ffc77d07cae583e46cfdda7d897ca21d780c6",
+        "x86_64-pc-windows-msvc": "898c1f28feb61d663993a101c2f63c6880fa8922e87e0933cfa3e88f7479f9c0",
+        "x86_64-unknown-linux-musl": "9ea3669c8878de6578d8ad86653362d9f06b2bc285247a15857a7f845ce13dec"
+      }
+    },
+    {
+      "version": "0.173.0-alpha.4.1",
+      "tag": "rust-v0.173.0-alpha.4.1",
+      "date": 1796089870000,
+      "prerelease": true,
+      "bundled_by": [
+        "26.1123.92249"
+      ],
+      "sha256": {
+        "aarch64-apple-darwin": "10e657f05e25dd870baea4f5f2bdf1c50f2c67ccef0d28c2e5956c8851523c5c",
+        "aarch64-pc-windows-msvc": "1d8135471f45e51d8aeac27ab0ff4949b53304b4803fa36eabecccbb9f808dd2",
+        "aarch64-unknown-linux-musl": "c0a34811cfc7d588a0963846badf39f59d710d7b710c65534082720808b0e4a3",
+        "x86_64-apple-darwin": "492c2a03953610d854614c9cbf6dff6056d86ae34e8a23eda70fd9bc95fcdbd7",
+        "x86_64-pc-windows-msvc": "46e8ed33f09de1ba30a39554736cc68a42becd6aa5e3374bb39dfbca62f48817",
+        "x86_64-unknown-linux-musl": "50201df116879bce6a822cf9cf86505a1afce037076da1162c61e9a00b9a9d1b"
+      }
+    },
+    {
       "version": "0.172.0",
       "tag": "rust-v0.172.0",
       "date": 1795474118000,
