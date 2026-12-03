@@ -100,6 +100,26 @@ fn codex_argument_parsing() {
 }
 
 #[test]
+fn app_server_with_the_bundled_plugins_launch_directories() {
+    // ChatGPT 26.1123 with its bundled plugins on (Codex 0.173): three values
+    // after each launch-directory option.
+    let args = argv(
+        "-c features.code_mode_host=true app-server --analytics-default-enabled \
+         -c plugins.p@openai-bundled.mcp_servers.x.enabled=true \
+         --plugin-mcp-launch-cwd computer-use@openai-bundled cua_repl /h/.codex \
+         --mcp-launch-cwd node_repl /opt/chatgpt/resources/cua_node/bin/node_repl /h/.codex",
+    );
+    assert_eq!(
+        codex_command(&args),
+        CodexCommand::AppServer { listen: None }
+    );
+    assert_eq!(
+        codex_words(&argv("--mcp-launch-cwd a b c app-server --listen x")),
+        (argv("app-server"), Some("x".to_owned()))
+    );
+}
+
+#[test]
 fn ssh_parsing() {
     let a =
         argv("ssh -T -o ConnectTimeout=8 -p 2222 -i /k devbox sh -c 'exec codex app-server proxy'");

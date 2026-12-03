@@ -243,6 +243,12 @@ const VALUE_OPTS: &[&str] = &[
     "--listen",
 ];
 
+/// Options of `codex app-server` that take several values: the app's bundled
+/// plugins' MCP launch directories (Codex 0.173, hidden flags that ChatGPT
+/// 26.1123 passes when its bundled plugins are on).
+const MULTI_VALUE_OPTS: &[(&str, usize)] =
+    &[("--plugin-mcp-launch-cwd", 3), ("--mcp-launch-cwd", 3)];
+
 /// Positional words of a codex command line (option values skipped), plus the
 /// value of `--listen` if any.
 pub fn codex_words(args: &[String]) -> (Vec<String>, Option<String>) {
@@ -264,6 +270,8 @@ pub fn codex_words(args: &[String]) -> (Vec<String>, Option<String>) {
                     listen = args.get(i + 1).cloned();
                 }
                 i += 1;
+            } else if let Some((_, n)) = MULTI_VALUE_OPTS.iter().find(|(f, _)| f == a) {
+                i += n;
             }
         } else {
             words.push(a.clone());
