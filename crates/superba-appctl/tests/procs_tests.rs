@@ -230,6 +230,74 @@ fn snapshot_classification() {
 }
 
 #[test]
+fn app_server_started_from_the_apps_node_utility_process() {
+    // App 26.1123 (Linux): main -> utility NodeService -> codex app-server.
+    let main = entry(100, 1, APP);
+    let utility = entry(
+        150,
+        100,
+        "/opt/chatgpt/ChatGPT --type=utility --utility-sub-type=node.mojom.NodeService --lang=en-US",
+    );
+    let mut server = entry(160, 150, APP_SERVER);
+    server.env = env(&[("CODEX_HOME", "/tmp/iso/.codex")]);
+    // The same command line under another program's utility process (an editor
+    // built on Electron) is not the app's.
+    let editor = entry(200, 1, "/usr/share/code/code --no-sandbox");
+    let editor_utility = entry(
+        210,
+        200,
+        "/usr/share/code/code --type=utility --utility-sub-type=node.mojom.NodeService",
+    );
+    let editor_server = entry(220, 210, APP_SERVER);
+    // Another Electron child of the app (a renderer) does not make one.
+    let renderer = entry(300, 100, RENDERER);
+    let odd = entry(310, 300, APP_SERVER);
+    let snap = Snapshot::classify_entries(
+        vec![
+            main,
+            utility,
+            server,
+            editor,
+            editor_utility,
+            editor_server,
+            renderer,
+            odd,
+        ],
+        &|e: &ProcEntry| e.argv.first().is_some_and(|a| a.ends_with("/ChatGPT")),
+    );
+    let kinds: BTreeMap<u32, CodexProcessKind> = snap.classified.iter().cloned().collect();
+    assert_eq!(
+        kinds.get(&150),
+        None,
+        "the utility process itself is an Electron child"
+    );
+    assert_eq!(kinds.get(&160), Some(&CodexProcessKind::AppServer));
+    assert_eq!(kinds.get(&220), Some(&CodexProcessKind::IdeAppServer));
+    assert_eq!(kinds.get(&310), Some(&CodexProcessKind::IdeAppServer));
+    assert_eq!(snap.app_main_of(160), Some(100));
+    assert_eq!(snap.app_main_of(220), None);
+    let servers: Vec<u32> = snap.app_servers_of(100).iter().map(|e| e.pid).collect();
+    assert_eq!(servers, vec![160]);
+    assert_eq!(
+        snap.codex_home_of(100),
+        Some(PathBuf::from("/tmp/iso/.codex"))
+    );
+    // The app-server's parent is reported as the app main.
+    assert_eq!(snap.process_info(160).unwrap().ppid, Some(100));
+    assert_eq!(snap.process_info(220).unwrap().ppid, Some(210));
+    // Chromium's setproctitle form (one string) is recognised too.
+    let mut one_string = entry(150, 100, "");
+    one_string.argv = vec![
+        "/opt/chatgpt/ChatGPT --type=utility --utility-sub-type=node.mojom.NodeService".into(),
+    ];
+    let snap = Snapshot::classify_entries(
+        vec![entry(100, 1, APP), one_string, entry(160, 150, APP_SERVER)],
+        &|e: &ProcEntry| e.argv.first().is_some_and(|a| a.ends_with("/ChatGPT")),
+    );
+    assert_eq!(snap.app_servers_of(100).len(), 1);
+}
+
+#[test]
 fn authapi_absent_vs_unknown() {
     let app = entry(100, 1, APP);
     let mut srv = entry(110, 100, APP_SERVER);

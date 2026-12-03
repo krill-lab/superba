@@ -573,7 +573,8 @@ pub enum CodexProcessKind {
 pub struct ProcessInfo {
     /// pid.
     pub pid: u32,
-    /// Parent pid.
+    /// Parent pid; for the app's app-server the app main process, also when an
+    /// Electron utility process of the app started it (app 26.1123).
     #[serde(default)]
     pub ppid: Option<u32>,
     /// Kind.

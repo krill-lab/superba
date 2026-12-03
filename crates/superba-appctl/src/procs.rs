@@ -7,7 +7,10 @@
 //! - App main: an executable with `resources/app.asar` next to it (Linux, Windows)
 //!   or inside `<X>.app/Contents/MacOS/` with `Contents/Resources/app.asar` (macOS).
 //! - Codex invocations: `codex[.exe]`, or `node <.../bin/codex[.js]>` (npm wrapper).
-//!   `app-server` under the app main = [`CodexProcessKind::AppServer`];
+//!   `app-server` under the app main = [`CodexProcessKind::AppServer`]; "under"
+//!   includes an Electron utility process of the app main in between (app
+//!   26.1123 starts its Codex from its `node.mojom.NodeService` utility
+//!   process, see [`is_electron_utility`]);
 //!   `app-server --listen <non-stdio>` elsewhere = daemon; plain `app-server`
 //!   elsewhere = IDE app-server; `exec`/`e`/`review` = exec; no subcommand,
 //!   `resume`, `fork` = TUI; `app-server proxy|daemon|generate-*` and tooling
@@ -158,6 +161,14 @@ pub fn is_electron_child(argv: &[String]) -> bool {
     // of NUL-separated words, so `--type=` can sit inside the first "word".
     argv.iter()
         .any(|a| a.starts_with("--type=") || a.contains(" --type="))
+}
+
+/// `argv` is an Electron utility process (`--type=utility`, e.g. the
+/// `node.mojom.NodeService` that app 26.1123 starts its Codex from).
+pub fn is_electron_utility(argv: &[String]) -> bool {
+    argv.iter().any(|a| {
+        a == "--type=utility" || a.starts_with("--type=utility ") || a.contains(" --type=utility")
+    })
 }
 
 /// `argv` is the desktop app's local app-server in "Run Codex in WSL" mode:
@@ -356,7 +367,8 @@ pub struct ClassifyInput<'a> {
     pub proc: &'a ProcEntry,
     /// Its parent, if in the snapshot.
     pub parent: Option<&'a ProcEntry>,
-    /// Whether the parent is an app main process.
+    /// Whether the parent is an app main process, or an Electron utility
+    /// process of one (see [`Snapshot::app_main_of`]).
     pub parent_is_app_main: bool,
     /// Whether this process's executable is a desktop app main executable.
     pub is_app_exe: bool,
@@ -406,6 +418,18 @@ pub fn classify(input: ClassifyInput<'_>) -> Option<CodexProcessKind> {
     None
 }
 
+/// The app main `e` belongs to: its parent when that is one of `mains`, or its
+/// grandparent when the parent is an Electron utility process of one.
+fn owning_app_main(all: &BTreeMap<u32, ProcEntry>, e: &ProcEntry, mains: &[u32]) -> Option<u32> {
+    let pp = e.ppid?;
+    if mains.contains(&pp) {
+        return Some(pp);
+    }
+    let parent = all.get(&pp)?;
+    let gp = parent.ppid?;
+    (mains.contains(&gp) && is_electron_utility(&parent.argv)).then_some(gp)
+}
+
 /// True if `exe` is a desktop app main executable (file checks, see module docs).
 pub fn is_app_main_exe(exe: &Path) -> bool {
     // The bundled CLI lives in `<install>/resources/` (or `CodexCLI.app`), so the
@@ -450,7 +474,7 @@ impl Snapshot {
         let mut classified = Vec::new();
         for e in all.values() {
             let parent = e.ppid.and_then(|pp| all.get(&pp));
-            let parent_is_app_main = e.ppid.is_some_and(|pp| app_mains.contains(&pp));
+            let parent_is_app_main = owning_app_main(&all, e, &app_mains).is_some();
             let input = ClassifyInput {
                 proc: e,
                 parent,
@@ -496,14 +520,23 @@ impl Snapshot {
             .collect()
     }
 
-    /// App-server children of an app main.
+    /// App-servers of an app main (its children, or children of one of its
+    /// Electron utility processes).
     pub fn app_servers_of(&self, main_pid: u32) -> Vec<&ProcEntry> {
         self.classified
             .iter()
             .filter(|(_, k)| *k == CodexProcessKind::AppServer)
             .filter_map(|(p, _)| self.all.get(p))
-            .filter(|e| e.ppid == Some(main_pid))
+            .filter(|e| self.app_main_of(e.pid) == Some(main_pid))
             .collect()
+    }
+
+    /// The app main process `pid` was started by: its parent when that is an
+    /// app main, or its grandparent when the parent is an Electron utility
+    /// process of an app main (app 26.1123 starts its Codex from one).
+    pub fn app_main_of(&self, pid: u32) -> Option<u32> {
+        let mains = self.app_mains();
+        owning_app_main(&self.all, self.all.get(&pid)?, &mains)
     }
 
     /// Effective Codex home of a classified process; app mains use their
@@ -595,9 +628,16 @@ impl Snapshot {
         } else {
             e.authapi_observation()
         };
+        // The app's app-server reports its app main as parent, also when an
+        // Electron utility process sits between them (app 26.1123).
+        let ppid = if kind == CodexProcessKind::AppServer {
+            self.app_main_of(pid).or(e.ppid)
+        } else {
+            e.ppid
+        };
         Some(ProcessInfo {
             pid,
-            ppid: e.ppid,
+            ppid,
             kind,
             exe: e.exe.clone(),
             cmdline: redact_cmdline(&e.argv),
