@@ -12,6 +12,7 @@ number; the minor number changes only for breaking changes.
 
 ### Fixed
 - ChatGPT 26.1123: the speed menu (Fast) with an API key and forced message predictions are back. App 26.1123 moved its window's code out of `app.asar` into a separate `webview.asar` next to it, so Superba found none of the checks it changes and planned nothing for that build (the log said "page patches: none in this window", with "ui_access: 0 matches, requirements: 0 matches, …"). Superba now reads the window's code from `webview.asar` when the app has one, and from `app.asar` as before otherwise. Checked on app 26.1123.92249 (Linux): every check matched, and in the app's window the speed menu and prediction modules were swapped at start-up.
+- ChatGPT 26.1123: Superba recognises the app's Codex core again. The app now starts its Codex app-server from one of its helper processes instead of from its main window process, so Superba took the app's core for an editor's Codex: a switch could not confirm the new core after a hot restart, running turns of the app were not seen as the app's, and the Overview listed the app's core as an editor process. Superba now counts an app-server started by one of the app's own helper processes as the app's.
 - ChatGPT 26.1123: the minimum Codex version the app accepts is read from the app again (26.1123 writes it in another form); Superba used its built-in 0.141.0, which is also what 26.1123 requires, so nothing changed in practice.
 
 ## [0.1.2-alpha.5] - 2026-11-30
