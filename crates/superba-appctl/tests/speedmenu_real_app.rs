@@ -14,8 +14,11 @@ use std::path::PathBuf;
 
 use superba_appctl::speedmenu::{asar::Archive, plan};
 
+/// The renderer archive of the app whose `app.asar` (or `webview.asar`) is
+/// `SUPERBA_TEST_APP_ASAR`.
 fn asar() -> Option<PathBuf> {
-    std::env::var_os("SUPERBA_TEST_APP_ASAR").map(PathBuf::from)
+    std::env::var_os("SUPERBA_TEST_APP_ASAR")
+        .map(|p| superba_appctl::speedmenu::renderer_archive(&PathBuf::from(p)))
 }
 
 #[test]
@@ -111,19 +114,38 @@ fn registers_in_the_real_window() {
     ) else {
         return;
     };
-    let asar = exe.parent().unwrap().join("resources/app.asar");
+    let asar = superba_appctl::speedmenu::renderer_archive(
+        &exe.parent().unwrap().join("resources/app.asar"),
+    );
     let port_file = home.join(".config/Codex/DevToolsActivePort");
     let _ = std::fs::remove_file(&port_file);
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async {
         let (tx, rx) = tokio::sync::oneshot::channel();
-        tokio::task::spawn_blocking(move || {
-            let r = plan::plan_for_asar(&asar).unwrap().map(|p| {
-                let s = superba_appctl::speedmenu::document_script(&p);
-                (p, s)
-            });
-            let _ = tx.send(r);
-        });
+        let planned = plan::plan_for_asar(&asar)
+            .unwrap()
+            .unwrap_or_else(|n| panic!("no plan: {}", n.reason));
+        // The speed menu, and the prediction modules loaded at start (their
+        // ids change from build to build).
+        let expected: std::collections::BTreeSet<String> = planned
+            .modules
+            .iter()
+            .filter(|m| {
+                m.gates.iter().any(|g| {
+                    matches!(
+                        g,
+                        plan::GateKind::UiAccess
+                            | plan::GateKind::Requirements
+                            | plan::GateKind::QueueDefault
+                            | plan::GateKind::PredictionServices
+                            | plan::GateKind::PredictionClient
+                    )
+                })
+            })
+            .map(|m| m.id.clone())
+            .collect();
+        let script = superba_appctl::speedmenu::document_script(&planned);
+        let _ = tx.send(Ok((planned, script)));
         let launched_at = superba_core::Timestamp::now();
         let mut child = std::process::Command::new(&exe)
             .args([
@@ -153,8 +175,7 @@ fn registers_in_the_real_window() {
         eprintln!("{outcome:?}");
         assert!(!outcome.late, "{outcome:?}");
         assert!(outcome.mismatched.is_empty(), "{outcome:?}");
-        // The speed menu, and the prediction modules loaded at start.
-        for id in ["ipV4", "PAzX", "K6lt", "GaA7", "x2vX"] {
+        for id in &expected {
             assert!(outcome.patched.contains_key(id), "{id}: {outcome:?}");
         }
     });

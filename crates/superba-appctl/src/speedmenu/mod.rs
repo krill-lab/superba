@@ -65,6 +65,22 @@ struct CacheFile {
     outcome: std::result::Result<Plan, NoPlan>,
 }
 
+/// File name of the archive that holds the renderer (`webview/...`) next to
+/// `app.asar` in app 26.1123 and later.
+pub const WEBVIEW_ASAR: &str = "webview.asar";
+
+/// The archive holding the renderer bundle (`webview/assets/`) of the app
+/// whose `app.asar` is `app_asar`: since app 26.1123 a `webview.asar` next to
+/// it (`app.asar` then holds only the main process), before that `app.asar`
+/// itself.
+pub fn renderer_archive(app_asar: &Path) -> PathBuf {
+    app_asar
+        .parent()
+        .map(|d| d.join(WEBVIEW_ASAR))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| app_asar.to_path_buf())
+}
+
 fn cache_file(dir: &Path, stamp: &FileStamp) -> PathBuf {
     let mut h = Sha256::new();
     h.update(stamp.path.to_string_lossy().as_bytes());
@@ -74,8 +90,9 @@ fn cache_file(dir: &Path, stamp: &FileStamp) -> PathBuf {
     dir.join(format!("{}.json", &digest[..16]))
 }
 
-/// The plan for the app build in `asar`, from `cache_dir/speed-menu/` when it
-/// was computed for this file (path, size, mtime) and this
+/// The plan for the renderer bundle in `asar` (see [`renderer_archive`]), from
+/// `cache_dir/speed-menu/` when it was computed for this file (path, size,
+/// mtime) and this
 /// [`plan::PLAN_VERSION`], else computed and stored there. Blocking.
 pub fn cached_plan(asar: &Path, cache_dir: &Path) -> Result<std::result::Result<Plan, NoPlan>> {
     let stamp = FileStamp::of(asar).ok_or_else(|| superba_core::Error::NotFound {
@@ -145,7 +162,7 @@ pub fn start_planning(
     sets: PatchSets,
 ) -> tokio::sync::oneshot::Receiver<attach::PlanResult> {
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let asar = crate::codexbin::asar_path(install);
+    let asar = crate::codexbin::asar_path(install).map(|a| renderer_archive(&a));
     tokio::task::spawn_blocking(move || {
         let no = |reason: String| NoPlan {
             version: plan::PLAN_VERSION,
@@ -295,6 +312,30 @@ mod tests {
         );
         assert!(s.contains("const factories = [{aB12(e,t){t.x=1}}];"), "{s}");
         assert!(!s.contains("__SUPERBA_"));
+    }
+
+    #[test]
+    fn the_renderer_is_read_from_webview_asar_when_the_app_has_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app.asar");
+        std::fs::write(&app, asar::tests::build(&[("package.json", b"{}")])).unwrap();
+        // Up to app 26.1120: the renderer is inside app.asar.
+        assert_eq!(renderer_archive(&app), app);
+        // App 26.1123: app.asar holds the main process only, the renderer
+        // ships in webview.asar beside it (same `webview/...` paths inside).
+        let webview = dir.path().join(WEBVIEW_ASAR);
+        std::fs::write(
+            &webview,
+            asar::tests::build(&[("webview/assets/a.js", b"export const x=1;")]),
+        )
+        .unwrap();
+        assert_eq!(renderer_archive(&app), webview);
+        // A directory of that name is not an archive.
+        let other = tempfile::tempdir().unwrap();
+        let app2 = other.path().join("app.asar");
+        std::fs::write(&app2, b"x").unwrap();
+        std::fs::create_dir(other.path().join(WEBVIEW_ASAR)).unwrap();
+        assert_eq!(renderer_archive(&app2), app2);
     }
 
     #[test]
