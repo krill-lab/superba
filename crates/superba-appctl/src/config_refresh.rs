@@ -8,17 +8,20 @@
 //! kept the model and service tier of before the switch until that time
 //! passed.
 //!
-//! Superba marks those queries stale in the window once the new core runs:
-//! the cache's own `invalidateQueries`, which refetches the ones on screen and
-//! the others when they are used next. The new core may still be starting, so
+//! Superba makes the window fetch those queries again once the new core runs:
+//! the cache's own `invalidateQueries`, for every one of them, also those not
+//! on screen (`refetchType: "all"`). The one a new thread starts from
+//! (`["config", "effective", host, cwd, "required"]`) is read without
+//! observers, and the app takes it from the cache even when it is stale, so
+//! marking it stale alone is not enough. The new core may still be starting, so
 //! the script repeats it a few times over the next seconds (it runs in the
 //! page on its own; the caller does not wait). Nothing happens when the
 //! window has no such cache.
 
-/// Seconds after the call at which the queries are marked stale again.
+/// Milliseconds after the call at which the queries are fetched again.
 pub const PASSES_MS: [u64; 4] = [500, 3_000, 8_000, 20_000];
 
-/// The script that marks the configuration queries stale; it evaluates at
+/// The script that fetches the configuration queries again; it evaluates at
 /// once to `"scheduled"` or `"no query cache"`.
 ///
 /// The cache is found by its provider's props: an object with
@@ -53,7 +56,7 @@ pub fn refresh_js() -> String {
   const pass = () => {{
     try {{
       clients().forEach((c) => {{
-        try {{ Promise.resolve(c.invalidateQueries({{ queryKey: ["config"] }})).catch(() => {{}}); }} catch (e) {{}}
+        try {{ Promise.resolve(c.invalidateQueries({{ queryKey: ["config"], refetchType: "all" }})).catch(() => {{}}); }} catch (e) {{}}
       }});
     }} catch (e) {{}}
   }};
@@ -68,10 +71,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn script_marks_only_the_configuration_queries_stale() {
+    fn script_refetches_only_the_configuration_queries() {
         let js = refresh_js();
         assert!(
-            js.contains(r#"invalidateQueries({ queryKey: ["config"] })"#),
+            js.contains(r#"invalidateQueries({ queryKey: ["config"], refetchType: "all" })"#),
             "{js}"
         );
         assert!(js.contains(r#"typeof c.getQueryCache === "function""#));
