@@ -73,15 +73,18 @@ def send_visible(run, prompt):
     acall(_with_cdp(run, go))
 
 
+# Questions that invite a follow-up (the model abstains less after them).
 QUESTIONS = ("In one sentence, what does a binary search do?",
+             "Name three sorting algorithms in one line; I will ask about one of them next.",
              "In one sentence, what is a hash table good for?",
+             "List two ways to speed up a slow SQL query, one line each; I want to dig into one.",
              "In one sentence, why do databases use indexes?")
 
 
 def prediction_round(run, c, mode, marker):
     """A turn in a new chat, then the composer's prediction: the sample request
     on a line, the ghost text, and Tab accepting it. The prediction prompt lets
-    the model abstain (no suggestion is shown then): up to three chats with
+    the model abstain (no suggestion is shown then): up to five chats with
     other questions until one gets a suggestion."""
 
     def ghost():

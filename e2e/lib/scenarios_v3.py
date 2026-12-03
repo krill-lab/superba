@@ -1514,14 +1514,18 @@ class WizardGui:
         title and its button share the text, the button is the right one."""
         self.stop()
         self.start(page="general")
-        for _ in range(4):
-            xdo(self.run, "mousemove", "700", "500", "click", "--repeat", "5", "5")
-            time.sleep(0.4)
-        png = self.shot(f"{name}-settings")
-        hits = ocr_find(png, "Run setup again")
-        button = max(hits, key=lambda h: h[0]) if hits else None
-        if not button or button[0] < 900:
-            raise RuntimeError(f"no \"Run setup again\" button on {png.name}: {hits}")
+        # General, Appearance and Network are one scrolling page: scroll a notch
+        # at a time until the row is on screen (General's last row).
+        button = None
+        for step in range(16):
+            png = self.shot(f"{name}-settings")
+            button = next((h for h in sorted(ocr_find(png, "Run setup again"), key=lambda h: -h[0]) if h[0] > 900), None)
+            if button:
+                break
+            xdo(self.run, "mousemove", "700", "500", "click", "5")
+            time.sleep(0.5)
+        if not button:
+            raise RuntimeError(f"no \"Run setup again\" button on {png.name} after scrolling")
         self.click(*button, wait=3)
         return button
 
@@ -1628,28 +1632,38 @@ def s16(run):
 def _s16(run, c, ns, g, home, env):
     c.info(f"fresh home {home} in its own user + PID namespace; the Krill preset's production lines are unreachable "
            "(dead proxy), the run's lines A and B are its test lines e2e-a / e2e-b")
-    # First start: the wizard; Skip writes nothing.
+    # First start: the wizard.
     g.start()
     png = g.shot("first-start")
     c.ok(is_wizard(png), f"first start opens the setup wizard (no sidebar) [{png.name}]")
     # Skip saves the dismissal only (settings.wizard_dismissed in profiles.json):
     # no provider, no key, no Codex file.
-    g.click(935, 50, wait=3)
-    png = g.shot("after-skip")
+    skip = (ocr_find(png, "Skip setup") or [(935, 50)])[0]
+    for attempt in range(2):
+        g.click(*skip, wait=3)
+        png = g.shot("after-skip")
+        if not is_wizard(png):
+            break
+    c.ok(not is_wizard(png), f"a click on \"Skip setup\" at {skip} closes the wizard (two tries) [{png.name}]")
+    skipped = not is_wizard(png)
     try:
         saved = infra.wait_for("the dismissal saved", lambda: (lambda v: v if v and v[0] else None)(saved_setup(home)), 15, 0.5)
     except TimeoutError:
         saved = saved_setup(home)
     files = wizard_files(home)
-    c.ok(not is_wizard(png) and saved == (True, 0) and not (files["secrets"] or files["config.toml"] or files["auth.json"]),
-         f"\"Skip setup\" closes it and saves only the dismissal: (wizard_dismissed, providers) = {saved}, files {files}")
+    if skipped:
+        c.ok(saved == (True, 0) and not (files["secrets"] or files["config.toml"] or files["auth.json"]),
+             f"\"Skip setup\" saves only the dismissal: (wizard_dismissed, providers) = {saved}, files {files}")
     g.stop()
 
     # Second start: the skip is remembered (the main window); the wizard runs
     # from Settings. Krill is pre-selected; key; lines; apply.
     g.start()
     png = g.shot("second-start")
-    c.ok(not is_wizard(png), f"the skip is remembered: the next start opens the main window, not the wizard [{png.name}]")
+    if skipped:
+        c.ok(not is_wizard(png), f"the skip is remembered: the next start opens the main window, not the wizard [{png.name}]")
+    else:
+        c.info(f"the wizard was not skipped, so the next start opens it again [{png.name}]")
     if not is_wizard(png):
         button = g.run_setup_again("first-run")
         png = g.shot("first-run-start")

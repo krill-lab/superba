@@ -38,6 +38,7 @@ from scenarios import (
     shot,
     spb_stream,
     turn_outcome,
+    ocr_find,
     wait_turn,
     xdo,
 )
@@ -845,14 +846,11 @@ def disclosure_pos(png, top):
     return None
 
 
-def palette_switch(run, query):
-    xdo(run, "search", "--sync", "--name", "^Superba$", "windowfocus", "--sync")
-    xdo(run, "mousemove", "640", "700", "click", "1")
-    time.sleep(0.3)
-    xdo(run, "key", "ctrl+k")
-    time.sleep(0.8)
-    xdo(run, "type", "--delay", "60", query)
-    time.sleep(0.6)
+def line_row(png, name):
+    """The Overview's Lines card row of line `name` (the card is on the right;
+    the request path above also names the line in use)."""
+    hits = [h for h in ocr_find(png, name) if h[0] > 900]
+    return hits[0] if hits else None
 
 
 @scenario("s10")
@@ -889,8 +887,12 @@ def s10(run):
     # The switch overlay: a pending settings change on profile e2e makes the
     # plan's settings rows visible; the GUI then runs the hot switch itself.
     set_countdown(run, 10)
-    overlays = [("dark", "en", "tool_output_token_limit", "12000", 12000, "line B", "b"),
-                ("light", "zh-CN", "model_verbosity", "low", "low", "line A", "a")]
+    # The GUI switches lines from the Overview's Lines card (the command palette
+    # is gone): profile e2e must be the one in use (s24 leaves "pred").
+    r = run.spb("switch", "--profile", "e2e", "--line", "a", "--countdown", "0", "--yes", label="s10 back to e2e", timeout=180)
+    c.ok(r["rc"] == 0, f"profile e2e on line A before the GUI switches (exit {r['rc']})")
+    overlays = [("dark", "en", "tool_output_token_limit", "12000", 12000, "E2E line B", "b"),
+                ("light", "zh-CN", "model_verbosity", "low", "low", "E2E line A", "a")]
     for theme, lang, key, lit, want, query, target in overlays:
         r = run.spb("settings", "set", key, lit, "--profile", "e2e", label=f"s10 set {key}")
         c.ok(r["rc"] == 0, f"pending setting for the overlay: {key} = {lit}")
@@ -899,10 +901,13 @@ def s10(run):
         suffix = f"{theme}-{'zh' if lang == 'zh-CN' else 'en'}"
         try:
             time.sleep(7)
-            palette_switch(run, query)
-            shots[f"palette-{suffix}"] = xshot(run, f"s10-palette-{suffix}", OVERLAY_SIZE)
+            xdo(run, "search", "--sync", "--name", "^Superba$", "windowfocus", "--sync")
+            shots[f"lines-{suffix}"] = xshot(run, f"s10-lines-{suffix}", OVERLAY_SIZE)
+            row = line_row(run.out / shots[f"lines-{suffix}"], query)
+            if not row:
+                raise RuntimeError(f"no row {query!r} in the Overview's Lines card [{shots[f'lines-{suffix}']}]")
             t_enter = time.time()
-            xdo(run, "key", "Return")
+            xdo(run, "mousemove", str(row[0]), str(row[1]), "click", "1")
             time.sleep(3.5)
             shots[f"overlay-{suffix}"] = xshot(run, f"s10-overlay-{suffix}", OVERLAY_SIZE)
             # The settings rows are behind the overlay's "Show N changes" link.
@@ -935,9 +940,9 @@ def s10(run):
             main1, servers1 = infra.wait_for("GUI hot switch", switched, 60)
             cfg = infra.wait_for("config written", lambda: (lambda f: f if f.get(key) == want else None)(flatten(config(run))), 30)
             c.ok(main1 == main0 and cfg.get("openai_base_url") == run.line_url(target) + "/backend-api/codex",
-                 f"GUI palette switch to {query} ({theme}/{lang}): hot restart {time.time() - t_enter:.1f} s after Enter (10 s countdown), main {main0} kept, app-server {servers0} -> {servers1}; {key} = {cfg.get(key)!r}")
+                 f"GUI switch to {query} (Overview › Lines, {theme}/{lang}): hot restart {time.time() - t_enter:.1f} s after the click (10 s countdown), main {main0} kept, app-server {servers0} -> {servers1}; {key} = {cfg.get(key)!r}")
             done = infra.wait_for("the GUI's switch finished (journal done, state lock free)", lambda: switch_finished(run), 60)
-            c.ok(done, f"the GUI finished its switch (verification, profile overrides) {time.time() - t_enter:.1f} s after Enter")
+            c.ok(done, f"the GUI finished its switch (verification, profile overrides) {time.time() - t_enter:.1f} s after the click")
             time.sleep(1)
             shots[f"after-{suffix}"] = xshot(run, f"s10-after-switch-{suffix}", OVERLAY_SIZE)
         finally:
