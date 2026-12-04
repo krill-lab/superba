@@ -1,5 +1,4 @@
-// Superba page patches (the speed menu with API keys, forced composer
-// predictions): runs at the start of every document of the desktop app's
+// Superba page patches run at the start of every document of the desktop app's
 // window (Page.addScriptToEvaluateOnNewDocument), before the renderer bundle.
 // Superba fills in the placeholders for one app build and the patch sets the
 // launch wants.
@@ -14,9 +13,11 @@
 // when another chunk registers the same module again. Anything else is stored
 // unchanged, as a plain assignment would. The patched copies differ from the
 // originals only in calling `allow` below at the four speed-tier checks, and
-// `gate`, `services` and `client` for composer predictions.
+// `gate` for predictions and `services` and `client` for the features that
+// use the desktop services and app-server request client.
 (() => {
   "use strict";
+  const options = __SUPERBA_OPTIONS__;
   const prediction = __SUPERBA_PREDICTION__;
   const modules = __SUPERBA_MODULES__;
   const factories = __SUPERBA_FACTORIES__;
@@ -35,6 +36,38 @@
     predictions: { services: 0, clients: 0, original: 0, requested: 0, suggested: 0, abstained: 0, failed: 0, last: null },
   };
   const clients = new Map();
+  let remoteConnections;
+  let checkedDurable = false;
+
+  // App 26.1123 opens every registered host when it binds a window. The
+  // durable host requires ChatGPT OAuth and a failed bind can start it again
+  // before its reconnect timer fires. Use the app's connection settings
+  // after the local core confirms that this session uses an API key.
+  const disconnectDurableForApiKey = async () => {
+    // The client and preference owner may still be settling at startup.
+    for (const delay of [0, 500, 1500]) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      const client = clients.get("local");
+      try {
+        const status = await client.sendRequest(
+          "getAuthStatus",
+          { includeToken: false, refreshToken: false },
+          { priority: "critical", timeoutMs: 3000 },
+        );
+        if (status?.authMethod == null || clients.get("local") !== client) continue;
+        if (status.authMethod !== "apikey" && status.authMethod !== "apiKey") return;
+        const result = await remoteConnections.setAutoConnect({ hostId: "durable", autoConnect: false });
+        if (result?.state === "disconnected") return;
+      } catch { /* retry within the startup budget */ }
+    }
+  };
+
+  const maybeDisconnectDurable = () => {
+    if (checkedDurable || !remoteConnections || !clients.has("local")) return;
+    checkedDurable = true;
+    void disconnectDurableForApiKey();
+  };
+
   const api = Object.freeze({
     state,
     // The local host signed in with an API key gets the speed tier like a
@@ -60,14 +93,26 @@
         if (c && typeof c.hostId === "string" && (c.dispatchMessage ?? c.transport) != null && typeof c.sendRequest === "function") {
           clients.set(c.hostId, c);
           state.predictions.clients = clients.size;
+          maybeDisconnectDurable();
         }
       } catch { /* never break the app */ }
     },
     // The renderer's `appServices` as the window's start-up code stores them:
-    // the same object, with Superba's prediction service in front of the
-    // app's `cumberbatch`.
+    // captured for the API-key durable workaround and, when requested, the
+    // same object with Superba's prediction service in front of the app's
+    // `cumberbatch`.
     services(s) {
       if (s == null || (typeof s !== "object" && typeof s !== "function")) return s;
+      if (options.disconnectApiKeyDurable) {
+        try {
+          const connections = s.remoteConnections;
+          if (typeof connections?.setAutoConnect === "function") {
+            remoteConnections = connections;
+            maybeDisconnectDurable();
+          }
+        } catch { /* the bridge may not offer remote connection settings */ }
+      }
+      if (!options.predictions) return s;
       let base;
       let wrapped;
       try {

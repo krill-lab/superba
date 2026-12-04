@@ -46,7 +46,14 @@ fn plans_the_real_bundle() {
             m.source.len()
         );
     }
-    let script = superba_appctl::speedmenu::document_script(&plan);
+    let script = superba_appctl::speedmenu::document_script(
+        &plan,
+        plan::PatchSets {
+            speed_menu: true,
+            predictions: true,
+            disconnect_api_key_durable: true,
+        },
+    );
     if let Some(out) = std::env::var_os("SUPERBA_TEST_SCRIPT_OUT") {
         std::fs::write(out, &script).unwrap();
     }
@@ -157,7 +164,14 @@ fn registers_in_the_real_window() {
             })
             .map(|m| m.id.clone())
             .collect();
-        let script = superba_appctl::speedmenu::document_script(&planned);
+        let script = superba_appctl::speedmenu::document_script(
+            &planned,
+            plan::PatchSets {
+                speed_menu: true,
+                predictions: true,
+                ..plan::PatchSets::default()
+            },
+        );
         let _ = tx.send(Ok((planned, script)));
         let launched_at = superba_core::Timestamp::now();
         let mut child = std::process::Command::new(&exe)

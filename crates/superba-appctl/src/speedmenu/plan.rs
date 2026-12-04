@@ -51,6 +51,9 @@
 //! the client's registration ([`GateKind::PredictionClient`]) only together.
 //! The cloud-task variant of the gate (predictions computed by chatgpt.com for
 //! cloud threads) is left alone.
+//!
+//! The services and request-client hooks also let the API-key workaround
+//! read the local auth method and disconnect the app's `durable` host.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -130,11 +133,11 @@ pub enum GateKind {
     /// The composer's prediction state (shows and requests predictions).
     PredictionComposer,
     /// The renderer's `appServices` as the window's start-up code stores them
-    /// (Superba's own prediction service in front of the app's `cumberbatch`,
-    /// see `hook.js`).
+    /// (Superba's own prediction service in front of the app's `cumberbatch`
+    /// and the API-key cloud connection workaround, see `hook.js`).
     PredictionServices,
     /// The renderer's app-server request client registers itself, so the
-    /// prediction service can send `thread/sample` (see `hook.js`).
+    /// hook can send local requests for both features.
     PredictionClient,
 }
 
@@ -155,6 +158,8 @@ pub struct PatchSets {
     pub speed_menu: bool,
     /// [`PatchSet::Predictions`].
     pub predictions: bool,
+    /// Disconnect the durable host after the local core confirms API-key auth.
+    pub disconnect_api_key_durable: bool,
 }
 
 impl PatchSets {
@@ -168,7 +173,16 @@ impl PatchSets {
 
     /// Any set is wanted.
     pub fn any(self) -> bool {
-        self.speed_menu || self.predictions
+        self.speed_menu || self.predictions || self.disconnect_api_key_durable
+    }
+
+    fn includes(self, gate: GateKind) -> bool {
+        self.has(gate.set())
+            || self.disconnect_api_key_durable
+                && matches!(
+                    gate,
+                    GateKind::PredictionServices | GateKind::PredictionClient
+                )
     }
 }
 
@@ -263,7 +277,7 @@ impl Plan {
         let modules: Vec<PatchedModule> = self
             .modules
             .iter()
-            .filter(|m| Self::module_set(m).is_some_and(|s| sets.has(s)))
+            .filter(|m| m.gates.first().is_some_and(|gate| sets.includes(*gate)))
             .cloned()
             .collect();
         let skipped: BTreeMap<PatchSet, String> = self
@@ -1330,7 +1344,7 @@ mod tests {
             .replace("(t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"||h===\"local\"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference==\"function\"&&!(await i.isUsingCopilotInference()))", "t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"");
         assert_eq!(unpatched, QUEUE_1120);
         // The document script gets it as a property of its variant's object.
-        let script = super::super::document_script(&plan);
+        let script = super::super::document_script(&plan, PatchSets::default());
         assert!(
             script.contains("{Q4vP:(function(e,t,n){this.x="),
             "{script}"
@@ -1536,7 +1550,7 @@ mod tests {
         let speed = plan
             .select(PatchSets {
                 speed_menu: true,
-                predictions: false,
+                ..PatchSets::default()
             })
             .unwrap();
         assert_eq!(
@@ -1545,8 +1559,8 @@ mod tests {
         );
         let predictions = plan
             .select(PatchSets {
-                speed_menu: false,
                 predictions: true,
+                ..PatchSets::default()
             })
             .unwrap();
         assert_eq!(
@@ -1555,6 +1569,16 @@ mod tests {
         );
         assert_eq!(speed.settle_ids(), ["aB12", "cD34", "eF56"]);
         assert_eq!(predictions.settle_ids(), ["J8Ro"]);
+        let durable_only = PatchSets {
+            disconnect_api_key_durable: true,
+            ..PatchSets::default()
+        };
+        assert!(durable_only.any());
+        let durable = plan.select(durable_only).unwrap();
+        assert_eq!(
+            by_id(&durable).keys().copied().collect::<Vec<_>>(),
+            ["XyZ1", "wRZ2"]
+        );
         assert_eq!(
             plan.select(PatchSets::default()).unwrap_err().reason,
             "nothing to patch"
@@ -1588,7 +1612,7 @@ mod tests {
         let err = plan
             .select(PatchSets {
                 speed_menu: true,
-                predictions: false,
+                ..PatchSets::default()
             })
             .unwrap_err();
         assert!(
@@ -1859,7 +1883,7 @@ mod tests {
         assert!(m["x2vX"].source.contains(
             "this.hostId=e,this.transport=t,this.useHostRequestScheduler=n,this.getThreadAccess=r,this.getRequestRejection=i,globalThis.__superbaSpeedMenu?.client?.(this)}"
         ), "{}", m["x2vX"].source);
-        let script = super::super::document_script(&plan);
+        let script = super::super::document_script(&plan, PatchSets::default());
         assert!(
             script.contains("{mTGU:(function(e,t,n){let r,ew={};"),
             "{script}"
