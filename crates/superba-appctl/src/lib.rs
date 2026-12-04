@@ -990,6 +990,12 @@ impl AppController for DesktopAppController {
             .get(superba_core::codex::ENV_AUTHAPI_BASE_URL)
             .is_some_and(|v| !v.trim().is_empty());
         let sets = speedmenu::PatchSets {
+            // App 26.1123 can reopen this host outside its reconnect timer.
+            disconnect_api_key_durable: !pat
+                && install
+                    .app_version
+                    .as_deref()
+                    .is_some_and(|version| version.starts_with("26.1123.")),
             speed_menu: options.speed_menu && !pat,
             predictions: options.predictions && !pat,
         };
