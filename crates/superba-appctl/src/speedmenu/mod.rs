@@ -22,7 +22,9 @@
 //!
 //! The same machinery forces the renderer's gate of composer predictions
 //! ([`PatchSet::Predictions`], see [`plan`]). Each launch picks the sets it
-//! wants ([`PatchSets`]); the cached plan holds both.
+//! wants ([`PatchSets`]); the cached plan holds both. On affected app builds
+//! the services and request-client hooks also stop the durable host from
+//! reopening in API-key sessions.
 
 pub mod asar;
 pub mod attach;
@@ -175,7 +177,7 @@ pub fn start_planning(
                     for (set, why) in &p.skipped {
                         tracing::info!(?set, why = %why, "page patches: set not available");
                     }
-                    let script = document_script(&p);
+                    let script = document_script(&p, sets);
                     (p, script)
                 }),
                 Ok(Err(n)) => Err(n),
@@ -255,7 +257,7 @@ pub async fn attach_after_launch(
 }
 
 /// The document-start script for `plan` (see `hook.js`).
-pub fn document_script(plan: &Plan) -> String {
+pub fn document_script(plan: &Plan, sets: PatchSets) -> String {
     let modules = serde_json::Value::Array(
         plan.modules
             .iter()
@@ -276,9 +278,14 @@ pub fn document_script(plan: &Plan) -> String {
         "promptVersion": PREDICTION_PROMPT_VERSION,
         "effort": PREDICTION_EFFORT,
     });
+    let options = serde_json::json!({
+        "predictions": sets.predictions,
+        "disconnectApiKeyDurable": sets.disconnect_api_key_durable,
+    });
     // The placeholders come in this order in the template; each is replaced
     // before the app's own code (the factories) is inserted.
     HOOK_TEMPLATE
+        .replacen("__SUPERBA_OPTIONS__", &options.to_string(), 1)
         .replacen("__SUPERBA_PREDICTION__", &prediction.to_string(), 1)
         .replacen("__SUPERBA_MODULES__", &modules.to_string(), 1)
         .replacen("__SUPERBA_FACTORIES__", &factories, 1)
@@ -305,7 +312,13 @@ mod tests {
 
     #[test]
     fn script_embeds_metadata_and_factories() {
-        let s = document_script(&sample_plan());
+        let sets = PatchSets {
+            disconnect_api_key_durable: true,
+            ..PatchSets::default()
+        };
+        let s = document_script(&sample_plan(), sets);
+        assert!(s.contains(r#""disconnectApiKeyDurable":true"#), "{s}");
+        assert!(s.contains(r#""predictions":false"#), "{s}");
         assert!(
             s.contains(r#"const modules = [{"id":"aB12","len":11,"fnv":7}];"#),
             "{s}"
