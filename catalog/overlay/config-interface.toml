@@ -288,7 +288,7 @@ zh_basis = "1938c1c8cd355cbb"
 
 ["config:tui.collapse_turn_details"]
 en = "Summarize tool calls and collapse completed turns in the full-screen transcript. Defaults to `true`."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
 en_hash = "caee65d23283d05b"
 zh_name = "折叠轮次详情"
 zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。0.174.0-alpha.9 起默认 `true`，此前默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
@@ -336,7 +336,7 @@ zh_basis = "e269114b1ce608f6"
 
 ["config:tui.default_cloud_environments"]
 en = "Preferred saved Cloud environment IDs, indexed by project and local user identity. Read from the user configuration only."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
 en_hash = "7bb48f875bb7ce5a"
 zh_name = "项目默认云端环境"
 zh = "依据源码推断，终端界面为新会话选择云端运行时记住的已保存云端环境 ID，按项目和本地用户身份分两级保存，仅从用户配置读取。在终端界面中为新会话切换云端环境时由 Codex 自动写入或清除；命令行明确指定的环境优先。"
@@ -721,6 +721,18 @@ en_hash = "0b353d59bf26321a"
 zh_name = "返回输入框"
 zh = "在待回答的异步问题之间往回移动，直到回到输入框。默认 `shift-right` 或 `alt-down`。"
 zh_basis = "0b353d59bf26321a"
+
+["config:tui.keymap.chat.scroll_down"]
+en = "Scroll the fullscreen chat down by one row."
+en_source = "openai/codex rust-v0.176.0-alpha.16: codex-rs/core/config.schema.json"
+en_hash = "f08a62b39c7d08c5"
+zh = ""
+
+["config:tui.keymap.chat.scroll_up"]
+en = "Scroll the fullscreen chat up by one row."
+en_source = "openai/codex rust-v0.176.0-alpha.16: codex-rs/core/config.schema.json"
+en_hash = "66c2b4686c0cb451"
+zh = ""
 
 ["config:tui.keymap.chat.skip_question"]
 en = "Skip the focused question."
@@ -2003,7 +2015,7 @@ zh_basis = "8e1be9e64396ca57"
 
 ["config:tui.max_conversation_width"]
 en = "Maximum width of the conversation and prompt box, in terminal columns. Unset uses the available width. Raw inline scrollback keeps native terminal wrapping."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.176.0-alpha.16: codex-rs/core/config.schema.json"
 en_hash = "f85ca94397b8e676"
 zh_name = "对话区最大宽度"
 zh = "终端界面中对话内容和输入框的最大宽度，单位为终端列数，最小 20。不设置时占满可用宽度。原始输出模式下的内联滚动内容仍由终端自行换行，不受此项限制。"

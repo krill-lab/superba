@@ -1,10 +1,10 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 37,
-  "generated": "2026-12-03",
+  "serial": 39,
+  "generated": "2026-12-05",
   "repo": "openai/codex",
-  "latest": "0.173.0",
+  "latest": "0.174.0",
   "versions": [
     {
       "version": "0.155.0",
@@ -311,12 +311,20 @@
       "changes": "dist/changes/codex-0.173.0.md"
     },
     {
-      "version": "0.175.0-alpha.14",
-      "tag": "rust-v0.175.0-alpha.14",
-      "commit": "1feada952c2bfdf61cc2292331b3521b37f8c337",
+      "version": "0.174.0",
+      "tag": "rust-v0.174.0",
+      "commit": "2d42293d1d32079068f1e4ed8aa70fdbf146ec01",
+      "prerelease": false,
+      "path": "dist/codex-0.174.0.json",
+      "changes": "dist/changes/codex-0.174.0.md"
+    },
+    {
+      "version": "0.176.0-alpha.16",
+      "tag": "rust-v0.176.0-alpha.16",
+      "commit": "5c70ce7c982c844fbee3d037c3e70e44ed81d860",
       "prerelease": true,
-      "path": "dist/codex-0.175.0-alpha.14.json",
-      "changes": "dist/changes/codex-0.175.0-alpha.14.md"
+      "path": "dist/codex-0.176.0-alpha.16.json",
+      "changes": "dist/changes/codex-0.176.0-alpha.16.md"
     }
   ],
   "files": [
@@ -516,9 +524,14 @@
       "size": 370347
     },
     {
-      "path": "dist/codex-0.175.0-alpha.14.json",
-      "sha256": "81ca76cf8f8494854597c3d9a9be833dd7781fbd0dabe262e0dc8f369e32bced",
-      "size": 378426
+      "path": "dist/codex-0.174.0.json",
+      "sha256": "bd69f1c136873741ceaa4c7c1bd8d4fb72839b4bb1f9c0c57c8d7b39ba8dc94e",
+      "size": 376152
+    },
+    {
+      "path": "dist/codex-0.176.0-alpha.16.json",
+      "sha256": "3105be8a9fdc4dbfe1dd5755c26dd031193d53433c67e056723c73268afa27a3",
+      "size": 381037
     },
     {
       "path": "overlay/config-agents.toml",
@@ -532,8 +545,8 @@
     },
     {
       "path": "overlay/config-apps.toml",
-      "sha256": "65ee342291fe38b6b62791abbd0215911f731b6821b74b4722f27326ee996e40",
-      "size": 34194
+      "sha256": "1b8c76424000804c3e1f0f8a08173645a1d9f588a4ffd8c0a6a485e7c67352f4",
+      "size": 34336
     },
     {
       "path": "overlay/config-context.toml",
@@ -542,18 +555,18 @@
     },
     {
       "path": "overlay/config-features.toml",
-      "sha256": "527b14a07f75adc01f46bade90d20d5c64377853238b02cea7282bffe2908eca",
-      "size": 64161
+      "sha256": "09f03e32b0de22b4884ab541c0e8902d268292cb1fc2241d2811cfed4e244693",
+      "size": 64098
     },
     {
       "path": "overlay/config-interface.toml",
-      "sha256": "a08d6e3887532797e16ba58612d467c88892374e36c3ce7c56eafd10b31a66fe",
-      "size": 120407
+      "sha256": "978e1d980b4c5e9d116e730ee3190757038f5336f2b87a03221145d46e540659",
+      "size": 120809
     },
     {
       "path": "overlay/config-mcp.toml",
-      "sha256": "a9e2550e7369600939c33bcd27f97b733c1e10a706bfd368505598f18ad02514",
-      "size": 26903
+      "sha256": "a2e9a8d2efff7349408515714de62f36651f0ce81e037ffc1ebba7e66685234b",
+      "size": 27223
     },
     {
       "path": "overlay/config-model.toml",
@@ -567,7 +580,7 @@
     },
     {
       "path": "overlay/config-provider.toml",
-      "sha256": "d0879d798980f4b97425b5fcc09a9e8ed3fdb6e3286ad01adaeab0a976266b5e",
+      "sha256": "5631141c8dcb3c6ce679c96994a9dcbe7566d986c9220330ed71e4816b713032",
       "size": 39893
     },
     {
@@ -592,8 +605,8 @@
     },
     {
       "path": "overlay/features.toml",
-      "sha256": "bcfad4b46ade88a3c628673757124ceea267ed60091d05b0cf956091fcd6e0dd",
-      "size": 84957
+      "sha256": "20afce12f36d5af4d659ecc4eeb108a65c2ed1b03cccaefade45de177f949f34",
+      "size": 85225
     }
   ]
 }
