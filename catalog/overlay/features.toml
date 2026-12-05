@@ -275,6 +275,11 @@ zh_name = "代码模式预热"
 zh = "在会话启动时就预先建立与代码模式宿主进程的连接，减少第一次执行代码时的等待。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:code_mode_schema_composition"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:code_mode_tool_description_first"]
 en = ""
 en_hash = ""
@@ -330,6 +335,11 @@ en_hash = ""
 zh_name = "压缩计入图片预算"
 zh = "远程压缩上下文时，把压缩后仍保留在历史中的图片计入上下文预算。默认开启。"
 zh_basis = ""
+
+["feature:compress_skill_paths"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:computer_use"]
 en = ""
@@ -421,6 +431,11 @@ en_hash = ""
 zh_name = "默认模式允许提问"
 zh = "允许模型在默认协作模式下也使用 `request_user_input` 工具向用户提出带选项的问题；不开启时只有计划模式等特定模式可用。开发中，默认关闭。"
 zh_basis = ""
+
+["feature:defer_goal_tools"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:defer_image_generation"]
 en = ""
@@ -1013,6 +1028,11 @@ en_hash = ""
 zh_name = "省略技能目录说明"
 zh = "依据源码推断，从发给模型的技能目录和目录增量中省略技能描述，保留名称、位置等定位信息，并同步调整目录使用提示。不会删除技能文件内容；开发中，默认关闭。"
 zh_basis = ""
+
+["feature:omit_tool_namespace_descriptions"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:output_token_replay"]
 en = ""
