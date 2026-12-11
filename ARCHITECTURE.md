@@ -1360,17 +1360,25 @@ around without touching the app's files (`superba_appctl::speedmenu`):
    (`speedmenu::renderer_archive` takes that file when it exists). The renderer
    is an Rspack build: each chunk under `webview/assets/` exports `__webpack_modules__ = {id(e,t,n){...}}`; in app 26.1120
    some chunks write `{id:(function(e,t,n){...})}` instead (6 024 of 56 634 factories,
-   one form per chunk). Chunks holding the anchors are read from the asar (`asar`,
+   one form per chunk). An entry chunk (`webview/assets/<id>.js`, the runtime) starts
+   with its own table, `var e,a,...,i={id(e,t,n){...},...}`, which the runtime calls
+   directly without assigning it, so its modules cannot be swapped: a gate found in one
+   of them is not patched ("module … is in an entry chunk"; app 26.1209 moved the
+   `appServices` setter there, and before plan version 4 the whole plan failed with
+   "cannot split webview/assets/348410….js"). Chunks holding the anchors are read from the asar (`asar`,
    ~0.5 s for 760 MB) and split into factories with a small lexer (`jslex`). The
    fingerprint is what `Function.prototype.toString` returns in the page: the method
    with its key, or the function without key and parentheses; the patched copy goes
    back in the factory's own form. The split equals that text for every factory (app
-   26.1106 checked against V8, 26.1111 and 26.1120 against a JavaScript parser). Four
+   26.1106 checked against V8; 26.1111, 26.1120 and 26.1201 to 26.1209, entry tables
+   included, against a JavaScript parser). Four
    rules find the gates (UI access, requirements, configured tier, chosen tier; in
    26.1120 the configured tier's call also passes the thread's model provider, read
-   from the same manager). Each must match in exactly one module, in every copy of
+   from the same manager; from 26.1201 the requirements read is an exported function
+   of its own module). Each must match in exactly one module, in every copy of
    it; a module ships in several chunks, minified differently in each, and every
-   copy becomes a variant. A patch keeps the original
+   copy becomes a variant. Plans last checked on app 26.1209.22210 (Linux) and
+   26.1209.21633 (macOS); the window run on 26.1123.92249. A patch keeps the original
    condition and adds `|| globalThis.__superbaSpeedMenu.allow(host, method)`. The
    page policy is true only for host `local` with `apikey`/`apiKey`. Copilot checks
    stay in front. Anything unexpected means no plan, and the app runs unchanged.
@@ -1404,19 +1412,23 @@ same plan, script and attach as a second patch set (`speedmenu::PatchSet::Predic
 the cached plan holds both sets, a launch selects with `PatchSets`). The app's
 "predict the next message" (codename cumberbatch) is gated in the renderer by the
 hashed Statsig gate `4290031608`. Three checks are rewritten to `(check||gate(id))`,
-each on its own when it matches in exactly one module (app 26.1103 and 26.1106): the
-"Show predictions" Settings row, the request after each finished local turn (two
+each on its own when it matches in exactly one module (app 26.1103 to 26.1209): the
+"Show predictions" Settings row (from 26.1201 an atom that reads the gate and then the
+`cumberbatch-availability` query), the request after each finished local turn (two
 checks in one function) and the composer's prediction atom. The cloud-task check is
 left alone. The app's main process, which Superba cannot reach, would then still
 refuse: it needs a ChatGPT sign-in (`getAuthStatus` with `chatgpt`/`chatgptAuthTokens`),
 asks `https://chatgpt.com/backend-api/wham/predictions/config` (the app's own API
 base, not `chatgpt_base_url`) and runs `thread/sample`. So the script also swaps
-`appServices.cumberbatch` (module `GaA7`'s `setAppServices`) for a proxy whose
-`requestUserMessagePrediction` asks the main process first and, when it gives
+`appServices.cumberbatch` for a proxy, at the window's start-up call that stores the
+services (`(0,m.setAppServices)(await m.appHost.services)`, the only one; up to plan
+version 3 in the setter's module `GaA7`, which 26.1209 moved into the entry chunk). The
+proxy's `requestUserMessagePrediction` asks the main process first and, when it gives
 nothing, answers the composer's own request (`generationTrigger: "catch_up"`, which
 only runs while the composer shows predictions and the app's setting is on) itself:
 `thread/sample` through the window's app-server request client (its constructor
-registers it with the script), with the prompt chatgpt.com serves
+registers it with the script; its dispatcher is `dispatchMessage` up to 26.1204,
+`transport` from 26.1209), with the prompt chatgpt.com serves
 (`speedmenu::PREDICTION_PROMPT`, `prompt_version` 5, effort `high`) plus the app's
 JSON-schema instruction, one request per turn (a newer turn cancels the older one
 with `thread/sample/cancel`), and returns the object the main process would (`text`,

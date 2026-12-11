@@ -5,9 +5,13 @@
 //!   cargo test -p superba-appctl --test speedmenu_real_app -- --ignored --nocapture
 //! ```
 //!
+//! The plan must patch every gate and prediction check; with
+//! `SUPERBA_TEST_ALLOW_SKIPPED=1` a set the build lacks is only reported.
+//!
 //! `SUPERBA_TEST_FACTORY_LIST=<file>` also writes one JSON line per module
-//! factory of every chunk (`{"file","id","len","fnv"}`, len in UTF-16 units) to
-//! compare with what V8 reports for the same chunks.
+//! factory of every chunk (`{"file","id","len","fnv","entry"}`, len in UTF-16
+//! units; `entry` for an entry chunk's own table) to compare with what V8 or a
+//! JavaScript parser reports for the same chunks.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -32,6 +36,7 @@ fn plans_the_real_bundle() {
     for (set, why) in &plan.skipped {
         eprintln!("skipped {set:?}: {why}");
     }
+    let allow_skipped = std::env::var_os("SUPERBA_TEST_ALLOW_SKIPPED").is_some_and(|v| v == "1");
     for m in &plan.modules {
         eprintln!(
             "{} gates={:?} len={} patched_len={}",
@@ -45,6 +50,11 @@ fn plans_the_real_bundle() {
     if let Some(out) = std::env::var_os("SUPERBA_TEST_SCRIPT_OUT") {
         std::fs::write(out, &script).unwrap();
     }
+    assert!(
+        allow_skipped || plan.skipped.is_empty(),
+        "not every check matched: {:?}",
+        plan.skipped
+    );
 }
 
 #[test]
@@ -68,7 +78,9 @@ fn lists_every_factory() {
         let Ok(text) = std::str::from_utf8(&buf) else {
             continue;
         };
-        if !text.contains("__webpack_modules__={") {
+        // Chunks with a module table, and entry chunks (their runtime reads
+        // the `__webpack_modules__` of the others).
+        if !text.contains("__webpack_modules__") {
             continue;
         }
         chunks += 1;
@@ -91,6 +103,7 @@ fn lists_every_factory() {
                     "id": f.id(),
                     "len": f.source.encode_utf16().count(),
                     "fnv": plan::fnv1a_utf16(f.source),
+                    "entry": f.in_entry_table(),
                 })
             )
             .unwrap();

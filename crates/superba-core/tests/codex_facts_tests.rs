@@ -1,7 +1,9 @@
 #![allow(missing_docs)]
 
 use superba_core::CodexVersion;
-use superba_core::codex::{hot_restart_js, is_main_renderer_url, js_string};
+use superba_core::codex::{
+    hot_restart_js, is_main_renderer_url, js_string, renderer_initial_route,
+};
 
 #[test]
 fn parses_cli_release_and_bundled_prerelease_versions() {
@@ -152,12 +154,20 @@ fn renderer_detection_excludes_overlays_and_prewarmed_quick_chat() {
         "app://-/index.html",
         "app://-/index.html?initialRoute=/",
         "app://-/index.html#/thread/123",
+        // The primary window from ChatGPT 26.1201 on.
+        "app://-/index.html?restoreLastRoute=1",
+        "app://-/index.html?restoreLastRoute=on-focus",
+        "app://-/index.html?desktopSwitch=1",
+        "app://-/index.html?initialRoute=%2Fthread%2F123",
     ] {
         assert!(is_main_renderer_url(input), "{input}");
     }
     for input in [
         "app://-/index.html?initialRoute=/avatar-overlay",
         "app://-/index.html?initialRoute=/avatar-overlay&theme=dark",
+        // As the app writes it (URLSearchParams).
+        "app://-/index.html?initialRoute=%2Favatar-overlay",
+        "app://-/index.html?theme=dark&initialRoute=%2favatar-overlay#x",
         "app://-/index.html?quick-chat-prewarm=true",
         "app://-/index.html#quick-chat-prewarm",
         "https://example.com/index.html",
@@ -165,5 +175,27 @@ fn renderer_detection_excludes_overlays_and_prewarmed_quick_chat() {
         "",
     ] {
         assert!(!is_main_renderer_url(input), "{input}");
+    }
+}
+
+#[test]
+fn renderer_initial_route_is_decoded() {
+    for (url, route) in [
+        ("app://-/index.html", None),
+        ("app://-/index.html?restoreLastRoute=1", None),
+        ("app://-/index.html#/x?initialRoute=/y", None),
+        (
+            "app://-/index.html?initialRoute=%2Favatar-overlay",
+            Some("/avatar-overlay"),
+        ),
+        (
+            "app://-/index.html?a=1&initialRoute=%2Fthread%2Fab+c#h",
+            Some("/thread/ab c"),
+        ),
+        ("app://-/index.html?initialRoute=/", Some("/")),
+        // Malformed escapes stay as written (`+` is a space).
+        ("app://-/index.html?initialRoute=%2G%+1%", Some("%2G% 1%")),
+    ] {
+        assert_eq!(renderer_initial_route(url).as_deref(), route, "{url}");
     }
 }

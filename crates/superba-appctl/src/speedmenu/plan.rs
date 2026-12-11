@@ -10,9 +10,13 @@
 //! chunk uses one form). The runtime copies them into its module table when
 //! the chunk loads; `Function.prototype.toString` of a method includes its key,
 //! that of a parenthesized function starts at `function`. The same module may
-//! ship in several chunks.
+//! ship in several chunks. An entry chunk (`webview/assets/<id>.js`, holding
+//! the runtime) starts with its own table instead, `var a,b,...,i={id(e,t,n)
+//! {...},...}`, which the runtime reads directly: those modules are never
+//! assigned, so they cannot be swapped, and a gate in one of them is not
+//! patched (app 26.1209 moved the module of `setAppServices` there).
 //!
-//! The gates (verified on app 26.1106, 26.1111 and 26.1120) all compare the
+//! The gates (verified on app 26.1106 to 26.1209) all compare the
 //! sign-in method with a fixed list (`chatgpt`, `personalAccessToken`,
 //! `amazonBedrock`), so an API-key sign-in never gets the speed tier:
 //!
@@ -29,7 +33,7 @@
 //! gates stay as they are. Each gate must match in exactly one module, and
 //! the four go together: when one is missing none is patched.
 //!
-//! Composer predictions ("cumberbatch", verified on app 26.1103 and 26.1106:
+//! Composer predictions ("cumberbatch", verified on app 26.1103 to 26.1209:
 //! after an assistant reply the composer suggests the next message, Tab
 //! accepts it) are behind the Statsig gate [`PREDICTION_GATE`] (a hashed
 //! name) in the renderer, then behind the app's main process, which asks
@@ -42,11 +46,11 @@
 //! app-server client itself. Each of the three gate checks ([`GateKind::
 //! PredictionSettings`], [`GateKind::PredictionLive`], [`GateKind::
 //! PredictionComposer`]) is patched on its own when it matches in exactly one
-//! module, as `(check||gate(id))`; the service swap in `appServices`
-//! ([`GateKind::PredictionServices`]) and the client's registration
-//! ([`GateKind::PredictionClient`]) only together. The cloud-task variant of
-//! the gate (predictions computed by chatgpt.com for cloud threads) is left
-//! alone.
+//! module, as `(check||gate(id))`; the service swap where the window's
+//! start-up code stores `appServices` ([`GateKind::PredictionServices`]) and
+//! the client's registration ([`GateKind::PredictionClient`]) only together.
+//! The cloud-task variant of the gate (predictions computed by chatgpt.com for
+//! cloud threads) is left alone.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -60,7 +64,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 3;
+pub const PLAN_VERSION: u32 = 4;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -77,9 +81,12 @@ const CHUNK_ANCHORS: &[&str] = &[
     CLIENT_ANCHOR,
 ];
 
-/// Where the renderer stores the app's services (`appServices`, a proxy of the
-/// main process's services).
-const SERVICES_ANCHOR: &str = "setAppServices:function(";
+/// Where the window's start-up code stores the app's services (`appServices`,
+/// a proxy of the main process's services): `(0,m.setAppServices)(await
+/// m.appHost.services)`, the only call (app 26.1111 to 26.1209). The setter's
+/// own module is in the entry chunk since app 26.1209, where it cannot be
+/// swapped.
+const SERVICES_ANCHOR: &str = ".setAppServices)(await ";
 
 /// The end of the renderer's app-server request client constructor.
 const CLIENT_ANCHOR: &str = ",this.getRequestRejection=";
@@ -122,8 +129,9 @@ pub enum GateKind {
     PredictionLive,
     /// The composer's prediction state (shows and requests predictions).
     PredictionComposer,
-    /// The renderer's `appServices` (Superba's own prediction service in front
-    /// of the app's `cumberbatch`, see `hook.js`).
+    /// The renderer's `appServices` as the window's start-up code stores them
+    /// (Superba's own prediction service in front of the app's `cumberbatch`,
+    /// see `hook.js`).
     PredictionServices,
     /// The renderer's app-server request client registers itself, so the
     /// prediction service can send `thread/sample` (see `hook.js`).
@@ -334,9 +342,16 @@ pub struct Factory<'a> {
     /// The factory source as returned by `Function.prototype.toString`.
     pub source: &'a str,
     parenthesized: bool,
+    entry: bool,
 }
 
 impl Factory<'_> {
+    /// Whether the factory is in an entry chunk's own table, which the
+    /// runtime reads without assigning it (it cannot be swapped).
+    pub fn in_entry_table(&self) -> bool {
+        self.entry
+    }
+
     /// The property name the key defines.
     pub fn id(&self) -> String {
         let k = self.key;
@@ -357,12 +372,27 @@ impl Factory<'_> {
     }
 }
 
-/// The module factories of an Rspack chunk (`export const
-/// __webpack_modules__={...}`), or `None` when the chunk has another shape or
-/// a factory this module cannot delimit.
-pub fn chunk_factories(text: &str) -> Option<Vec<Factory<'_>>> {
+/// An entry chunk's own module table: the chunk starts by declaring the
+/// runtime's variables, the first one with a value being the table
+/// (`var e,a,...,i={`).
+static ENTRY_TABLE: LazyLock<Regex> = LazyLock::new(|| re(r"\A\s*var (?:ID,)*ID=\{"));
+
+/// Where the module table of a chunk starts (its `{`) and whether it is an
+/// entry chunk's own table.
+fn module_table(text: &str) -> Option<(usize, bool)> {
     const MARKER: &str = "__webpack_modules__={";
-    let start = text.find(MARKER)? + MARKER.len() - 1;
+    if let Some(at) = text.find(MARKER) {
+        return Some((at + MARKER.len() - 1, false));
+    }
+    Some((ENTRY_TABLE.find(text)?.end() - 1, true))
+}
+
+/// The module factories of an Rspack chunk (`export const
+/// __webpack_modules__={...}`, or an entry chunk's own `var ...,i={...}`),
+/// or `None` when the chunk has another shape or a factory this module
+/// cannot delimit.
+pub fn chunk_factories(text: &str) -> Option<Vec<Factory<'_>>> {
+    let (start, entry) = module_table(text)?;
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = start + 1;
@@ -419,6 +449,7 @@ pub fn chunk_factories(text: &str) -> Option<Vec<Factory<'_>>> {
             key,
             source: &text[source_start..=close],
             parenthesized,
+            entry,
         });
         match bytes.get(i)? {
             b',' => i += 1,
@@ -484,6 +515,16 @@ static QUEUE_EXPLICIT: LazyLock<Regex> = LazyLock::new(|| {
 static PREDICTION_SETTINGS: LazyLock<Regex> =
     LazyLock::new(|| re(r#"(?P<gate>\(0,ID\.ID\)\("4290031608"\))"#));
 
+/// The "Show predictions" row of app 26.1201 and later: an atom that reads
+/// the gate, then the availability query (`cumberbatch-availability`, defined
+/// just before it).
+static PREDICTION_SETTINGS_ATOM: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"\(ID,\{get:(?P<g>ID)\}\)=>\{if\(!(?P<gate>(?P<g2>ID)\("search"===ID\?ID\.ID:ID\.ID,"4290031608"\))\)return null;"#,
+        r#"let\{data:(?P<d>ID),isError:(?P<e>ID)\}=(?P<g3>ID)\((?P<q>ID)\);return!0!==(?P<d2>ID)\|\|(?P<e2>ID)\?null:ID\}"#,
+    ))
+});
+
 static PREDICTION_LIVE: LazyLock<Regex> =
     LazyLock::new(|| re(r#"(?P<gate>\(0,ID\.ID\)\(ID,"4290031608"\))"#));
 
@@ -495,13 +536,19 @@ static PREDICTION_COMPOSER: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static PREDICTION_SERVICES: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"setAppServices:function\((?P<a>ID)\)\{(?P<gate>(?P<o>ID)=(?P<a2>ID))\}"#)
+    re(concat!(
+        r#"\(0,(?P<m>ID)\.setAppHost\)\(\(0,ID\.ID\)\(ID\)\),"#,
+        r#"\(0,(?P<m2>ID)\.setAppServices\)\((?P<gate>await (?P<m3>ID)\.appHost\.services)\)"#,
+    ))
 });
 
+/// The client's message dispatcher is `dispatchMessage` up to app 26.1204,
+/// `transport` from 26.1209 on (the same parameter, `null` when the client
+/// cannot send).
 static PREDICTION_CLIENT: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
         r#"constructor\((?P<h>ID),(?P<d>ID)=null,(?P<u>ID)=!1,(?P<r>ID)=\(\)=>void 0,(?P<i>ID)\)\{"#,
-        r#"(?P<gate>this\.hostId=(?P<h2>ID),this\.dispatchMessage=(?P<d2>ID),this\.useHostRequestScheduler=(?P<u2>ID),"#,
+        r#"(?P<gate>this\.hostId=(?P<h2>ID),this\.(?:dispatchMessage|transport)=(?P<d2>ID),this\.useHostRequestScheduler=(?P<u2>ID),"#,
         r#"this\.getThreadAccess=(?P<r2>ID),this\.getRequestRejection=(?P<i2>ID))\}"#,
     ))
 });
@@ -543,6 +590,26 @@ fn declared_before(window: &str, at: usize, name: &str) -> bool {
     ))
     .expect("valid")
     .is_match(head)
+}
+
+/// The atom `query` read by the settings row is the predictions' availability
+/// query, defined shortly before `at`: `query=(0,x.y)(...)` whose body starts
+/// with the `cumberbatch-availability` key and asks the app's prediction
+/// service (`isEnabledByRemoteConfig`).
+fn availability_query_before(window: &str, at: usize, query: &str) -> bool {
+    let head = &window[..at];
+    let definition = Regex::new(&format!(
+        r"[,;{{]{}=\(0,{ID}\.{ID}\)\(",
+        regex::escape(query)
+    ))
+    .expect("valid");
+    let Some(def) = definition.find_iter(head).last() else {
+        return false;
+    };
+    let body = &head[def.start()..];
+    body.find("queryKey:[\"cumberbatch-availability\",")
+        .is_some_and(|key| key < 300)
+        && body.contains(".isEnabledByRemoteConfig()")
 }
 
 fn distinct(names: &[&str]) -> bool {
@@ -648,6 +715,22 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             replace: |c, _, _| Some(format!("({}||{})", &c["gate"], force_gate())),
         },
         Rule {
+            kind: GateKind::PredictionSettings,
+            anchor: PREDICTION_GATE_ARG,
+            before: 1500,
+            after: 200,
+            regex: &PREDICTION_SETTINGS_ATOM,
+            accept: |c, window, at| {
+                c["g"] == c["g2"]
+                    && c["g"] == c["g3"]
+                    && c["d"] == c["d2"]
+                    && c["e"] == c["e2"]
+                    && distinct(&[&c["g"], &c["d"], &c["e"], &c["q"]])
+                    && availability_query_before(window, at, &c["q"])
+            },
+            replace: |c, _, _| Some(format!("({}||{})", &c["gate"], force_gate())),
+        },
+        Rule {
             kind: GateKind::PredictionLive,
             anchor: PREDICTION_GATE_ARG,
             before: 900,
@@ -674,19 +757,20 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             kind: GateKind::PredictionServices,
             anchor: SERVICES_ANCHOR,
             before: 200,
-            after: 60,
+            after: 200,
             regex: &PREDICTION_SERVICES,
             accept: |c, window, at| {
-                c["a"] == c["a2"]
-                    && c["a"] != c["o"]
-                    && window[..at].contains("appServices:()=>")
-                    && window[..at].contains(&format!("appServices:()=>{}", &c["o"]))
+                let m = &c["m"];
+                m == &c["m2"]
+                    && m == &c["m3"]
+                    && declared_before(window, at, m)
+                    && window[..at].contains("async function")
+                    && window[at..].contains(&format!("{m}.appServices."))
             },
             replace: |c, _, _| {
                 Some(format!(
-                    "{o}=globalThis.__superbaSpeedMenu?.services?.({a})??{a}",
-                    o = &c["o"],
-                    a = &c["a"]
+                    "(s=>globalThis.__superbaSpeedMenu?.services?.(s)??s)({})",
+                    &c["gate"]
                 ))
             },
         },
@@ -817,7 +901,9 @@ fn apply(source: &str, hits: &[Hit]) -> Option<String> {
 /// A module that ships in several chunks is minified separately in each (its
 /// local names differ), so each distinct source is a variant with its own
 /// patched copy. Every variant of a module must hold the same gates, and each
-/// gate must be in exactly one module. The speed-menu gates go together (one
+/// gate must be in exactly one module, which no entry chunk's own table holds
+/// (the runtime reads that table without assigning it, so a copy there would
+/// run unpatched). The speed-menu gates go together (one
 /// problem drops all four); each prediction check stands on its own. A module
 /// holding gates of both sets is not used for the predictions. There is no
 /// plan when nothing at all can be patched.
@@ -848,10 +934,12 @@ pub fn plan_from_chunks<'a>(
                 continue;
             }
             let variants = found.entry(f.id()).or_default();
-            if variants
-                .iter()
-                .any(|(original, _)| original.source == f.source)
+            if let Some((original, _)) = variants
+                .iter_mut()
+                .find(|(original, _)| original.source == f.source)
             {
+                // The same copy in an entry chunk is not swapped there either.
+                original.entry |= f.entry;
                 continue;
             }
             let hits = factory_hits(f.source);
@@ -877,6 +965,12 @@ pub fn plan_from_chunks<'a>(
                 problems.entry(*k).or_insert_with(|| why.clone());
             }
         };
+        if variants.iter().any(|(original, _)| original.entry) {
+            // The runtime reads an entry chunk's own table without assigning
+            // it, so this copy would run unpatched.
+            fail(&all, format!("module {id} is in an entry chunk"));
+            continue;
+        }
         let first = kinds(&variants[0].1);
         if variants.iter().any(|(_, hits)| kinds(hits) != first) {
             fail(&all, format!("module {id}: copies differ in gates"));
@@ -1342,10 +1436,13 @@ mod tests {
     const SETTINGS_1106: &str = r#"KM95(e,t,n){n.d(t,{},{$:function(){let e,t,a,c=(0,r.c)(17),u=(0,g.gh)(L.u);c[0]===Symbol.for("react.memo_cache_sentinel")?(e=(0,H.W)(),c[0]=e):e=c[0];let h=e.enabled,p=(0,F.iK)(h),m=(0,G.Zj)("4290031608"),f=Y.appServices.cumberbatch,y=(0,g.Ul)(q.chatGptAuthenticatedAccountId$),b=(0,g.Ul)(q.o8);c[1]!==y||c[2]!==b?(t=["cumberbatch-availability",y,b],c[1]=y,c[2]=b,c[3]=t):t=c[3],c[4]!==y||c[5]!==m||c[6]!==u||c[7]!==b?(a=m?async e=>{let{signal:t}=e;if(null!=f)return f.isEnabledByRemoteConfig();return!1}:V.hT,c[8]=a):a=c[8];return!m?null:a}})}"#;
     const LIVE_1106: &str = r#"J8Ro(e,t,n){n.d(t,{},{L:async function(e,t,n,a){let s=q.appServices?.cumberbatch;if(!(null==s||null!=n.automationKind||(0,i.ZJQ)(n.hostId))&&a()&&(0,e$.ie)(e,"4290031608"))try{let i={stack:[],error:void 0,hasError:!1};try{let o=(0,r.mS)(i,await t.getCachedConversationMetadata(n.conversationId),!1);if(!a()||!(0,e$.ie)(e,"4290031608")||o?.streamRole?.role!=="owner"||o.ephemeral||o.sideConversation&&!(0,e$.ie)(e,"1248574746")||(0,tf.N)(o.threadStartKind,o.threadSource)||e.get(tm.D0,n.conversationId)||o.latestTurnId!==n.turnId)return;let l={hostId:n.hostId,threadId:n.conversationId,latestTurnId:n.turnId},u=e.get(G.chatGptAuthenticatedAccountId$),d=e.get(G.o8),c={...l,generationTrigger:"live"},p=(0,r.mS)(i,new th.AX(t=>{a()&&(0,tg.wq)({scope:e,target:c,ineligibility:t})}),!1),h=e.get(t_.S8),f=await (0,ey.P)(s.requestUserMessagePrediction(c,p))}finally{}}catch(e){}}})}"#;
     const COMPOSER_1106: &str = r#"dlg1(e,t,n){var o=n("zTeN"),l=n("eEqo"),s=n("GaA7"),c=n("OWtl"),u=n("RxZZ"),m=n("OMIV");let p=(0,n("Nwp9").m3)("cumberbatch-has-accepted-prediction-1",!1),h=(0,o.un)(c.u,({get:e})=>e(m.JW,"4290031608")&&(0,u.CN)(e,(0,l.W)().enabled)&&null!=s.appServices.cumberbatch),f=(0,o.vP)(d.PR,()=>null);n.d(t,{},{k:h,p})}"#;
-    // The module of `appServices` (two chunks ship it, minified differently)
-    // and the renderer's app-server request client.
+    // The module of `appServices` (two chunks ship it, minified differently;
+    // not patched since plan version 4), the window's start-up module that
+    // stores them (app 26.1111, cut down) and the renderer's app-server
+    // request client.
     const SERVICES_1106: &str = r#"GaA7(e,t,r){let n,i;r.r(t),r.d(t,{appHost:()=>n,appServices:()=>i},{setAppHost:function(e){n=e},setAppServices:function(e){i=e}})}"#;
     const SERVICES_1106_B: &str = r#"GaA7(e,p,s){let t,o;s.r(p),s.d(p,{appHost:()=>t,appServices:()=>o},{setAppHost:function(e){t=e},setAppServices:function(e){o=e}})}"#;
+    const START_1111: &str = r#"wRZ2(e,t,n){let r;n.d(t,{Y:()=>ee});var a=n("PfPw"),s=n("xS4d"),Q=n("ay3C"),J=n("GaA7");let X={};async function ee(){(0,J.setAppHost)((0,Q.o)(X)),(0,J.setAppServices)(await J.appHost.services),await (0,s.y5)(J.appServices.remoteConnections);let e=await J.appServices.executionHosts?.getDefaultHost();(0,a.GN)(e)}}"#;
     const CLIENT_1106: &str = r#"XyZ1(e,t,n){var A=n("aa"),E=n("bb");class F{hostId;dispatchMessage;useHostRequestScheduler;getThreadAccess;getRequestRejection;requestClientId=(0,A.A)();appServerVersion=null;requestLifecycleListeners=new Set;requestPromises=new Map;sendConfigReadRequestMemoized=E()((e,t,n)=>this.enqueueRequest("config/read",t,n,void 0,e).finally(()=>{this.pendingConfigReadRequests.delete(e)}),{promise:!0,normalizer:([e])=>e});constructor(e,t=null,n=!1,r=()=>void 0,i){this.hostId=e,this.dispatchMessage=t,this.useHostRequestScheduler=n,this.getThreadAccess=r,this.getRequestRejection=i}setAppServerVersion(e){this.appServerVersion=e}}n.d(t,{},{F:()=>F})}"#;
     const CLOUD_1106: &str = r#"hXZ5(e,t,o){var g=o("OMIV");let y=(0,r.un)(h.u,({get:e})=>e(g.JW,"4290031608")&&(0,f.CN)(e,(0,u.W)().enabled)),b=1;o.d(t,{x:()=>y})}"#;
 
@@ -1375,7 +1472,7 @@ mod tests {
     #[test]
     fn forces_the_prediction_gate_at_its_three_checks() {
         let a = chunk(&[UI, REQ, SETTINGS_1106, SERVICES_1106]);
-        let b = chunk(&[QUEUE, LIVE_1106, CLOUD_1106, CLIENT_1106]);
+        let b = chunk(&[QUEUE, LIVE_1106, CLOUD_1106, CLIENT_1106, START_1111]);
         let c = chunk(&[COMPOSER_1106, SERVICES_1106_B]);
         let plan = plan_from_chunks([
             ("a.js", a.as_str()),
@@ -1388,30 +1485,19 @@ mod tests {
         assert_eq!(
             m.keys().copied().collect::<Vec<_>>(),
             [
-                "GaA7", "J8Ro", "KM95", "XyZ1", "aB12", "cD34", "dlg1", "eF56"
+                "J8Ro", "KM95", "XyZ1", "aB12", "cD34", "dlg1", "eF56", "wRZ2"
             ],
-            "the cloud check (hXZ5) is not patched"
+            "the cloud check (hXZ5) and the setter module (GaA7) are not patched"
         );
         assert_eq!(m["KM95"].gates, [GateKind::PredictionSettings]);
-        // Both copies of the services module are patched.
-        let services: Vec<&str> = plan
-            .modules
-            .iter()
-            .filter(|m| m.id == "GaA7")
-            .map(|m| m.source.as_str())
-            .collect();
-        assert_eq!(services.len(), 2);
+        // The start-up call stores the services through Superba's proxy.
+        assert_eq!(m["wRZ2"].gates, [GateKind::PredictionServices]);
         assert!(
-            services.iter().any(|s| s.contains(
-                "setAppServices:function(e){i=globalThis.__superbaSpeedMenu?.services?.(e)??e}"
-            )),
-            "{services:?}"
-        );
-        assert!(
-            services.iter().any(|s| s.contains(
-                "setAppServices:function(e){o=globalThis.__superbaSpeedMenu?.services?.(e)??e}"
-            )),
-            "{services:?}"
+            m["wRZ2"].source.contains(
+                "(0,J.setAppHost)((0,Q.o)(X)),(0,J.setAppServices)((s=>globalThis.__superbaSpeedMenu?.services?.(s)??s)(await J.appHost.services)),await (0,s.y5)(J.appServices.remoteConnections);"
+            ),
+            "{}",
+            m["wRZ2"].source
         );
         assert!(m["XyZ1"].source.contains(
             "this.getRequestRejection=i,globalThis.__superbaSpeedMenu?.client?.(this)}setAppServerVersion("
@@ -1465,7 +1551,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             by_id(&predictions).keys().copied().collect::<Vec<_>>(),
-            ["GaA7", "J8Ro", "KM95", "XyZ1", "dlg1"]
+            ["J8Ro", "KM95", "XyZ1", "dlg1", "wRZ2"]
         );
         assert_eq!(speed.settle_ids(), ["aB12", "cD34", "eF56"]);
         assert_eq!(predictions.settle_ids(), ["J8Ro"]);
@@ -1478,12 +1564,12 @@ mod tests {
     #[test]
     fn the_1103_copies_match_too() {
         let [settings, live, composer] = v1103();
-        let text = chunk(&[&settings, &live, &composer, SERVICES_1106, CLIENT_1106]);
+        let text = chunk(&[&settings, &live, &composer, START_1111, CLIENT_1106]);
         let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
         let m = by_id(&plan);
         assert_eq!(
             m.keys().copied().collect::<Vec<_>>(),
-            ["GaA7", "J8Ro", "XyZ1", "dlg1", "pqJp"]
+            ["J8Ro", "XyZ1", "dlg1", "pqJp", "wRZ2"]
         );
         assert!(
             m["pqJp"]
@@ -1521,7 +1607,7 @@ mod tests {
             QUEUE,
             SETTINGS_1106,
             COMPOSER_1106,
-            SERVICES_1106,
+            START_1111,
             CLIENT_1106,
         ]);
         let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
@@ -1557,9 +1643,9 @@ mod tests {
     fn the_service_and_the_client_go_together() {
         // Without the client the service swap is left out too, and the other
         // way round.
-        let text = chunk(&[SETTINGS_1106, SERVICES_1106]);
+        let text = chunk(&[SETTINGS_1106, START_1111]);
         let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
-        assert!(!by_id(&plan).contains_key("GaA7"));
+        assert!(!by_id(&plan).contains_key("wRZ2"));
         assert!(
             plan.skipped[&PatchSet::Predictions].ends_with(
                 "prediction_services: needs prediction_client, prediction_client: 0 matches"
@@ -1582,9 +1668,33 @@ mod tests {
             "this.useHostRequestScheduler=n",
             "this.useHostRequestScheduler=r",
         );
-        let text = chunk(&[SETTINGS_1106, SERVICES_1106, &other]);
+        let text = chunk(&[SETTINGS_1106, START_1111, &other]);
         let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
-        assert!(!by_id(&plan).contains_key("XyZ1") && !by_id(&plan).contains_key("GaA7"));
+        assert!(!by_id(&plan).contains_key("XyZ1") && !by_id(&plan).contains_key("wRZ2"));
+        // Services stored by another module than the one read, or by one the
+        // module does not import: not the start-up call.
+        for other in [
+            START_1111.replace(
+                "(0,J.setAppServices)(await J.appHost",
+                "(0,J.setAppServices)(await Q.appHost",
+            ),
+            START_1111.replace("J=n(\"GaA7\")", "K=n(\"GaA7\")"),
+            START_1111.replace("J.appServices.", "Q.appServices."),
+        ] {
+            let text = chunk(&[SETTINGS_1106, &other, CLIENT_1106]);
+            let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+            assert!(
+                !by_id(&plan).contains_key("wRZ2") && !by_id(&plan).contains_key("XyZ1"),
+                "{other}"
+            );
+            assert!(
+                plan.skipped[&PatchSet::Predictions].contains(
+                    "prediction_services: 0 matches, prediction_client: needs prediction_services"
+                ),
+                "{:?}",
+                plan.skipped
+            );
+        }
     }
 
     #[test]
@@ -1614,6 +1724,238 @@ mod tests {
         assert!(
             plan.skipped[&PatchSet::Predictions]
                 .starts_with("module aB12: prediction_settings shares it with the speed menu"),
+            "{:?}",
+            plan.skipped
+        );
+    }
+
+    // App 26.1209 (Linux 26.1209.21633), cut down. The entry chunk holds its
+    // own module table, now with the `appServices` setter (`GaA7`), and the
+    // runtime that registers the other chunks' modules.
+    const ENTRY_1209: &str = r#"var e,a,c,d,i={E7Ps(e,a,c){c.d(a,{},{h5:function(e){return`opening:${e}`}})},GaA7(e,a,c){let d,f;c.r(a),c.d(a,{appHost:()=>d,appServices:()=>f},{setAppHost:function(e){d=e},setAppServices:function(e){f=e}})},TpZC(e,a,c){var d=c("WFY2");c.d(a,{},{r:function(e){null!=e&&Promise.resolve(e).catch(e=>{d.v.warning("Desktop action failed",{safe:{},sensitive:{error:e}})})}})}},l={};function u(e){var a=l[e];if(void 0!==a)return a.exports;var c=l[e]={id:e,exports:{}};return i[e].call(c.exports,c,c.exports,u),c.exports}u.m=i,d=e=>{var a,f=e.__webpack_modules__;for(a in f)u.o(f,a)&&(u.m[a]=f[a])};"#;
+    // The window's start-up module (`mTGU`, parenthesized): the only
+    // `setAppServices` call.
+    const START_1209: &str = r#"mTGU:(function(e,t,n){let r,ew={};n.d(t,{Y:()=>eR});var p=n("izap"),s=n("xS4d"),eP=n("ay3C"),eO=n("GaA7");async function eR(){var e;(0,p.x_)(),(0,eO.setAppHost)((0,eP.o)(ew)),(0,eO.setAppServices)(await eO.appHost.services),null!=(e=eO.appServices.applicationMenu)&&(window.showNativeContextMenu=async(t,n)=>({id:(await e.showContextMenu(t,n)).id})),await (0,s.y5)(eO.appServices.remoteConnections)}})"#;
+    // The requirements helper, an exported function of its own module since
+    // 26.1201 (`G4w3`).
+    const REQ_1209: &str = r#"G4w3(e,r,t){var o=t("eWgO"),n=t("mGK9"),i=t("B81s");t.d(r,{},{q:async function(e,r){let t=await (0,n.s)(e,r);if("chatgpt"!==t&&"personalAccessToken"!==t&&"amazonBedrock"!==t)return null;let a=await (0,i.Wr)(e,r,{priority:"critical"});return e.query.setData(i.b9,{authMethod:t,hostId:r},a),(0,o.W6)(a)}})}"#;
+    // The "Show predictions" row since 26.1201 (`SrY2`): an atom reads the
+    // gate, then the availability query defined before it.
+    const SETTINGS_1209: &str = r#"SrY2(e,t,s){s.d(t,{e:()=>f});var a=s("fo2r"),i=s("SPnB"),r=s("GaA7"),o=s("OWtl"),d=s("OMIV"),c=s("jBHQ"),g=s("Kwur");let h={section:"general-settings",id:"general-show-predictions"},m=(0,a.RD)(o.u,({get:e,scope:t})=>{let s=e(i.chatGptAuthenticatedAccountId$),a=e(i.o8);return{queryKey:["cumberbatch-availability",s,a],queryFn:async({signal:e})=>null!=r.appServices.cumberbatch?r.appServices.cumberbatch.isEnabledByRemoteConfig():null!=s&&null!=a&&(await t.queryClient.fetchQuery({queryKey:["cloud-composer-prediction-config",s,a],queryFn:()=>g.Request.safeGet("/wham/predictions/config",{signal:e})})).is_enabled,staleTime:0,retry:!1}}),f=(0,a.i1)(o.u,(e,{get:t})=>{if(!t("search"===e?c.P:d.JW,"4290031608"))return null;let{data:s,isError:a}=t(m);return!0!==s||a?null:h})}"#;
+
+    /// The settings row as another chunk of 26.1201 minifies it.
+    fn settings_1201() -> String {
+        SETTINGS_1209
+            .replace("m=(0,a.RD)", "p=(0,a.RD)")
+            .replace("t(\"search\"===e?c.P:d.JW", "t(\"search\"===e?d.P:c.JW")
+            .replace(
+                "let{data:s,isError:a}=t(m);return!0!==s||a?",
+                "let{data:n,isError:l}=t(p);return!0!==n||l?",
+            )
+    }
+
+    /// The client of 26.1209: its dispatcher is `transport`.
+    fn client_1209() -> String {
+        let (client, _) = parenthesized(
+            &CLIENT_1106
+                .replacen("XyZ1", "x2vX", 1)
+                .replace("hostId;dispatchMessage;", "hostId;transport;")
+                .replace("this.dispatchMessage=t", "this.transport=t"),
+        );
+        client
+    }
+
+    /// The live check of 26.1209 (one more condition before the gate).
+    fn live_1209() -> String {
+        LIVE_1106.replacen("J8Ro", "JWXt", 1).replace(
+            "if(!(null==s||null!=n.automationKind",
+            "if(!(null==s||\"failed\"===n.status||null!=n.automationKind",
+        )
+    }
+
+    #[test]
+    fn splits_entry_chunk_tables() {
+        let text = "var e,a,c,i={E7Ps(e,a,c){c.d(a,{},{h5:function(e){return`}${e}`}})},\"x-1\":(function(e){return\"}\"}),12(e){}},l={};function u(e){return i[e].call()}u.m=i;";
+        let f = chunk_factories(text).unwrap();
+        assert_eq!(
+            f.iter()
+                .map(|f| (f.key, f.source, f.in_entry_table()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "E7Ps",
+                    "E7Ps(e,a,c){c.d(a,{},{h5:function(e){return`}${e}`}})}",
+                    true
+                ),
+                ("\"x-1\"", "function(e){return\"}\"}", true),
+                ("12", "12(e){}", true),
+            ]
+        );
+        let f = chunk_factories(ENTRY_1209).unwrap();
+        assert_eq!(
+            f.iter().map(|f| f.key).collect::<Vec<_>>(),
+            ["E7Ps", "GaA7", "TpZC"]
+        );
+        // Other chunks' tables are registered by assignment.
+        assert!(!chunk_factories(&chunk(&["aa(e){}"])).unwrap()[0].in_entry_table());
+        // Other first statements are no module table.
+        for other in [
+            "let e,i={aa(e){}};",
+            "!function(){var e,i={aa(e){}}}();",
+            "var e=1,i={aa(e){}};",
+            "x();var e,i={aa(e){}};",
+        ] {
+            assert_eq!(chunk_factories(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn plans_the_1209_shapes() {
+        // The queue gates read as in 26.1120.
+        let queue = QUEUE_1120.replacen("Q4vP", "Euaq", 1);
+        let main = chunk(&[&queue, &live_1209(), &client_1209(), START_1209]);
+        let ui = chunk(&[&UI.replace("aB12", "ipV4"), SETTINGS_1209]);
+        let more = chunk(&[REQ_1209, COMPOSER_1106, &settings_1201()]);
+        let plan = plan_from_chunks([
+            ("webview/assets/348410.f9b642d3b6.js", ENTRY_1209),
+            ("webview/assets/async/448563.js", main.as_str()),
+            ("webview/assets/async/118736.js", ui.as_str()),
+            ("webview/assets/async/333098.js", more.as_str()),
+        ])
+        .unwrap();
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        let m = by_id(&plan);
+        assert_eq!(
+            m.keys().copied().collect::<Vec<_>>(),
+            [
+                "Euaq", "G4w3", "JWXt", "SrY2", "dlg1", "ipV4", "mTGU", "x2vX"
+            ],
+            "nothing of the entry chunk"
+        );
+        assert!(m["G4w3"].source.contains(r#"if("chatgpt"!==t&&"personalAccessToken"!==t&&"amazonBedrock"!==t&&!(globalThis.__superbaSpeedMenu?.allow?.(r,t)===!0))return null;"#), "{}", m["G4w3"].source);
+        assert_eq!(
+            m["Euaq"].gates,
+            [GateKind::QueueDefault, GateKind::QueueExplicit]
+        );
+        // Both copies of the settings row, each with its own names.
+        let settings: Vec<&PatchedModule> =
+            plan.modules.iter().filter(|m| m.id == "SrY2").collect();
+        assert_eq!(settings.len(), 2);
+        assert!(settings[0].source.contains(&format!(
+            "(e,{{get:t}})=>{{if(!(t(\"search\"===e?c.P:d.JW,\"4290031608\"){FORCED})return null;let{{data:s,isError:a}}=t(m);"
+        )), "{}", settings[0].source);
+        assert!(settings[1].source.contains(&format!(
+            "(e,{{get:t}})=>{{if(!(t(\"search\"===e?d.P:c.JW,\"4290031608\"){FORCED})return null;let{{data:n,isError:l}}=t(p);"
+        )), "{}", settings[1].source);
+        assert_eq!(m["JWXt"].source.matches(FORCED).count(), 2);
+        let start = &m["mTGU"].source;
+        assert!(
+            start.starts_with("mTGU:(function(e,t,n){") && start.ends_with("}})"),
+            "{start}"
+        );
+        assert!(start.contains(
+            "(0,eO.setAppHost)((0,eP.o)(ew)),(0,eO.setAppServices)((s=>globalThis.__superbaSpeedMenu?.services?.(s)??s)(await eO.appHost.services)),null!=(e=eO.appServices.applicationMenu)"
+        ), "{start}");
+        assert!(m["x2vX"].source.contains(
+            "this.hostId=e,this.transport=t,this.useHostRequestScheduler=n,this.getThreadAccess=r,this.getRequestRejection=i,globalThis.__superbaSpeedMenu?.client?.(this)}"
+        ), "{}", m["x2vX"].source);
+        let script = super::super::document_script(&plan);
+        assert!(
+            script.contains("{mTGU:(function(e,t,n){let r,ew={};"),
+            "{script}"
+        );
+    }
+
+    #[test]
+    fn a_gate_in_an_entry_chunk_is_not_patched() {
+        let entry = |modules: &[&str]| {
+            format!(
+                "var e,a,i={{{}}},l={{}};function u(e){{return i[e].call()}}u.m=i,a=e=>e.__webpack_modules__;",
+                modules.join(",")
+            )
+        };
+        let rest = chunk(&[REQ, QUEUE, SETTINGS_1106]);
+        let renamed = UI.replace("hh", "kk");
+        // In the entry chunk only, in both (the same source, listed first or
+        // second) or minified differently: the speed menu is not patched,
+        // the predictions are.
+        let only = entry(&[UI]);
+        let async_ui = chunk(&[UI]);
+        let other_ui = entry(&[&renamed]);
+        for chunks in [
+            vec![only.as_str()],
+            vec![async_ui.as_str(), only.as_str()],
+            vec![only.as_str(), async_ui.as_str()],
+            vec![async_ui.as_str(), other_ui.as_str()],
+        ] {
+            let mut all: Vec<(&str, &str)> =
+                chunks.iter().map(|c| ("webview/assets/1.js", *c)).collect();
+            all.push(("webview/assets/async/2.js", rest.as_str()));
+            let plan = plan_from_chunks(all).unwrap();
+            let m = by_id(&plan);
+            assert_eq!(
+                plan.skipped[&PatchSet::SpeedMenu],
+                "module aB12 is in an entry chunk"
+            );
+            assert!(!m.contains_key("aB12") && !m.contains_key("cD34") && !m.contains_key("eF56"));
+            assert!(m.contains_key("KM95"));
+        }
+        // A prediction check there leaves the others.
+        let text = entry(&[COMPOSER_1106]);
+        let rest = chunk(&[SETTINGS_1106, &live_1209()]);
+        let plan = plan_from_chunks([
+            ("webview/assets/1.js", text.as_str()),
+            ("webview/assets/async/2.js", rest.as_str()),
+        ])
+        .unwrap();
+        assert_eq!(
+            by_id(&plan).keys().copied().collect::<Vec<_>>(),
+            ["JWXt", "KM95"]
+        );
+        assert!(
+            plan.skipped[&PatchSet::Predictions].starts_with("module dlg1 is in an entry chunk"),
+            "{:?}",
+            plan.skipped
+        );
+        // An entry chunk with a gate that cannot be split: no plan.
+        let broken = entry(&[UI, "aa:(function(e){}"]);
+        assert_eq!(
+            plan_from_chunks([("webview/assets/1.js", broken.as_str())])
+                .unwrap_err()
+                .reason,
+            "cannot split webview/assets/1.js"
+        );
+    }
+
+    #[test]
+    fn the_settings_row_reads_the_availability_query() {
+        for other in [
+            // Another atom than the availability query.
+            SETTINGS_1209.replace("=t(m);return", "=t(h);return"),
+            // Another query.
+            SETTINGS_1209.replace("\"cumberbatch-availability\"", "\"other\""),
+            // Not the app's prediction service.
+            SETTINGS_1209.replace(".isEnabledByRemoteConfig()", ".isEnabled()"),
+            // Another getter.
+            SETTINGS_1209.replace("if(!t(\"search\"", "if(!x(\"search\""),
+            // Another result.
+            SETTINGS_1209.replace("return!0!==s||a?", "return!0!==a||s?"),
+        ] {
+            let text = chunk(&[&other, COMPOSER_1106]);
+            let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+            assert!(!by_id(&plan).contains_key("SrY2"), "{other}");
+            assert!(
+                plan.skipped[&PatchSet::Predictions].starts_with("prediction_settings: 0 matches"),
+                "{:?}",
+                plan.skipped
+            );
+        }
+        // Both forms of the row in one bundle: two modules, none patched.
+        let text = chunk(&[SETTINGS_1106, SETTINGS_1209, COMPOSER_1106]);
+        let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+        assert_eq!(by_id(&plan).keys().copied().collect::<Vec<_>>(), ["dlg1"]);
+        assert!(
+            plan.skipped[&PatchSet::Predictions].starts_with("prediction_settings: 2 matches"),
             "{:?}",
             plan.skipped
         );

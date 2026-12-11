@@ -32,7 +32,7 @@
     allowed: 0,
     forced: 0,
     // Superba's own composer predictions (see `predictionService`).
-    predictions: { clients: 0, original: 0, requested: 0, suggested: 0, abstained: 0, failed: 0, last: null },
+    predictions: { services: 0, clients: 0, original: 0, requested: 0, suggested: 0, abstained: 0, failed: 0, last: null },
   };
   const clients = new Map();
   const api = Object.freeze({
@@ -53,23 +53,25 @@
       return ok;
     },
     // The renderer's app-server request client of a host (one per host; the
-    // latest one that can send wins).
+    // latest one that can send wins). Its message dispatcher is
+    // `dispatchMessage` up to app 26.1204, `transport` from 26.1209 on.
     client(c) {
       try {
-        if (c && typeof c.hostId === "string" && c.dispatchMessage != null && typeof c.sendRequest === "function") {
+        if (c && typeof c.hostId === "string" && (c.dispatchMessage ?? c.transport) != null && typeof c.sendRequest === "function") {
           clients.set(c.hostId, c);
           state.predictions.clients = clients.size;
         }
       } catch { /* never break the app */ }
     },
-    // The renderer's `appServices`: the same object, with Superba's
-    // prediction service in front of the app's `cumberbatch`.
+    // The renderer's `appServices` as the window's start-up code stores them:
+    // the same object, with Superba's prediction service in front of the
+    // app's `cumberbatch`.
     services(s) {
       if (s == null || (typeof s !== "object" && typeof s !== "function")) return s;
       let base;
       let wrapped;
       try {
-        return new Proxy(s, {
+        const proxy = new Proxy(s, {
           get(target, key, receiver) {
             const value = Reflect.get(target, key, receiver);
             if (key !== "cumberbatch" || value == null) return value;
@@ -82,6 +84,8 @@
             return wrapped;
           },
         });
+        state.predictions.services += 1;
+        return proxy;
       } catch {
         return s;
       }

@@ -179,9 +179,53 @@ pub const RENDERER_URL_EXCLUDES: &[&str] = &["initialRoute=/avatar-overlay", "qu
 /// Response header set by the Krill edge when it intercepts a path (empty 200).
 pub const EDGE_BLOCK_HEADER: &str = "l-block";
 
+/// `initialRoute` values of renderer pages that are NOT the main window.
+const NON_MAIN_ROUTES: &[&str] = &["/avatar-overlay"];
+
 /// True if a CDP target URL is the app's main renderer page.
 pub fn is_main_renderer_url(url: &str) -> bool {
-    url.starts_with(RENDERER_URL_PREFIX) && !RENDERER_URL_EXCLUDES.iter().any(|x| url.contains(x))
+    url.starts_with(RENDERER_URL_PREFIX)
+        && !RENDERER_URL_EXCLUDES.iter().any(|x| url.contains(x))
+        && !renderer_initial_route(url)
+            .is_some_and(|r| NON_MAIN_ROUTES.iter().any(|n| r.starts_with(n)))
+}
+
+/// The `initialRoute` query parameter of a renderer URL, percent-decoded (the
+/// app builds it with `URLSearchParams`, so `/` arrives as `%2F`); `None`
+/// without one. The app's primary window has none (since ChatGPT 26.1201 it
+/// opens as `index.html?restoreLastRoute=1`); windows opened for a route, such
+/// as the pet overlay, have one.
+pub fn renderer_initial_route(url: &str) -> Option<String> {
+    let before_hash = url.split('#').next().unwrap_or_default();
+    let (_, query) = before_hash.split_once('?')?;
+    let value = query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("initialRoute="))?;
+    Some(percent_decode(value))
+}
+
+/// Decode `%XX` escapes and `+` (a form-encoded space); malformed escapes stay
+/// as they are.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'%'
+            && let Some(hex) = bytes
+                .get(i + 1..i + 3)
+                .filter(|h| h.iter().all(u8::is_ascii_hexdigit))
+            && let Ok(v) = u8::from_str_radix(&String::from_utf8_lossy(hex), 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(if b == b'+' { b' ' } else { b });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// JavaScript to evaluate in the main renderer to restart an app-server.

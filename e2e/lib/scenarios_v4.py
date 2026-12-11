@@ -38,8 +38,15 @@ COMPOSER_JS = f"(() => {{ const e = {EDITOR}; return e ? e.innerText : null; }})
 FOCUS_JS = (f"(() => {{ const e = {EDITOR}; if (!e) return false; e.focus();"
             " return document.activeElement === e || e.contains(document.activeElement); })()")
 STATE_JS = "JSON.stringify(globalThis.__superbaSpeedMenu?.state ?? null)"
-# The prediction modules of app 26.1103 / 26.1106 (speedmenu plan tests).
-PREDICTION_MODULES = ("GaA7", "dlg1", "x2vX")
+# Prediction modules whose ids stay from app 26.1103 to 26.1209 (speedmenu plan
+# tests); the services swap is in the window's start-up module, whose id
+# changes, so it is checked by its count in the page state.
+PREDICTION_MODULES = ("dlg1", "x2vX")
+
+
+def prediction_patched(st):
+    return (all(m in (st.get("patched") or {}) for m in PREDICTION_MODULES)
+            and (st.get("predictions") or {}).get("services", 0) >= 1)
 
 
 def page_state(run):
@@ -167,11 +174,13 @@ def _s24(run, c):
     c.ok(res["rc"] == 0 and main1 != main0, f"spb {' '.join(args)}: the app opened by Superba in API-key mode (main {main1}) [{res['log']}]")
     onboarding(run, c)
     try:
-        st = infra.wait_for("the prediction modules patched", lambda: (lambda s: s if all(m in (s.get("patched") or {}) for m in PREDICTION_MODULES) else None)(page_state(run)), 60)
+        st = infra.wait_for("the prediction modules patched", lambda: (lambda s: s if prediction_patched(s) else None)(page_state(run)), 60)
     except TimeoutError:
         st = page_state(run)
-    c.ok(all(m in (st.get("patched") or {}) for m in PREDICTION_MODULES) and (st.get("predictions") or {}).get("clients", 0) >= 1,
-         f"page patches: {json.dumps(st.get('patched'))}, app-server clients registered: {(st.get('predictions') or {}).get('clients')}")
+    pr = st.get("predictions") or {}
+    c.ok(prediction_patched(st) and pr.get("clients", 0) >= 1,
+         f"page patches: {json.dumps(st.get('patched'))}, services swapped: {pr.get('services')}, "
+         f"app-server clients registered: {pr.get('clients')}")
     prediction_round(run, c, "apikey", "E2E-PR1")
 
     r = spb_stream(run, "router", "install", "--member", "pred", label="s24-router-install")
