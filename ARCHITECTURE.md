@@ -308,7 +308,7 @@ Superba data dir (`SUPERBA_DATA_DIR` or the platform data dir,
 | `backups/first-write/`, `backups/switch/`, `backups/login-stash/` (encrypted), `backups/rc/` | config |
 | `secrets/` (0600 key files when no keyring) | config |
 | `secrets/chatgpt-sessions/` (disposable private Codex homes of the ChatGPT sign-in and limits helpers, removed when each ends; PR #20) | config (`chatgpt_home`), switch |
-| `backups/editor/` (the file editor: an encrypted copy of the file each save replaces, `index.json` with the backups and the last save per home and file; GitHub issue 9) | config (`codex_files::EditorStore`) |
+| `backups/editor/` (the file editor: an encrypted copy of the file each save replaces, `index.json` with the backups and the last save per home and file; GitHub issue 9; `agents/`: the global `AGENTS.md` before each save or clear on the Prompts page or `spb prompt`) | config (`codex_files::EditorStore`) |
 | `backups/migrate-<id>/` (sqlite backup, rollout pre-images, ledger) | sessions |
 | `app-sessions.json` (apps launched by Superba: pid, CDP port, start time) | appctl |
 | `remote/` (per-host cache, journals) | remote |
@@ -1346,6 +1346,39 @@ home, a remote host or a WSL distribution through four `SwitchService` methods
   (`original-<file>`), newest first; a restore is a save with
   `SaveReason::Restore` (and a backup of its own).
 
+### Prompts: developer instructions and the global AGENTS.md
+
+The Prompts page (`superba_gui::pages::prompts`) and `spb prompt
+show|set|clear|backups|restore` edit the two prompt texts Codex takes from its
+home; `model_instructions_file` and the base prompt are left alone. Shared
+types and wording are in `superba_core::prompts`; the service adds `prompts`,
+`save_agents_md` and `agents_md_backup` (`superba_switch::prompts`).
+
+- **Developer instructions** (`developer_instructions`) are an ordinary Codex
+  setting kept per profile: the page saves the provider's profile like the
+  Settings page does and hands an applied provider to the switch flow (preview,
+  then a hot restart); `spb prompt set developer` is `edit_settings`. Clear
+  stores `SettingEntry::Unset`, so the key is removed, never left empty. The
+  settings engine writes it (pre-images, drift, the original back when a
+  profile stops managing it), WSL distributions that follow this computer get
+  it, remote hosts through Sync settings. Codex inserts it as a developer
+  message when a thread starts (open threads keep theirs). ChatGPT's own
+  `thread/start` passes its own `developerInstructions`, which take the place of
+  `config.toml`'s, so the page points app users to `AGENTS.md`.
+- **The global `AGENTS.md`** (`<CODEX_HOME>/AGENTS.md`, this computer only):
+  `superba_config::prompts` reads it like Codex (links followed for display,
+  `AGENTS.override.md` read instead when it has non-blank text,
+  `project_doc_max_bytes` or 32 KiB as the budget; Codex never truncates the
+  global file but warns when the combined instructions exceed it) and writes it
+  under `state.lock` only when the file still has the hash it was read with,
+  never through a symbolic link or over a non-regular file, as UTF-8 without a
+  byte order mark (CRLF kept), at most 256 KiB, never blank. The file replaced
+  or deleted is sealed into `backups/editor/agents/` first
+  (`EditorStore::agents_backup`, 50 kept); the new bytes are staged and renamed
+  after a second hash check (`fsx::stage` / `publish`, its mode kept, else
+  0644). Codex reads the file again before each request, so no restart is
+  needed. Remote hosts and WSL distributions keep their own `AGENTS.md`.
+
 ### The app's speed menu with API keys
 
 The desktop app offers its speed menu, reads `service_tier` and sends the chosen
@@ -1536,7 +1569,7 @@ each Codex release understands. Sources per `openai/codex` release tag:
 ## 11. GUI shell
 
 `superba-gui` draws a sidebar (Overview; Connect: Providers / Models / Router /
-Usage; Codex: Settings / Sessions / Remote hosts / Updates; Superba: Diagnostics /
+Usage; Codex: Settings / Prompts / Sessions / Remote hosts / Updates; Superba: Diagnostics /
 Preferences at the bottom) and the page, in a window without a title bar. There is
 no demo mode; tests use an in-memory `SwitchService` under
 `crates/superba-gui/tests/support`.
@@ -1554,7 +1587,7 @@ no demo mode; tests use an in-memory `SwitchService` under
   "Minimize / Maximize / Restore / Close window", outside the Tab order.
 
 - **Page modules.** Pages with their own state (`pages::providers`, `models`,
-  `router`, `settings`, `sessions`, `hosts`, `updates`) expose `State`,
+  `router`, `settings`, `prompts`, `sessions`, `hosts`, `updates`) expose `State`,
   `show(ui, cx, state, out)`, `palette(cx, state)` and
   `command(state, cx, cmd, out)`; they return `Action`s and run background reads
   with `runtime::task` and `Cx::service`. The contract is documented in

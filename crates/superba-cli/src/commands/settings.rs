@@ -194,7 +194,7 @@ async fn edit_target(edit: &mut SettingsEdit, rt: &Runtime, out: &Output) -> Res
     ))
 }
 
-async fn edit(mut edit: SettingsEdit, rt: &Runtime, out: &mut Output) -> Result {
+pub(super) async fn edit(mut edit: SettingsEdit, rt: &Runtime, out: &mut Output) -> Result {
     edit_target(&mut edit, rt, out).await?;
     let report: SettingsEditReport = rt.service.edit_settings(edit).await?;
     out.line(text("cli.settings.saved").arg("profile", &report.profile.id))?;

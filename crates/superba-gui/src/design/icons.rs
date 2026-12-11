@@ -117,11 +117,13 @@ pub enum Icon {
     Probe,
     /// A cloud with an arrow (upstream / provider line).
     Cloud,
+    /// A page with a folded corner and lines of text (prompts, documents).
+    Document,
 }
 
 impl Icon {
     /// Every icon (tests paint each one).
-    pub const ALL: [Icon; 52] = [
+    pub const ALL: [Icon; 53] = [
         Icon::Superba,
         Icon::Tools,
         Icon::Bell,
@@ -174,6 +176,7 @@ impl Icon {
         Icon::Coin,
         Icon::Probe,
         Icon::Cloud,
+        Icon::Document,
     ];
 }
 
@@ -614,6 +617,22 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             pts.extend(arc(&g, 17.0, 14.0, 5.0, -PI * 0.5, PI * 0.5));
             pts.push(g.p(7.5, 19.0));
             path(pts);
+        }
+        Icon::Document => {
+            line(&[
+                (14.0, 2.5),
+                (6.5, 2.5),
+                (4.5, 4.5),
+                (4.5, 19.5),
+                (6.5, 21.5),
+                (17.5, 21.5),
+                (19.5, 19.5),
+                (19.5, 8.0),
+                (14.0, 2.5),
+            ]);
+            line(&[(14.0, 2.5), (14.0, 8.0), (19.5, 8.0)]);
+            line(&[(8.5, 12.5), (15.5, 12.5)]);
+            line(&[(8.5, 16.5), (13.5, 16.5)]);
         }
         Icon::Download => {
             line(&[(12.0, 3.0), (12.0, 15.0)]);

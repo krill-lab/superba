@@ -1,0 +1,20 @@
+# superba-core 中 Superba 编辑的提示词（开发者指令和全局 AGENTS.md）的文本。
+# 与其他区域文件一样拼接进核心目录；每个键也必须出现在 core.prompts.en.toml 中。
+
+[prompts.problem]
+blank = "文本为空。请改用“清除”：Superba 会删除它，而不是保存一个空值。"
+too_large = "文本有 {size} 字节；Superba 保存的提示词最多 {max} 字节。"
+
+[prompts.agents]
+link = "AGENTS.md 是指向 {target} 的链接。Superba 不会通过链接写入：请直接编辑那个文件，或用普通文件替换该链接。"
+not_file = "Codex 主目录中的 AGENTS.md 不是普通文件，Codex 会跳过它，Superba 也不会修改它。"
+not_utf8 = "AGENTS.md 不是 UTF-8 文本；Superba 不编辑它。"
+too_large = "AGENTS.md 有 {size} 字节，超过 Superba 可编辑的上限（{max} 字节）。"
+unreadable = "无法读取 AGENTS.md：{detail}"
+overridden = "{path} 存在且有内容，Codex 会改读它而不是 AGENTS.md：在删除或清空该文件之前，修改 AGENTS.md 不会生效。"
+effect = "Codex 在每次请求前都会重新读取 AGENTS.md：新对话和已打开的对话从下一条消息起就会使用它。无需重启 ChatGPT。"
+over_budget = "AGENTS.md 有 {size} 字节，超过 project_doc_max_bytes（{budget}）。Codex 仍会完整发送（这个上限只截断项目里的 AGENTS.md），但会警告指令超出了上限。"
+
+[prompts.developer]
+effect = "Codex 在对话开始时把这些指令作为 developer 消息加入：Codex CLI（codex、codex exec）的新对话会使用它们，已打开的对话保留开始时的内容。ChatGPT 桌面应用会为它开启的对话设置自己的开发者指令来代替它们：要作用于应用，请使用 AGENTS.md。"
+no_profile = "Superba 把 Codex 设置保存在使用 Key 的供应商中，并在应用该供应商时写入。请先添加一个供应商，才能在这里编辑开发者指令。"

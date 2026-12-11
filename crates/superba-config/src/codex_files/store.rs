@@ -13,8 +13,9 @@
 //! Listing a local home adds the backups Superba already keeps: the pre-image
 //! of each recent switch (`backups/switch/`, ids `switch-g<generation>-<file>`)
 //! and the original before Superba's first write (`original-<file>`).
-//! Contents never leave this module unencrypted except through
-//! [`EditorStore::read`].
+//! Copies of the global `AGENTS.md` (`crate::prompts`) are sealed the same
+//! way into their own list. Contents never leave this module unencrypted
+//! except through [`EditorStore::read`] and the `*_read` methods.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -74,6 +75,18 @@ struct Index {
     /// Copies of other harnesses' files (dsh, opencode, pi, ZCode, WorkBuddy).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     harness: Vec<HarnessEntry>,
+    /// Copies of the global `AGENTS.md` (`crate::prompts`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    agents: Vec<AgentsEntry>,
+}
+
+/// One copy of the global `AGENTS.md` in the index.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct AgentsEntry {
+    #[serde(flatten)]
+    backup: superba_core::AgentsMdBackup,
+    /// The sealed copy, relative to the editor directory.
+    sealed: PathBuf,
 }
 
 /// One harness file copy in the index.
@@ -558,6 +571,109 @@ impl EditorStore {
         let entry = self
             .load()?
             .harness
+            .into_iter()
+            .find(|e| e.backup.id == id)
+            .ok_or_else(|| Error::NotFound {
+                what: format!("backup {id}"),
+            })?;
+        let contents = self
+            .vault
+            .read_sealed(&self.dir().join(&entry.sealed))?
+            .ok_or_else(|| Error::NotFound {
+                what: format!("the encrypted copy of backup {id}"),
+            })?;
+        if let Some(sha) = &entry.backup.sha256
+            && &fsx::sha256_hex(contents.expose()) != sha
+        {
+            return Err(Error::Conflict {
+                message: format!("backup {id} does not match its recorded hash"),
+            });
+        }
+        Ok((entry.backup, contents))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The global AGENTS.md (`crate::prompts`): sealed copies in their own list
+// (`agents/<id>.enc`), the newest KEEP_PER_FILE per file kept.
+
+impl EditorStore {
+    /// Seal `bytes`, the global `AGENTS.md` at `path` before a save or a
+    /// delete, and list it.
+    pub fn agents_backup(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        source: BackupSource,
+        at: Timestamp,
+    ) -> Result<superba_core::AgentsMdBackup> {
+        let rand = uuid::Uuid::new_v4().simple().to_string();
+        let id = format!("{}-agents-{}", stamp(at), &rand[..6]);
+        let rel = PathBuf::from("agents").join(format!("{id}.enc"));
+        let sealed = self.dir().join(&rel);
+        self.vault.write_sealed(&sealed, bytes)?;
+        let backup = superba_core::AgentsMdBackup {
+            id,
+            path: path.to_path_buf(),
+            at,
+            source,
+            size: bytes.len() as u64,
+            sha256: Some(fsx::sha256_hex(bytes)),
+        };
+        let dir = self.dir();
+        let listed = backup.clone();
+        let result = self.with_index(move |index| {
+            index.agents.push(AgentsEntry {
+                backup: listed.clone(),
+                sealed: rel,
+            });
+            let mut same: Vec<(Timestamp, String)> = index
+                .agents
+                .iter()
+                .filter(|e| e.backup.path == listed.path)
+                .map(|e| (e.backup.at, e.backup.id.clone()))
+                .collect();
+            same.sort();
+            let excess = same.len().saturating_sub(KEEP_PER_FILE);
+            let drop: Vec<String> = same.into_iter().take(excess).map(|(_, id)| id).collect();
+            index.agents.retain(|e| {
+                if drop.contains(&e.backup.id) {
+                    let _ = std::fs::remove_file(dir.join(&e.sealed));
+                    false
+                } else {
+                    true
+                }
+            });
+            Ok(())
+        });
+        if let Err(e) = result {
+            let _ = std::fs::remove_file(&sealed);
+            return Err(e);
+        }
+        Ok(backup)
+    }
+
+    /// The copies of the `AGENTS.md` at `path`, newest first.
+    pub fn agents_backups(&self, path: &Path) -> Result<Vec<superba_core::AgentsMdBackup>> {
+        let mut out: Vec<_> = self
+            .load()?
+            .agents
+            .into_iter()
+            .map(|e| e.backup)
+            .filter(|b| b.path == path)
+            .collect();
+        out.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.id.cmp(&a.id)));
+        Ok(out)
+    }
+
+    /// Decrypt one copy of the global `AGENTS.md`.
+    pub fn agents_backup_read(
+        &self,
+        id: &str,
+    ) -> Result<(superba_core::AgentsMdBackup, superba_core::SecretBytes)> {
+        let entry = self
+            .load()?
+            .agents
             .into_iter()
             .find(|e| e.backup.id == id)
             .ok_or_else(|| Error::NotFound {

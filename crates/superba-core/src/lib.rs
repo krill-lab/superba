@@ -31,6 +31,8 @@
 //!   Anthropic endpoint, model slots and capabilities; user bug 79).
 //! - [`codex_files`]: editing `config.toml` and `auth.json` by hand (open,
 //!   check, save with a backup, restore; GitHub issue 9).
+//! - [`prompts`]: what Codex adds to its prompt that Superba edits (the
+//!   developer instructions and the global `AGENTS.md`).
 //! - [`router`]: router mode settings and status; [`views`]: settings page rows,
 //!   settings edits and the settings part of a plan.
 //! - v0.3: [`models`] (model lists, overrides, speed tiers, the catalog file),
@@ -74,6 +76,7 @@ pub mod paths;
 pub mod plan;
 pub mod process;
 pub mod profile;
+pub mod prompts;
 pub mod remote;
 pub mod requests;
 pub mod router;
@@ -138,6 +141,10 @@ pub use ownership::*;
 pub use paths::{CodexHome, DataDir, EnvSource, LocalContext, MapEnv, ProcessEnv};
 pub use plan::*;
 pub use profile::*;
+pub use prompts::{
+    AgentsMdBackup, AgentsMdBackupContents, AgentsMdDoc, AgentsMdSave, AgentsMdSaved,
+    AgentsOverride, DeveloperPrompt, PromptProblem, PromptsView,
+};
 pub use remote::*;
 pub use requests::*;
 pub use router::*;

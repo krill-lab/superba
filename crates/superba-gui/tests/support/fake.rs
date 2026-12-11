@@ -25,6 +25,7 @@ mod import;
 mod maintenance;
 mod models;
 mod notify;
+mod prompts;
 mod providers;
 mod router;
 mod selfupdate;
@@ -123,6 +124,7 @@ struct Areas {
     tools: Mutex<tools::State>,
     import: Mutex<import::State>,
     notify: Mutex<notify::State>,
+    prompts: Mutex<prompts::State>,
     reapply: Mutex<Reapply>,
 }
 
@@ -2239,6 +2241,18 @@ impl SwitchService for FakeService {
 
     async fn codex_file_backup(&self, id: &str) -> Result<CodexFileBackupContents> {
         files::codex_file_backup(self, id).await
+    }
+
+    async fn prompts(&self, profile: Option<ProfileId>) -> Result<PromptsView> {
+        prompts::prompts(self, profile).await
+    }
+
+    async fn save_agents_md(&self, save: AgentsMdSave) -> Result<AgentsMdSaved> {
+        prompts::save_agents_md(self, save).await
+    }
+
+    async fn agents_md_backup(&self, id: &str) -> Result<AgentsMdBackupContents> {
+        prompts::agents_md_backup(self, id).await
     }
 
     async fn edit_settings(&self, edit: SettingsEdit) -> Result<SettingsEditReport> {

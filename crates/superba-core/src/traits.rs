@@ -1842,6 +1842,43 @@ pub trait SwitchService: Send + Sync {
         })
     }
 
+    /// What Codex adds to its prompt ([`crate::prompts`]): the developer
+    /// instructions of `profile` (`None` = the key-based profile applied on
+    /// this computer, else the last selected or first one) with the value in
+    /// `config.toml`, and this computer's global `AGENTS.md` with
+    /// `AGENTS.override.md`, the budget and the backups. Edit the developer
+    /// instructions with [`SwitchService::edit_settings`].
+    async fn prompts(&self, profile: Option<ProfileId>) -> Result<crate::prompts::PromptsView> {
+        let _ = profile;
+        Err(Error::NotImplemented {
+            what: "editing Codex's prompts".into(),
+        })
+    }
+
+    /// Write or delete this computer's global `AGENTS.md`: refused while a
+    /// switch runs, when the file changed since it was read
+    /// ([`Error::Conflict`]), when it is a symbolic link or not a regular
+    /// file, and for a blank or oversized text. The file it replaces or
+    /// deletes is backed up (encrypted) first.
+    async fn save_agents_md(
+        &self,
+        save: crate::prompts::AgentsMdSave,
+    ) -> Result<crate::prompts::AgentsMdSaved> {
+        let _ = save;
+        Err(Error::NotImplemented {
+            what: "editing Codex's prompts".into(),
+        })
+    }
+
+    /// One backup of the global `AGENTS.md`, decrypted (a restore is a save
+    /// with [`crate::codex_files::SaveReason::Restore`]).
+    async fn agents_md_backup(&self, id: &str) -> Result<crate::prompts::AgentsMdBackupContents> {
+        let _ = id;
+        Err(Error::NotImplemented {
+            what: "editing Codex's prompts".into(),
+        })
+    }
+
     /// Claude Code (user bug 79): the state of its two pages (where its
     /// `settings.json` is, the provider and endpoint it uses, what Superba
     /// applied, what is not applied yet).

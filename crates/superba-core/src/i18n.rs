@@ -251,6 +251,10 @@ const CORE_EN_FILES: &[(&str, &str)] = &[
         "core.tools.en.toml",
         include_str!("../locales/core.tools.en.toml"),
     ),
+    (
+        "core.prompts.en.toml",
+        include_str!("../locales/core.prompts.en.toml"),
+    ),
 ];
 const CORE_ZH_CN_FILES: &[(&str, &str)] = &[
     ("zh-CN.toml", include_str!("../locales/zh-CN.toml")),
@@ -314,6 +318,10 @@ const CORE_ZH_CN_FILES: &[(&str, &str)] = &[
         "core.tools.zh-CN.toml",
         include_str!("../locales/core.tools.zh-CN.toml"),
     ),
+    (
+        "core.prompts.zh-CN.toml",
+        include_str!("../locales/core.prompts.zh-CN.toml"),
+    ),
 ];
 
 /// The whole core catalog per locale: the files above, concatenated at compile
@@ -348,6 +356,8 @@ const CORE_EN: &str = concat!(
     include_str!("../locales/core.claude.en.toml"),
     include_str!("../locales/core.notify.en.toml"),
     include_str!("../locales/core.tools.en.toml"),
+    "\n",
+    include_str!("../locales/core.prompts.en.toml"),
 );
 const CORE_ZH_CN: &str = concat!(
     include_str!("../locales/zh-CN.toml"),
@@ -379,6 +389,8 @@ const CORE_ZH_CN: &str = concat!(
     include_str!("../locales/core.claude.zh-CN.toml"),
     include_str!("../locales/core.notify.zh-CN.toml"),
     include_str!("../locales/core.tools.zh-CN.toml"),
+    "\n",
+    include_str!("../locales/core.prompts.zh-CN.toml"),
 );
 
 /// Raw TOML source of the whole core catalog for `locale` (every core file,

@@ -86,6 +86,11 @@ pub enum Command {
         #[command(subcommand)]
         command: ConfigCommand,
     },
+    #[command(visible_alias = "prompts", about = english("cli.help.prompt_group"))]
+    Prompt {
+        #[command(subcommand)]
+        command: PromptCommand,
+    },
     #[command(about = english("cli.help.router_group"))]
     Router {
         #[command(subcommand)]
@@ -603,6 +608,53 @@ pub enum SettingsCommand {
         profile: Option<String>,
         #[arg(long = "remote", value_name = "TARGET", help = english("cli.help.remote"))]
         remotes: Vec<String>,
+    },
+}
+
+/// Which prompt `spb prompt` works on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PromptArg {
+    /// `developer_instructions` in `config.toml`, stored in a profile.
+    #[value(alias = "developer_instructions", alias = "dev")]
+    Developer,
+    /// The global `AGENTS.md` in the Codex home.
+    #[value(alias = "agents.md", alias = "agents-md")]
+    Agents,
+}
+
+/// `spb prompt`: the developer instructions of a profile and this computer's
+/// global `AGENTS.md`.
+#[derive(Debug, Subcommand)]
+pub enum PromptCommand {
+    #[command(about = english("cli.help.prompt_show"))]
+    Show {
+        #[arg(value_enum, help = english("cli.help.prompt_which_optional"))]
+        which: Option<PromptArg>,
+        #[arg(long, help = english("cli.help.prompt_profile"))]
+        profile: Option<String>,
+    },
+    #[command(about = english("cli.help.prompt_set"))]
+    Set {
+        #[arg(value_enum, help = english("cli.help.prompt_which"))]
+        which: PromptArg,
+        #[arg(long, value_name = "PATH", help = english("cli.help.prompt_file"))]
+        file: Option<std::path::PathBuf>,
+        #[arg(long, help = english("cli.help.prompt_profile"))]
+        profile: Option<String>,
+    },
+    #[command(about = english("cli.help.prompt_clear"))]
+    Clear {
+        #[arg(value_enum, help = english("cli.help.prompt_which"))]
+        which: PromptArg,
+        #[arg(long, help = english("cli.help.prompt_profile"))]
+        profile: Option<String>,
+    },
+    #[command(about = english("cli.help.prompt_backups"))]
+    Backups,
+    #[command(about = english("cli.help.prompt_restore"))]
+    Restore {
+        #[arg(value_name = "ID", help = english("cli.help.prompt_backup_id"))]
+        id: String,
     },
 }
 

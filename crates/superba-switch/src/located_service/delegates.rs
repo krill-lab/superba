@@ -556,6 +556,21 @@ impl SwitchService for LocatedService {
         service.codex_file_backup(id).await
     }
 
+    async fn prompts(&self, profile: Option<ProfileId>) -> Result<PromptsView> {
+        let (service, _lock) = self.read().await?;
+        service.prompts(profile).await
+    }
+
+    async fn save_agents_md(&self, save: AgentsMdSave) -> Result<AgentsMdSaved> {
+        let (service, _lock) = self.read().await?;
+        service.save_agents_md(save).await
+    }
+
+    async fn agents_md_backup(&self, id: &str) -> Result<AgentsMdBackupContents> {
+        let (service, _lock) = self.read().await?;
+        service.agents_md_backup(id).await
+    }
+
     async fn claude_view(&self) -> Result<superba_core::claude::ClaudeView> {
         let (service, _lock) = self.read().await?;
         service.claude_view().await

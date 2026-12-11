@@ -16,6 +16,7 @@ mod models;
 mod notify;
 mod preview;
 mod profile;
+mod prompt;
 mod remote;
 mod requests;
 mod restore;
@@ -146,6 +147,7 @@ pub(crate) async fn dispatch(command: &Command, rt: &Runtime, out: &mut Output) 
         Command::Account(args) => account::run(args, rt, out).await,
         Command::Settings { command } => settings::run(command, rt, out).await,
         Command::Config { command } => config::run(command, rt, out).await,
+        Command::Prompt { command } => prompt::run(command, rt, out).await,
         Command::Router { command } => router::run(command, rt, out).await,
         Command::Claude { command } => claude::run(command, rt, out).await,
         Command::Usage(args) => match &args.command {

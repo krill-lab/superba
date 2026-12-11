@@ -166,6 +166,8 @@ pub struct PageStates {
     pub router: pages::router::State,
     /// Codex settings.
     pub settings: pages::settings::State,
+    /// Developer instructions and the global AGENTS.md.
+    pub prompts: pages::prompts::State,
     /// Sessions.
     pub sessions: pages::sessions::State,
     /// Remote hosts.
@@ -191,6 +193,7 @@ impl PageStates {
             Page::Router => pages::router::status(&self.router),
             Page::Usage => pages::router::usage_status(&self.router),
             Page::Settings => pages::settings::status(&self.settings),
+            Page::Prompts => pages::prompts::status(&self.prompts),
             Page::Sessions => pages::sessions::status(&self.sessions),
             Page::Hosts => pages::hosts::status(&self.hosts),
             Page::ClaudeCode | Page::ClaudeSettings => pages::claude::status(&self.claude, page),
@@ -223,6 +226,7 @@ impl PageStates {
             Page::Router => pages::router::command(&mut self.router, cx, command, out),
             Page::Usage => pages::router::usage_command(&mut self.router, cx, command, out),
             Page::Settings => pages::settings::command(&mut self.settings, cx, command, out),
+            Page::Prompts => pages::prompts::command(&mut self.prompts, cx, command, out),
             Page::Sessions => pages::sessions::command(&mut self.sessions, cx, command, out),
             Page::Hosts => pages::hosts::command(&mut self.hosts, cx, command, out),
             Page::ClaudeCode | Page::ClaudeSettings => {
@@ -262,6 +266,7 @@ impl PageStates {
             Page::Router => pages::router::show(ui, cx, &mut self.router, out),
             Page::Usage => pages::router::show_usage(ui, cx, &mut self.router, out),
             Page::Settings => pages::settings::show(ui, cx, &mut self.settings, out),
+            Page::Prompts => pages::prompts::show(ui, cx, &mut self.prompts, out),
             Page::Sessions => pages::sessions::show(ui, cx, &mut self.sessions, out),
             Page::Hosts => pages::hosts::show(ui, cx, &mut self.hosts, out),
             Page::ClaudeCode | Page::ClaudeSettings => {
