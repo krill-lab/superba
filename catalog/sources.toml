@@ -16,7 +16,14 @@ latest_prerelease = true
 # 0.167.0-alpha.4.1: desktop app 26.1106.51428 (catalog/feeds/app-versions.json).
 # 0.169.0-alpha.11.1: desktop app 26.1111.21308 (catalog/feeds/app-versions.json).
 # 0.171.0-alpha.13.2: desktop app 26.1120.50957 (Windows Store OpenAI.Codex 26.1120.6357.0; catalog/feeds/app-versions.json).
-# 0.173.0-alpha.4.1: desktop app 26.1123.92249 (Windows Store OpenAI.Codex 26.1123.12889.0; catalog/feeds/app-versions.json).
-extra_versions = ["0.162.0-alpha.17.2", "0.163.0-alpha.10.2", "0.164.0-alpha.11.1", "0.166.0-alpha.6", "0.167.0-alpha.4.1", "0.169.0-alpha.11.1", "0.171.0-alpha.13.2", "0.173.0-alpha.4.1"]
+# 0.173.0-alpha.4.1: desktop app 26.1123.92249 (Windows Store OpenAI.Codex 26.1123.12889.0) and 26.1123.101703 (catalog/feeds/app-versions.json).
+# 0.174.0-alpha.17: desktop app 26.1201.41126 (read from its .deb; catalog/feeds/app-versions.json).
+# 0.176.0-alpha.10: desktop app 26.1204.51411 (read from its .deb; catalog/feeds/app-versions.json).
+# 0.177.0-alpha.2.1: desktop app 26.1209 (26.1209.21055, 26.1209.21633; catalog/feeds/app-versions.json).
+extra_versions = ["0.162.0-alpha.17.2", "0.163.0-alpha.10.2", "0.164.0-alpha.11.1", "0.166.0-alpha.6", "0.167.0-alpha.4.1", "0.169.0-alpha.11.1", "0.171.0-alpha.13.2", "0.173.0-alpha.4.1", "0.174.0-alpha.17", "0.176.0-alpha.10", "0.177.0-alpha.2.1"]
 # Versions never included.
-exclude_versions = []
+# 0.179.0-alpha.1: tagged 2026-12-10, but its release build was cancelled and no
+# GitHub release had been published by 2026-12-12; remove this entry once it is.
+# 0.177.2: tagged 2026-12-11; its release build failed on Windows x64 and no GitHub
+# release had been published by 2026-12-12; remove this entry once it is.
+exclude_versions = ["0.179.0-alpha.1", "0.177.2"]

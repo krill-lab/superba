@@ -345,7 +345,7 @@ en = "Gateway access token from OAuth or a credential export command."
 en_source = "openai/codex rust-v0.169.0-alpha.11.1: codex-rs/core/config.schema.json"
 en_hash = "5f2f603c0e989f8a"
 zh_name = "网关访问凭据"
-zh = "模型供应商前置网关要求的第二套访问令牌，与主认证一起发送，按 `delivery` 以请求头或 Cookie 附加。二选一配置：OAuth 设置（`authorization_url`、`token_url`、`client_id` 等，浏览器或设备码登录并自动刷新令牌），或 0.169.0-alpha.10 起可用的 `credential_export` 命令；必须设置 `base_url`，不能与 AWS 认证同时使用。"
+zh = "模型供应商前置网关要求的第二套访问令牌，与主认证一起发送，按 `delivery` 以请求头或 Cookie 附加。二选一配置：OAuth 设置（`authorization_url`、`token_url`、`client_id` 等，浏览器或设备码登录并自动刷新令牌），或 0.169.0（及其预发布版 0.169.0-alpha.11.1）起可用的 `credential_export` 命令；必须设置 `base_url`，不能与 AWS 认证同时使用。"
 zh_basis = "5f2f603c0e989f8a"
 
 ["config:model_providers.<name>.gateway_oauth.authorization_url"]
@@ -454,6 +454,28 @@ en_hash = "c8f6ec94739b236b"
 zh_name = "网关设备码授权地址"
 zh = "依据源码推断，可选的 OAuth 设备授权端点（RFC 8628），设置后网关可用设备码登录：终端界面在 SSH 会话、没有图形显示的 Linux 或找不到浏览器时改为显示网址和一次性代码。地址要求与 `authorization_url` 相同；未设置时只能用浏览器登录。"
 zh_basis = "c8f6ec94739b236b"
+
+["config:model_providers.<name>.gateway_oauth.openai_delivery"]
+en = "Custom header for the model provider's selected credential when the gateway uses Authorization."
+en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_hash = "9628987327ebbabb"
+zh_name = "OpenAI 凭据请求头"
+zh = "依据源码推断，网关令牌使用默认的 `Authorization` 请求头时，把模型供应商选用的 OpenAI 凭据（原本放在 `Authorization` 中的值）改放到这里指定的自定义请求头，两者便可同时发送。只能在 `requires_openai_auth = true` 且 `delivery` 保持默认时使用，否则配置校验失败；0.178.0-alpha.3 新增。"
+zh_basis = "9628987327ebbabb"
+
+["config:model_providers.<name>.gateway_oauth.openai_delivery.kind"]
+en = ""
+en_hash = ""
+zh_name = "凭据附加位置"
+zh = "目前只能为 `header`（请求头）。"
+zh_basis = ""
+
+["config:model_providers.<name>.gateway_oauth.openai_delivery.name"]
+en = ""
+en_hash = ""
+zh_name = "凭据请求头名"
+zh = "承载 OpenAI 凭据的请求头名称，须是有效的 HTTP 请求头名，不能使用 `Authorization`、`Cookie`、`Host` 等保留请求头或 `x-codex-`、`x-openai-`、`sec-websocket-` 前缀。"
+zh_basis = ""
 
 ["config:model_providers.<name>.gateway_oauth.redirect_port"]
 en = ""

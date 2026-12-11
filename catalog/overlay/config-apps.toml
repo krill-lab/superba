@@ -231,7 +231,7 @@ en = "Check for updates to installed Git plugins from this marketplace when plug
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "5ea8247edbca0bae"
 zh_name = "市场插件自动更新"
-zh = "依据源码推断，为 `true` 时，列出插件时检查从该插件市场安装的 Git 插件是否有更新，默认 `false`。截至 0.174.0-alpha.9 只解析并保留该值（以相同来源重新添加市场时保留，来源改变时丢弃），尚未见按它执行更新检查的代码。"
+zh = "依据源码推断，为 `true` 时，列出插件时检查从该插件市场安装的 Git 插件是否有更新，默认 `false`。截至 0.178.0-alpha.3 只解析并保留该值（以相同来源重新添加市场时保留，来源改变时丢弃），尚未见按它执行更新检查的代码。"
 zh_basis = "5ea8247edbca0bae"
 
 ["config:marketplaces.<name>.last_revision"]
@@ -534,8 +534,8 @@ en = "For an enabled plugin, `true` turns on the server even if the plugin's `.m
 en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
 en_hash = "bee783b9ae6025ce"
 zh_name = "启用此服务器"
-zh = "设为 `false` 时 Codex 不初始化该插件 MCP 服务器；默认 `true`。"
-zh_basis = "5e1aa97d01b51ac2"
+zh = "对已启用的插件：设为 `true` 时即使插件自带的 `.mcp.json` 停用了该 MCP 服务器也会启用它，设为 `false` 时停用，不设置则沿用插件自带的设置；认证要求和工具限制仍然生效。0.176.0 之前写了此服务器的配置表却未写 `enabled` 时按 `true` 处理。"
+zh_basis = "bee783b9ae6025ce"
 
 ["config:plugins.<name>.mcp_servers.<name>.enabled_tools"]
 en = "Explicit allow-list of tools exposed from this server."

@@ -237,7 +237,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "代码宿主输出截断"
-zh = "依据源码推断，让 Codex 内置的独立代码模式宿主在将输出传回核心进程前执行截断，创建会话时使用服务端截断模式；外部注入的代码模式会话供应器自行决定其输出设置。0.169.0-alpha.10 起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh = "依据源码推断，让 Codex 内置的独立代码模式宿主在将输出传回核心进程前执行截断，创建会话时使用服务端截断模式；外部注入的代码模式会话供应器自行决定其输出设置。0.169.0（及其预发布版 0.169.0-alpha.11.1）起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:code_mode_interrupt"]
@@ -278,7 +278,9 @@ zh_basis = ""
 ["feature:code_mode_schema_composition"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "代码模式组合 Schema 渲染"
+zh = "依据源码推断，代码模式（Code Mode）把工具参数的 JSON Schema 渲染成 TypeScript 签名时，对含 `anyOf` / `oneOf` / `allOf` 的组合 Schema 保留同级的 `type`、`properties`、`required` 等约束并与各分支取交集；关闭时沿用旧算法，只渲染各分支而丢掉同级约束。0.176.0（及其预发布版 0.176.0-alpha.10）新增，开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:code_mode_tool_description_first"]
 en = ""
@@ -319,7 +321,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "命令会话状态同步"
-zh = "依据源码推断，将仍保留的命令会话标识和运行状态放入发给模型的上下文状态，状态变化时才追加更新，最多列出 16 个会话。没有可用的 `write_stdin` 工具时会标记不能轮询；开发中，默认关闭。"
+zh = "依据源码推断，把仍保留的命令会话（后台终端）的编号和状态（运行中、已退出待读取、是否正被占用）放入发给模型的上下文状态，只在变化时追加更新，最多列出 16 个；没有可用的 `write_stdin` 工具时会注明无法轮询，关闭开关会清除已展示的会话。0.176.0（及其预发布版 0.176.0-alpha.10）起为稳定功能并默认开启；0.174.0（及其预发布版 0.174.0-alpha.17）和 0.175.0 中此开关已移除、设置被忽略，这些状态总是提供；0.168.0 至 0.173.0 中为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:compact_filesystem_context"]
@@ -339,7 +341,9 @@ zh_basis = ""
 ["feature:compress_skill_paths"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "压缩技能路径"
+zh = "依据源码推断，在发给模型的技能目录中，本机技能的路径若是“根目录别名/技能名/SKILL.md”这种可由名称还原的形式，只显示根目录别名（`- 名称 [根目录]`），不再写出完整的 `SKILL.md` 路径，以节省上下文。模型目录为该模型设置的 `compress_skill_paths` 优先于此开关。0.176.0 新增，开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:computer_use"]
 en = ""
@@ -352,13 +356,15 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "推理摘要顺序截断"
-zh = "请求推理摘要时，要求 OpenAI 以顺序截断（`SequentialCutoff`）方式交付推理摘要。只在内置 OpenAI 模型供应商且请求了推理摘要时生效。0.174.0-alpha.9 起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh = "请求推理摘要时，要求 OpenAI 以顺序截断（`SequentialCutoff`）方式交付推理摘要。只在内置 OpenAI 模型供应商且请求了推理摘要时生效。0.174.0（及其预发布版 0.174.0-alpha.17）起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:config_tools"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "会话设置工具"
+zh = "依据源码推断，在代码模式下为主代理提供延迟加载的 `codex_settings` 工具：`list` 读取当前推理强度、模型支持的强度和子代理并发上限，`update` 提出修改，由用户选择保持不变、仅本会话生效或同时保存为 `config.toml` 中的默认值。开启后还会提供内置技能 `match-settings-to-the-task`；能力受限的会话不提供这些工具，客户端不支持确认请求（elicitation）时只提供 `list`。0.176.0 新增，开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:connector_tool_result_passthrough"]
 en = ""
@@ -420,7 +426,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "后台服务更新许可"
-zh = "管理开关：是否允许本机后台服务（app-server 守护进程）自动更新，以及通过 `codex app-server daemon update` 等命令显式更新；关闭后这些更新被拒绝，终端界面也不再提示用 `/daemon` 更新服务。只在本机托管配置（requirements）中生效：用户 `config.toml` 中的设置被忽略，云端下发的托管配置设置它会被拒绝。0.174.0-alpha.9 新增，稳定功能，默认开启。"
+zh = "管理开关：是否允许本机后台服务（app-server 守护进程）自动更新，以及通过 `codex app-server daemon update` 等命令显式更新；关闭后这些更新被拒绝，终端界面也不再提示用 `/daemon` 更新服务。只在本机托管配置（requirements）中生效：用户 `config.toml` 中的设置被忽略，云端下发的托管配置设置它会被拒绝。0.173.0（及其预发布版 0.173.0-alpha.4.1）新增，稳定功能，默认开启。"
 zh_basis = ""
 
 ["feature:daybreak_program_propagation"]
@@ -440,22 +446,30 @@ zh_basis = ""
 ["feature:defer_async_user_messaging"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "延迟加载异步消息工具"
+zh = "依据源码推断，模型目录为该模型启用了 `message_user` 命名空间（`deferred_message_user_tools`）且可用工具搜索时，把异步向用户提问和发消息的工具（`request_user_input_async`、`send_message_to_user_async`）注册为延迟工具，需要时再通过工具搜索加载，而不是放进初始工具列表；条件不满足时不起作用。0.176.0 新增，稳定功能，默认开启。"
+zh_basis = ""
 
 ["feature:defer_current_time_tool"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "延迟加载时间工具"
+zh = "依据源码推断，会话提供读取当前时间的工具（`clock` 命名空间的 `curr_time`，开启 `current_time_reminder` 或模型目录声明支持 `clock` 时提供）时，如果代码模式的 `exec` 可用且该工具未被代码模式排除，就把它改为延迟工具，由代码模式按需发现，而不是直接列给模型。0.177.0（及其预发布版 0.177.0-alpha.2.1）新增，开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:defer_environment_context"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "环境信息按需查询"
+zh = "依据源码推断，提供给模型的环境上下文只列出各执行环境的 ID，不再写入工作目录、Shell、权限和日期等详细信息；模型需要时通过新增的 `environment_info` 工具按 ID 查询环境的状态、工作目录、Shell 和权限。只在会话有执行环境且未关闭 `include_environment_context` 时生效。0.176.0 新增，开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:defer_goal_tools"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "延迟加载目标工具"
+zh = "依据源码推断，开启会话目标（`goals`）后，如果模型支持工具搜索且工具策略允许，把目标工具（`goals` 命名空间的 `get_goal`、`create_goal`、`update_goal`）注册为延迟工具，需要时再通过工具搜索加载；客户端自带名为 `tool_search` 的动态工具时不延迟。0.176.0 新增，稳定功能，默认开启。"
+zh_basis = ""
 
 ["feature:defer_image_generation"]
 en = ""
@@ -607,7 +621,9 @@ zh_basis = ""
 ["feature:guardian_audio_transcription"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "自动审查语音转写"
+zh = "依据源码推断，开启自动审查（`guardian_approval`）且以 ChatGPT 账户登录 OpenAI 模型供应商时，app-server 在接收新的录音（用户语音输入和保留的工具音频）时调用 ChatGPT 后端转写成文字，记入会话历史，供自动审查读取录音内容；整批转写限时 30 秒，超时或失败时不生成转写，录音本身照常接收。0.176.0 新增，开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:guardian_conversation_history_tools"]
 en = ""
@@ -738,7 +754,9 @@ zh_basis = ""
 ["feature:hide_model_catalog_in_context"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "上下文中隐藏模型目录"
+zh = "依据源码推断，开启 `model_catalog_in_context` 时，既不把派生子代理可选的模型列表写入上下文，也不在 `spawn_agent` 的描述中提示参照该列表，模型需要时改用 `list_agent_models` 工具查询。0.176.0 新增，稳定功能，默认开启。"
+zh_basis = ""
 
 ["feature:hooks"]
 en = ""
@@ -747,11 +765,18 @@ zh_name = "生命周期钩子"
 zh = "启用类似 Claude Code 的生命周期钩子：从 `hooks.json` 文件加载钩子，在会话、工具调用等生命周期事件发生时运行，可用 `/hooks` 查看和管理。默认开启；旧键名 `codex_hooks` 仍被接受。"
 zh_basis = ""
 
+["feature:host_skills_read"]
+en = ""
+en_hash = ""
+zh_name = "本机技能按名读取"
+zh = "依据源码推断，让技能工具 `skills.read` 也能按名称读取本机（host）技能的 `SKILL.md` 及其附带文件，读取经本机文件系统进行并受当前轮次的沙箱权限限制。只在启用 `executor_capability_discovery_v2` 时，或本步没有云端和执行环境技能、只有本机技能时生效（后一种情况会因此提供 `skills.read`）；开启 `pathless_host_skills` 时也会一并启用。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:hosted_search_policy"]
 en = ""
 en_hash = ""
 zh_name = "宿主搜索策略"
-zh = "依据源码推断，允许宿主在轮次请求中为应用 MCP 搜索提供独立策略，即使原生联网搜索被设为禁用，也可按宿主提供的模式解析搜索上下文；应用连接器必须可用，组织限制及域名等约束仍会校验。0.168.0 至 0.172.0 中为开发中、默认关闭；0.174.0-alpha.9 已移除该开关（模型选择 Search MCP 的路由一并删除，联网搜索统一按当轮生效的 `web_search` 模式），设置后只记录一条“未知功能”警告并被忽略。"
+zh = "依据源码推断，允许宿主在轮次请求中为应用 MCP 搜索提供独立策略，即使原生联网搜索被设为禁用，也可按宿主提供的模式解析搜索上下文；应用连接器必须可用，组织限制及域名等约束仍会校验。0.168.0 至 0.172.0 中为开发中、默认关闭；0.173.0（及其预发布版 0.173.0-alpha.4.1）起已移除该开关（模型选择 Search MCP 的路由一并删除，联网搜索统一按当轮生效的 `web_search` 模式），设置后只记录一条“未知功能”警告并被忽略。"
 zh_basis = ""
 
 ["feature:image_detail_original"]
@@ -921,7 +946,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "共享 MCP 连接"
-zh = "自动探测本地 stdio MCP 服务器支持的协议版本，并让多个会话共享符合条件的连接，而不是每个会话各启动一份。`codex_apps` 以及使用运行时凭据或企业托管授权（EMA）的服务器除外。0.174.0-alpha.9 起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh = "自动探测本地 stdio MCP 服务器支持的协议版本，并让多个会话共享符合条件的连接，而不是每个会话各启动一份。`codex_apps` 以及使用运行时凭据或企业托管授权（EMA）的服务器除外。0.173.0（及其预发布版 0.173.0-alpha.4.1）起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:mcp_lazy_stdio_startup"]
@@ -949,7 +974,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "共享 MCP 固定启动目录"
-zh = "依据源码推断，同时开启 `mcp_connection_sharing` 时，本地 stdio MCP 服务器改用宿主启动 app-server 时指定的固定启动目录（隐藏参数 `--plugin-mcp-launch-cwd`、`--mcp-launch-cwd`），以便多个会话共享同一服务器；用户配置的服务器只有命令与指定的可执行文件一致且未设 `cwd` 时才替换。0.174.0-alpha.9 起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh = "依据源码推断，同时开启 `mcp_connection_sharing` 时，本地 stdio MCP 服务器改用宿主启动 app-server 时指定的固定启动目录（隐藏参数 `--plugin-mcp-launch-cwd`、`--mcp-launch-cwd`），以便多个会话共享同一服务器；用户配置的服务器只有命令与指定的可执行文件一致且未设 `cwd` 时才替换。0.174.0（及其预发布版 0.174.0-alpha.17）起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:mcp_tool_list_changed"]
@@ -977,13 +1002,15 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "模型目录写入上下文"
-zh = "派生子代理时可选的模型列表改为写入只追加的上下文，而不是放在派生工具的描述里。开发中，默认关闭。"
+zh = "派生子代理时可选的模型列表不再放在 `spawn_agent` 工具的描述里，改为写入只追加的上下文（`<model_catalog>`）；同时开启 `hide_model_catalog_in_context`（默认开启）时也不写入上下文，改由 `list_agent_models` 工具按需查询。0.176.0 起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:model_catalog_lookup"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "子代理模型查询工具"
+zh = "依据源码推断，多代理协作工具可用时提供 `list_agent_models` 工具，列出当前可供 `spawn_agent` 选用的模型、说明、支持的推理强度、默认值和可选的服务档位；可选模型变化后还会提示模型重新查询。多代理 v2 中只在允许为子代理指定模型（`expose_spawn_agent_model_overrides`）时提供。0.176.0 新增，稳定功能，默认开启。"
+zh_basis = ""
 
 ["feature:multi_agent"]
 en = ""
@@ -1061,19 +1088,28 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "省略技能目录说明"
-zh = "依据源码推断，从发给模型的技能目录和目录增量中省略技能描述，保留名称、位置等定位信息，并同步调整目录使用提示。不会删除技能文件内容；开发中，默认关闭。"
+zh = "依据源码推断，从发给模型的技能目录和目录增量中省略技能描述，保留名称、位置等定位信息，并同步调整目录使用提示；不会删除技能文件内容。0.176.0 起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:omit_tool_namespace_descriptions"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "延迟工具目录省略说明"
+zh = "依据源码推断，在 `deferred_tool_world_state` 生效时，发给模型的上下文状态中的延迟加载工具命名空间列表只给出命名空间名称，省略各命名空间的说明。开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:output_token_replay"]
 en = ""
 en_hash = ""
 zh_name = "输出 token 重放"
 zh = "请求 OpenAI 同时返回加密的采样输出（`output.encrypted_content`），以便之后保留原 token 重放这些输出。只对内置 OpenAI 模型供应商生效。开发中，默认关闭。"
+zh_basis = ""
+
+["feature:pathless_host_skills"]
+en = ""
+en_hash = ""
+zh_name = "技能目录省略本机路径"
+zh = "依据源码推断，在本轮向模型提供 `skills.read` 工具时，技能目录中的本机技能只列出名称（和描述），不再给出文件路径或技能根目录别名，并改为提示模型把名称作为 `package` 传给 `skills.read` 读取 `SKILL.md`。开启后同时启用本机技能读取（同 `host_skills_read`）；模型目录为某个模型指定的同名设置优先于此开关。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:per_environment_context"]
@@ -1108,7 +1144,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "预取插件目录"
-zh = "app-server 启动时在后台预先拉取插件目录、精选插件和推荐列表，旧式插件建议读取这份缓存；0.166 起为稳定功能并默认开启。0.169.0-alpha.10 起已移除，启动时只刷新已安装插件，该设置被忽略（依据源码推断）。"
+zh = "app-server 启动时在后台预先拉取插件目录、精选插件和推荐列表，旧式插件建议读取这份缓存；0.166 起为稳定功能并默认开启。0.169.0（及其预发布版 0.169.0-alpha.11.1）起已移除，启动时只刷新已安装插件，该设置被忽略（依据源码推断）。"
 zh_basis = ""
 
 ["feature:plugin_hooks"]
@@ -1151,6 +1187,13 @@ en = ""
 en_hash = ""
 zh_name = "优先 MXC 沙箱"
 zh = "在 Windows 上，如果系统提供原生 MXC 沙箱且配置允许（`[windows].allow_mxc` 未设为 false），优先使用它，否则沿用原有的 Windows 沙箱。开发中，默认关闭。"
+zh_basis = ""
+
+["feature:prefer_search_mcp"]
+en = ""
+en_hash = ""
+zh_name = "优先使用 Search MCP"
+zh = "依据源码推断，本机运行的终端界面（TUI）或 `codex exec` 新建、恢复或分叉会话时，若请求未另行指定，就要求该会话的联网搜索改用 Search MCP（应用连接器 `codex_apps` 提供的搜索服务），而不是原生联网搜索；应用连接器不可用或托管设置要求独立搜索时仍走原生搜索。此开关只在客户端生效、不会转发给后台服务，连接本机后台服务时还需服务版本支持该选项。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:prevent_idle_sleep"]
@@ -1293,7 +1336,9 @@ zh_basis = ""
 ["feature:reuse_executor_config_for_mcp"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "MCP 发现复用环境配置"
+zh = "依据源码推断，发现远程执行环境中配置的 HTTP MCP 服务器时，复用该环境已完成且仍有效的配置读取结果，不再单独请求一次 `mcp_servers` 配置；没有可用的缓存或缓存结果无法使用时仍重新读取。只影响远程执行环境；开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:rollout_budget"]
 en = ""
@@ -1348,7 +1393,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "异步向用户发消息"
-zh = "即使模型目录未声明支持，也为主代理提供 `send_message_to_user_async` 工具，让它在执行任务过程中异步向用户发送消息。0.174.0-alpha.9 起也可写成 `[features.send_message_to_user_async]` 表：`root_agent` 等同于布尔写法，`subagents` 让子代理也可使用，`direct_only` 决定是否提供给代码模式；此前子代理不提供该工具。开发中，默认关闭。"
+zh = "即使模型目录未声明支持，也为主代理提供 `send_message_to_user_async` 工具，让它在执行任务过程中异步向用户发送消息。0.174.0（及其预发布版 0.174.0-alpha.17）起也可写成 `[features.send_message_to_user_async]` 表：`root_agent` 等同于布尔写法，`subagents` 让子代理也可使用，`direct_only` 决定是否提供给代码模式；此前子代理不提供该工具。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:shell_snapshot"]
@@ -1411,7 +1456,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "技能搜索实验"
-zh = "已移除（0.174.0-alpha.9 起）。曾以影子模式（shadow mode）运行低开销的技能搜索方法并上报实验指标，不影响实际使用的技能；该实验已删除，设置后被忽略。0.172.0 及更早版本中为稳定功能并默认开启。"
+zh = "已移除（0.174.0 及其预发布版 0.174.0-alpha.17 起）。曾以影子模式（shadow mode）运行低开销的技能搜索方法并上报实验指标，不影响实际使用的技能；该实验已删除，设置后被忽略。0.173.0 及更早版本中为稳定功能并默认开启。"
 zh_basis = ""
 
 ["feature:skip_host_skill_discovery"]
@@ -1453,7 +1498,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "Statsig 功能门控"
-zh = "依据源码推断，为当前进程启用 Statsig：使用构建时内置的客户端密钥，按 ChatGPT 账户或安装 ID 从 ChatGPT 后端获取功能门控（gate）和动态配置的判定结果，只在开启使用统计时上报曝光记录；未内置密钥的构建中不起作用。0.174.0-alpha.9 中尚未见读取这些判定结果的功能代码。开发中，默认关闭。"
+zh = "依据源码推断，为当前进程启用 Statsig：使用构建时内置的客户端密钥，按 ChatGPT 账户或安装 ID 从 ChatGPT 后端获取功能门控（gate）和动态配置的判定结果，只在开启使用统计时上报曝光记录；未内置密钥的构建中不起作用。0.174.0 至 0.177.1 中尚未见读取这些判定结果的功能代码；0.178.0-alpha.3 起 Linux 沙箱按门控 `codex_linux_pin_sandbox_helpers` 决定是否经 `/proc/self/exe` 固定启动沙箱辅助程序。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:steer"]
@@ -1564,23 +1609,25 @@ zh_basis = ""
 ["feature:tui_dots"]
 en = ""
 en_hash = ""
-zh = ""
+zh_name = "终端界面 Dot 对话"
+zh = "依据源码推断，在终端界面（TUI）中启用 Dot 对话：提供 `/dot` 命令，并在 `/agents` 总览中列出当前 ChatGPT 账户的 Dot；Dot 是按账户划分的消息房间，与 Codex 会话相互独立，有自己的输入框和对话记录，发送的消息不会作为 Codex 轮次执行。需要用 ChatGPT 账户登录，且只在本机运行 app-server（内置或本机后台服务）时可用。开发中，默认关闭。"
+zh_basis = ""
 
 ["feature:tui_extensions_statusline"]
 en = ""
 en_hash = ""
 zh_name = "MCP 自定义状态栏"
-zh = "依据源码推断，允许由 MCP 服务器的工具提供终端界面（TUI）状态栏内容：开启并重启 TUI 后，可用 `/statusline` 选择提供方，选择保存到用户配置的 `tui.status_line_provider`；关闭时始终使用内置状态栏。0.171.0（及其预发布版 0.171.0-alpha.13.2）起为实验性功能，此前为开发中；默认关闭。"
-zh_basis = "6353ee961eafd6e2"
+zh = "依据源码推断，允许由 MCP 服务器的工具提供终端界面（TUI）状态栏内容：可用 `/statusline` 选择提供方，选择保存到用户配置的 `tui.status_line_provider`；关闭时始终使用内置状态栏。该开关在 TUI 启动时读取，修改后需重启 TUI，托管配置（requirements）也可强制开关。0.178.0-alpha.3 起为稳定功能并默认开启；0.171.0（及其预发布版 0.171.0-alpha.13.2）至 0.177.1 中为实验性功能、默认关闭，更早为开发中。"
+zh_basis = ""
 
 ["feature:tui_multi_backend"]
 en_name = "Local and Cloud tasks"
 en = "Restart locally. /agents shows Cloud if available."
-en_source = "openai/codex rust-v0.179.0-alpha.1: codex-rs/features/src/lib.rs (experimental menu text)"
+en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/features/src/lib.rs (experimental menu text)"
 en_hash = "ab56a39476c2aa36"
-zh_name = "TUI 多后端"
-zh = "允许终端界面（TUI）发现多个对话后端并在其间选择。依据源码推断：0.166.0-alpha.1 中除功能注册外尚无代码读取此开关。开发中，默认关闭。"
-zh_basis = ""
+zh_name = "本地与云端任务"
+zh = "依据源码推断，让本机启动的终端界面（TUI）在 Cloud 可用时同时连接 Codex Cloud 后端：`/agents` 一并列出本地和 Cloud 任务，新对话可在本地与 Cloud 之间切换；修改后需重启 TUI，使用工作负载身份登录或托管配置指定了配置服务器时不连接 Cloud。0.176.0 起为实验性功能，默认关闭（0.176.0 至 0.177.1 只支持 macOS 和 Linux，0.178.0-alpha.3 起也支持 Windows），此前为开发中。"
+zh_basis = "ab56a39476c2aa36"
 
 ["feature:tui_workspace"]
 en = ""
@@ -1649,7 +1696,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "不可信上下文作为工具输出"
-zh = "客户端随轮次附带的不可信上下文（additional context）改为以单独的具名工具输出交给模型，而不是作为普通消息插入。0.169.0-alpha.10 起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh = "客户端随轮次附带的不可信上下文（additional context）改为以单独的具名工具输出交给模型，而不是作为普通消息插入。0.169.0（及其预发布版 0.169.0-alpha.11.1）起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:use_agent_identity"]
@@ -1712,7 +1759,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "默认索引联网搜索"
-zh = "依据源码推断，未设置顶层 `web_search`、也未开启旧的 `web_search_cached` / `web_search_request` 开关时，把隐式默认的 `cached` 联网搜索改为 `indexed`（只用搜索索引中的结果），前提是托管配置（requirements）允许 `indexed`。使用完全访问权限的轮次仍优先 `live`，显式设置的模式不受影响。0.174.0-alpha.9 新增，稳定功能，默认关闭。"
+zh = "依据源码推断，未设置顶层 `web_search`、也未开启旧的 `web_search_cached` / `web_search_request` 开关时，把隐式默认的 `cached` 联网搜索改为 `indexed`（只用搜索索引中的结果），前提是托管配置（requirements）允许 `indexed`。使用完全访问权限的轮次仍优先 `live`，显式设置的模式不受影响。0.174.0（及其预发布版 0.174.0-alpha.17）新增，稳定功能，默认关闭。"
 zh_basis = ""
 
 ["feature:web_search_request"]

@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.179.0-alpha.1",
+  "codex_version": "0.178.0-alpha.3",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.179.0-alpha.1",
-    "commit": "5f6e653209d93c62c6cda175d40112f73e0ece03",
+    "tag": "rust-v0.178.0-alpha.3",
+    "commit": "807becaa7354a2a729d08d54ea172526c1ec7d80",
     "prerelease": true,
     "files": {
-      "codex-rs/core/config.schema.json": "2d2e28814725dd6addd434a0a2d59104ada9f697",
+      "codex-rs/core/config.schema.json": "b3469179fbbb3744518e31e448ba828a2e16900a",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "2683a7f5b412c5565d034f9e321bb945323e0108"
+      "codex-rs/features/src/lib.rs": "e469a9fa93375d371387bc8011192d2adba0ef69"
     }
   },
   "config_keys": [
@@ -2636,6 +2636,13 @@
       ]
     },
     {
+      "path": "features.host_skills_read",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.image_detail_original",
       "kind": "boolean",
       "types": [
@@ -3441,6 +3448,13 @@
       ]
     },
     {
+      "path": "features.pathless_host_skills",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.per_environment_context",
       "kind": "boolean",
       "types": [
@@ -3512,6 +3526,13 @@
     },
     {
       "path": "features.prefer_mxc",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.prefer_search_mcp",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -6196,6 +6217,49 @@
       "under_map": true,
       "variant_of": [
         "model_providers.<name>.gateway_oauth:#0"
+      ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.openai_delivery",
+      "kind": "table",
+      "types": [
+        "object"
+      ],
+      "description": "Custom header for the model provider's selected credential when the gateway uses Authorization.",
+      "definition": "OpenAiDelivery",
+      "under_map": true,
+      "variant_of": [
+        "model_providers.<name>.gateway_oauth:#0",
+        "model_providers.<name>.gateway_oauth:#1"
+      ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.openai_delivery.kind",
+      "kind": "enum",
+      "types": [
+        "string"
+      ],
+      "enum_values": [
+        {
+          "value": "header"
+        }
+      ],
+      "under_map": true,
+      "variant_of": [
+        "model_providers.<name>.gateway_oauth:#0",
+        "model_providers.<name>.gateway_oauth:#1"
+      ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.openai_delivery.name",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true,
+      "variant_of": [
+        "model_providers.<name>.gateway_oauth:#0",
+        "model_providers.<name>.gateway_oauth:#1"
       ]
     },
     {
@@ -12693,6 +12757,14 @@
       "rustdoc": "Enable Claude-style lifecycle hooks loaded from hooks.json files."
     },
     {
+      "key": "host_skills_read",
+      "config_path": "features.host_skills_read",
+      "variant": "HostSkillsRead",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Resolve skill names and bundled resources across host, Cloud, and executor."
+    },
+    {
       "key": "image_detail_original",
       "config_path": "features.image_detail_original",
       "variant": "ImageDetailOriginal",
@@ -13070,6 +13142,14 @@
       "rustdoc": "Request encrypted sampled output for token-preserving replay."
     },
     {
+      "key": "pathless_host_skills",
+      "config_path": "features.pathless_host_skills",
+      "variant": "PathlessHostSkills",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Advertise host skill names without filesystem paths in the model prompt."
+    },
+    {
       "key": "per_environment_context",
       "config_path": "features.per_environment_context",
       "variant": "PerEnvironmentContext",
@@ -13156,6 +13236,14 @@
       "stage": "under_development",
       "default_enabled": false,
       "rustdoc": "Prefer the local native Windows sandbox when available, retaining legacy fallback."
+    },
+    {
+      "key": "prefer_search_mcp",
+      "config_path": "features.prefer_search_mcp",
+      "variant": "PreferSearchMcp",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Prefer Search MCP for eligible local CLI thread launches."
     },
     {
       "key": "prevent_idle_sleep",
@@ -13989,6 +14077,7 @@
     "ModelProviderCapabilities": "Overrides for the optional API features supported by a custom provider.",
     "ModelProviderInfo": "Serializable representation of a provider definition.",
     "OAuthCredentialsStoreMode": "Local MCP OAuth credential storage policy.",
+    "OpenAiDelivery": "How to forward the model provider's selected credential to the gateway.",
     "OrchestratorToml": "Orchestrator-owned feature settings.",
     "OtelConfigToml": "OTEL settings loaded from config.toml. Fields are optional so we can apply defaults.",
     "OtelExporterKind": "Which OTEL exporter to use.",

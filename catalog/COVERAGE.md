@@ -12,10 +12,10 @@ Feature stages from Codex 0.177.1 (linux).
 
 | | Entries | English (official) | English missing | with en_note | Chinese current | Chinese stale | Chinese missing |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| config | 933 | 616 | 317 | 0 | 919 | 8 | 6 |
-| feature | 251 | 6 | 245 | 0 | 236 | 2 | 13 |
-| value | 65 | 65 | 0 | 0 | 60 | 1 | 4 |
-| **all** | 1249 | 687 | 562 | 0 | 1215 | 11 | 23 |
+| config | 936 | 617 | 319 | 0 | 936 | 0 | 0 |
+| feature | 254 | 6 | 248 | 0 | 254 | 0 | 0 |
+| value | 65 | 65 | 0 | 0 | 65 | 0 | 0 |
+| **all** | 1255 | 688 | 567 | 0 | 1255 | 0 | 0 |
 
 Retired entries kept for their written text: 1.
 
@@ -23,13 +23,13 @@ Retired entries kept for their written text: 1.
 
 | | Entries | English (official) | English missing | with en_note | Chinese current | Chinese stale | Chinese missing |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| under development | 105 | 0 | 105 | 0 | 97 | 0 | 8 |
-| experimental | 7 | 6 | 1 | 0 | 5 | 2 | 0 |
-| stable | 82 | 0 | 82 | 0 | 78 | 0 | 4 |
+| under development | 105 | 0 | 105 | 0 | 105 | 0 | 0 |
+| experimental | 7 | 6 | 1 | 0 | 7 | 0 | 0 |
+| stable | 82 | 0 | 82 | 0 | 82 | 0 | 0 |
 | deprecated | 4 | 0 | 4 | 0 | 4 | 0 | 0 |
 | removed | 51 | 0 | 51 | 0 | 51 | 0 | 0 |
-| unknown | 2 | 0 | 2 | 0 | 1 | 0 | 1 |
-| **all features** | 251 | 6 | 245 | 0 | 236 | 2 | 13 |
+| unknown | 5 | 0 | 5 | 0 | 5 | 0 | 0 |
+| **all features** | 254 | 6 | 248 | 0 | 254 | 0 | 0 |
 
 ## By overlay file
 
@@ -37,16 +37,16 @@ Retired entries kept for their written text: 1.
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `overlay/config-agents.toml` | 16 | 12 | 4 | 0 | 16 | 0 | 0 |
 | `overlay/config-approvals.toml` | 46 | 33 | 13 | 0 | 46 | 0 | 0 |
-| `overlay/config-apps.toml` | 76 | 61 | 15 | 0 | 75 | 1 | 0 |
+| `overlay/config-apps.toml` | 76 | 61 | 15 | 0 | 76 | 0 | 0 |
 | `overlay/config-context.toml` | 47 | 45 | 2 | 0 | 47 | 0 | 0 |
-| `overlay/config-features.toml` | 158 | 68 | 90 | 0 | 152 | 5 | 1 |
-| `overlay/config-interface.toml` | 301 | 278 | 23 | 0 | 294 | 2 | 5 |
-| `overlay/config-mcp.toml` | 63 | 33 | 30 | 0 | 61 | 1 | 1 |
+| `overlay/config-features.toml` | 158 | 68 | 90 | 0 | 158 | 0 | 0 |
+| `overlay/config-interface.toml` | 301 | 278 | 23 | 0 | 301 | 0 | 0 |
+| `overlay/config-mcp.toml` | 63 | 33 | 30 | 0 | 63 | 0 | 0 |
 | `overlay/config-model.toml` | 11 | 8 | 3 | 0 | 11 | 0 | 0 |
 | `overlay/config-other.toml` | 15 | 13 | 2 | 0 | 15 | 0 | 0 |
-| `overlay/config-provider.toml` | 81 | 68 | 13 | 0 | 81 | 0 | 0 |
+| `overlay/config-provider.toml` | 84 | 69 | 15 | 0 | 84 | 0 | 0 |
 | `overlay/config-realtime.toml` | 15 | 9 | 6 | 0 | 15 | 0 | 0 |
 | `overlay/config-storage.toml` | 18 | 14 | 4 | 0 | 18 | 0 | 0 |
-| `overlay/config-telemetry.toml` | 84 | 29 | 55 | 0 | 81 | 0 | 3 |
+| `overlay/config-telemetry.toml` | 84 | 29 | 55 | 0 | 84 | 0 | 0 |
 | `overlay/config-tools.toml` | 67 | 10 | 57 | 0 | 67 | 0 | 0 |
-| `overlay/features.toml` | 251 | 6 | 245 | 0 | 236 | 2 | 13 |
+| `overlay/features.toml` | 254 | 6 | 248 | 0 | 254 | 0 | 0 |

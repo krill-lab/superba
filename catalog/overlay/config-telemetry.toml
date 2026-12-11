@@ -67,7 +67,7 @@ en = "Optional log exporter"
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
 en_hash = "fac88862a425ec43"
 zh_name = "日志导出器"
-zh = "OTEL 日志事件（如用户提示、工具结果、API 请求）的导出方式：`none`（默认，不导出）、`statsig`（发往 OpenAI 内置的收集端点），或用 `{ otlp-http = { … } }`、`{ otlp-grpc = { … } }` 指向自己的 OTLP 收集器。"
+zh = "OTEL 日志事件（如用户提示、工具结果、API 请求）的导出方式：`none`（默认，不导出）、`statsig`（发往 OpenAI 内置的收集端点）、自己的 OTLP 收集器（`{ otlp-http = { … } }` 或 `{ otlp-grpc = { … } }`），或 0.177.0（及其预发布版 0.177.0-alpha.2.1）起的 `gateway`（发往托管推理网关）。"
 zh_basis = "fac88862a425ec43"
 
 ["config:otel.exporter.otlp-grpc"]
@@ -207,9 +207,11 @@ zh_basis = ""
 
 ["config:otel.exporter=gateway"]
 en = "Binary OTLP/HTTP to the managed inference gateway using its saved OAuth login."
-en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.177.0-alpha.2.1: codex-rs/core/config.schema.json"
 en_hash = "366a344b1c067f22"
-zh = ""
+zh_name = "托管推理网关"
+zh = "依据源码推断，以 OTLP/HTTP 二进制格式把日志事件发送到托管推理网关的 `<base_url>/logs`，用该网关已保存的 OAuth 登录认证。需要托管配置（requirements）中登记了 `[gateway]` 且使用 OAuth 请求头方式，否则无法启用；0.177.0（及其预发布版 0.177.0-alpha.2.1）起可用。"
+zh_basis = "366a344b1c067f22"
 
 ["config:otel.headers_helper"]
 en = "Command that prints a JSON object of HTTP headers for explicit OTLP HTTP exporters. Runs from CODEX_HOME. Repository-local configuration cannot set OTel options."
@@ -264,7 +266,7 @@ en = "Metrics exporter. Defaults to `statsig`, which follows `analytics.enabled`
 en_source = "openai/codex rust-v0.163.0-alpha.10.2: codex-rs/core/config.schema.json"
 en_hash = "411558644ad477c9"
 zh_name = "指标导出器"
-zh = "指标的导出方式。默认 `statsig`，即 OpenAI 内置通道，是否发送跟随 `analytics.enabled`；自定义的 `otlp-http`、`otlp-grpc` 导出器不受 `analytics.enabled` 影响；设为 `none` 关闭指标导出。"
+zh = "指标的导出方式。默认 `statsig`，即 OpenAI 内置通道，是否发送跟随 `analytics.enabled`；自定义的 `otlp-http`、`otlp-grpc` 导出器和 0.177.0（及其预发布版 0.177.0-alpha.2.1）起的 `gateway`（发往托管推理网关）不受 `analytics.enabled` 影响；设为 `none` 关闭指标导出。"
 zh_basis = "411558644ad477c9"
 
 ["config:otel.metrics_exporter.otlp-grpc"]
@@ -404,9 +406,11 @@ zh_basis = ""
 
 ["config:otel.metrics_exporter=gateway"]
 en = "Binary OTLP/HTTP to the managed inference gateway using its saved OAuth login."
-en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.177.0-alpha.2.1: codex-rs/core/config.schema.json"
 en_hash = "366a344b1c067f22"
-zh = ""
+zh_name = "托管推理网关"
+zh = "依据源码推断，以 OTLP/HTTP 二进制格式把指标发送到托管推理网关的 `<base_url>/metrics`，用该网关已保存的 OAuth 登录认证，不受 `analytics.enabled` 影响。需要托管配置（requirements）中登记了 `[gateway]` 且使用 OAuth 请求头方式，否则无法启用；0.177.0（及其预发布版 0.177.0-alpha.2.1）起可用。"
+zh_basis = "366a344b1c067f22"
 
 ["config:otel.span_attributes"]
 en = "Attributes to add to every exported trace span."
@@ -444,7 +448,7 @@ en = "Optional trace exporter"
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
 en_hash = "895d903f376e918f"
 zh_name = "追踪导出器"
-zh = "追踪（trace span）的导出方式：`none`（默认，不导出）、`statsig`（发往 OpenAI 内置的收集端点），或 `otlp-http`、`otlp-grpc` 自己的收集器。它与日志导出器相互独立，开启日志导出不会顺带导出追踪。"
+zh = "追踪（trace span）的导出方式：`none`（默认，不导出）、`statsig`（发往 OpenAI 内置的收集端点）、自己的收集器（`otlp-http`、`otlp-grpc`），或 0.177.0（及其预发布版 0.177.0-alpha.2.1）起的 `gateway`（发往托管推理网关）。它与日志导出器相互独立，开启日志导出不会顺带导出追踪。"
 zh_basis = "895d903f376e918f"
 
 ["config:otel.trace_exporter.otlp-grpc"]
@@ -584,9 +588,11 @@ zh_basis = ""
 
 ["config:otel.trace_exporter=gateway"]
 en = "Binary OTLP/HTTP to the managed inference gateway using its saved OAuth login."
-en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.177.0-alpha.2.1: codex-rs/core/config.schema.json"
 en_hash = "366a344b1c067f22"
-zh = ""
+zh_name = "托管推理网关"
+zh = "依据源码推断，以 OTLP/HTTP 二进制格式把追踪（trace span）发送到托管推理网关的 `<base_url>/traces`，用该网关已保存的 OAuth 登录认证。需要托管配置（requirements）中登记了 `[gateway]` 且使用 OAuth 请求头方式，否则无法启用；0.177.0（及其预发布版 0.177.0-alpha.2.1）起可用。"
+zh_basis = "366a344b1c067f22"
 
 ["config:otel.tracestate"]
 en = "Semicolon-separated `key:value` fields to upsert into W3C tracestate members."

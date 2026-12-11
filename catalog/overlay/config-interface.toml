@@ -240,11 +240,11 @@ en = """
 Controls whether the TUI uses the terminal's alternate screen buffer.
 
 - `auto` (default): Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying. - `always`: Always use alternate screen. - `never`: Never use alternate screen (inline mode only, preserves scrollback)."""
-en_source = "openai/codex rust-v0.179.0-alpha.1: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
 en_hash = "adcc9e6f12fb9c46"
 zh_name = "备用屏幕模式"
-zh = "控制 TUI 是否使用终端的备用屏幕（alternate screen）。`auto`（默认）通常使用备用屏幕，但在 macOS 自带终端 Terminal.app 经 SSH 运行时改用原生回滚；`always` 始终使用；`never` 始终以内联模式运行并保留终端回滚历史。命令行参数 `--no-alt-screen` 优先于此设置。"
-zh_basis = "6beb1054e9225998"
+zh = "控制终端界面（TUI）是否使用终端的备用屏幕（alternate screen）：`always` 始终使用，`never` 始终以内联模式运行并保留终端回滚历史，命令行参数 `--no-alt-screen` 优先于此设置。`auto`（默认）一般使用备用屏幕，但经 SSH 直接（未经 tmux 等终端复用器）运行、而终端需要原生回滚来选择和复制文本时改为内联模式。依据源码推断，0.178.0-alpha.3 之前只对 macOS 自带的 Terminal.app 这样处理，此后也包括 VTE 0.76 终端（经 SSH 本机 X11 转发时除外）。"
+zh_basis = "adcc9e6f12fb9c46"
 
 ["config:tui.alternate_screen=always"]
 en = "Always use alternate screen mode."
@@ -256,11 +256,11 @@ zh_basis = "cb82912968d9272e"
 
 ["config:tui.alternate_screen=auto"]
 en = "Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying."
-en_source = "openai/codex rust-v0.179.0-alpha.1: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
 en_hash = "31f4b35bf407ebb2"
 zh_name = "自动选择"
-zh = "默认值：一般使用备用屏幕，仅在 macOS 自带终端 Terminal.app 经 SSH 运行时改为内联模式。"
-zh_basis = "c4f3d6bb438fb44d"
+zh = "默认值：一般使用备用屏幕；经 SSH 直接运行、终端需要原生回滚来选择和复制文本时改为内联模式（0.178.0-alpha.3 之前只针对 macOS 自带的 Terminal.app，此后也包括 VTE 0.76 终端）。"
+zh_basis = "31f4b35bf407ebb2"
 
 ["config:tui.alternate_screen=never"]
 en = "Never use alternate screen (inline mode only)."
@@ -288,10 +288,10 @@ zh_basis = "1938c1c8cd355cbb"
 
 ["config:tui.collapse_turn_details"]
 en = "Summarize tool calls and collapse completed turns in the full-screen transcript. Defaults to `true`."
-en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0-alpha.17: codex-rs/core/config.schema.json"
 en_hash = "caee65d23283d05b"
 zh_name = "折叠轮次详情"
-zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。0.174.0-alpha.9 起默认 `true`，此前默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
+zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。0.174.0（及其预发布版 0.174.0-alpha.17）起默认 `true`，此前默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
 zh_basis = "caee65d23283d05b"
 
 ["config:tui.copy_on_select"]
@@ -336,7 +336,7 @@ zh_basis = "e269114b1ce608f6"
 
 ["config:tui.default_cloud_environments"]
 en = "Preferred saved Cloud environment IDs, indexed by project and local user identity. Read from the user configuration only."
-en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0-alpha.17: codex-rs/core/config.schema.json"
 en_hash = "7bb48f875bb7ce5a"
 zh_name = "项目默认云端环境"
 zh = "依据源码推断，终端界面为新会话选择云端运行时记住的已保存云端环境 ID，按项目和本地用户身份分两级保存，仅从用户配置读取。在终端界面中为新会话切换云端环境时由 Codex 自动写入或清除；命令行明确指定的环境优先。"
@@ -726,13 +726,17 @@ zh_basis = "0b353d59bf26321a"
 en = "Scroll the fullscreen chat down by one row."
 en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
 en_hash = "f08a62b39c7d08c5"
-zh = ""
+zh_name = "对话记录下滚一行"
+zh = "依据源码推断，在 Codex 接管的全屏对话记录（`tui.fullscreen_transcript`）中把对话向下滚动一行，只在主对话界面、未处于选择或搜索状态且没有打开列表时生效。默认未绑定按键；不能绑定 `ctrl-space`，它保留给对话记录选择。"
+zh_basis = "f08a62b39c7d08c5"
 
 ["config:tui.keymap.chat.scroll_up"]
 en = "Scroll the fullscreen chat up by one row."
 en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
 en_hash = "66c2b4686c0cb451"
-zh = ""
+zh_name = "对话记录上滚一行"
+zh = "依据源码推断，在 Codex 接管的全屏对话记录（`tui.fullscreen_transcript`）中把对话向上滚动一行，只在主对话界面、未处于选择或搜索状态且没有打开列表时生效。默认未绑定按键；不能绑定 `ctrl-space`，它保留给对话记录选择。"
+zh_basis = "66c2b4686c0cb451"
 
 ["config:tui.keymap.chat.skip_question"]
 en = "Skip the focused question."
@@ -1398,7 +1402,7 @@ en = "Mark Markdown structure under the caret in transcript selection mode."
 en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/core/config.schema.json"
 en_hash = "f274db9be6c28bba"
 zh_name = "标记 Markdown 块"
-zh = "依据源码推断，在对话记录的键盘选择模式中，把光标所在的 Markdown 块（如段落、列表、代码块或表格）整块标记为选区，再按一次取消标记。0.174.0-alpha.9 起默认 `m`；0.171.0 和 0.172.0 中默认 `leader v`（按前导键后再按 `v`），该组合已被其他绑定占用时不设默认。"
+zh = "依据源码推断，在对话记录的键盘选择模式中，把光标所在的 Markdown 块（如段落、列表、代码块或表格）整块标记为选区，再按一次取消标记。0.174.0（及其预发布版 0.174.0-alpha.17）起默认 `m`；0.171.0 至 0.173.0 中默认 `leader v`（按前导键后再按 `v`），该组合已被其他绑定占用时不设默认。"
 zh_basis = "f274db9be6c28bba"
 
 ["config:tui.keymap.pager.page_down"]
@@ -1482,9 +1486,11 @@ zh_basis = "9a519cb693ef7e25"
 
 ["config:tui.keymap.vim_normal.delete_char_backward"]
 en = "Delete the character before the cursor (`X`)."
-en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.177.0-alpha.2.1: codex-rs/core/config.schema.json"
 en_hash = "d846be457bac432b"
-zh = ""
+zh_name = "删除光标前字符"
+zh = "删除光标前面的字符（Vim 的 `X`），不会跨到上一行，可带计数。默认 `shift-x`。"
+zh_basis = "d846be457bac432b"
 
 ["config:tui.keymap.vim_normal.delete_to_line_end"]
 en = "Delete from cursor to end of line (`D`)."
@@ -1648,9 +1654,11 @@ zh_basis = "618e1219766ac5cf"
 
 ["config:tui.keymap.vim_normal.paste_before"]
 en = "Paste before cursor or above the current line (`P`)."
-en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.177.0-alpha.2.1: codex-rs/core/config.schema.json"
 en_hash = "02d0f3077f76adf0"
-zh = ""
+zh_name = "在光标前粘贴"
+zh = "把已复制（yank）的内容粘贴到光标之前；按整行复制的内容则粘贴到当前行上方（Vim 的 `P`）。默认 `shift-p`。"
+zh_basis = "02d0f3077f76adf0"
 
 ["config:tui.keymap.vim_normal.redo"]
 en = "Redo the last undone edit (`ctrl-r`)."
@@ -1710,9 +1718,11 @@ zh_basis = "058537db25fa0897"
 
 ["config:tui.keymap.vim_normal.substitute_line"]
 en = "Change the current line and enter insert mode (`S`)."
-en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.177.0-alpha.2.1: codex-rs/core/config.schema.json"
 en_hash = "a63d47fe3fb521d8"
-zh = ""
+zh_name = "替换整行并插入"
+zh = "清空当前行的内容并进入插入模式（Vim 的 `S`），可带计数一次替换多行。默认 `shift-s`。"
+zh_basis = "a63d47fe3fb521d8"
 
 ["config:tui.keymap.vim_normal.till_backward"]
 en = "Stop after the previous character on the current line (`T`)."
