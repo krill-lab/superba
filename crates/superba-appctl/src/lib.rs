@@ -1251,7 +1251,7 @@ impl AppController for DesktopAppController {
         // area; with CDP the app is asked to quit the way its own menu does.
         let mut steps = Vec::new();
         let requested = if cfg!(windows) && session.cdp.is_some() {
-            match self.eval_main(session, quit::QUIT_APP_JS).await {
+            match self.eval_main(session, &quit::quit_app_js()).await {
                 Ok((_, Value::Bool(true))) => {
                     steps.push(superba_core::QuitStep::AskedApp);
                     Some(quit::QuitRequest::App)

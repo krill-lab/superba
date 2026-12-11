@@ -1,13 +1,14 @@
 #![allow(missing_docs)]
-//! The hot-restart script runs in Node against a stubbed window: the message
-//! route of ChatGPT up to 26.1204, the app-services route of 26.1209
-//! (`appServerLifecycle.restart`) and every refusal. Skipped when `node` is
-//! not on PATH.
+//! The hot-restart and quit scripts run in Node against a stubbed window:
+//! the message route of ChatGPT up to 26.1204, the app-services route of
+//! 26.1209 (`appServerLifecycle.restart`, `desktopApplication.quit`) and
+//! every refusal. Skipped when `node` is not on PATH.
 
 use std::path::Path;
 use std::process::Command;
 
 use serde_json::{Value, json};
+use superba_appctl::quit::quit_app_js;
 use superba_core::codex::hot_restart_js;
 
 /// The stubbed window: `electronBridge.sendMessageFromView` answers as the
@@ -196,4 +197,40 @@ fn the_restart_script_uses_the_app_services_when_the_message_is_not_implemented(
         "{v}"
     );
     assert_eq!(kinds(&v), ["message"]);
+}
+
+#[test]
+fn the_quit_script_prefers_the_app_services_and_falls_back_to_the_message() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let js = quit_app_js();
+    // ChatGPT 26.1209: `desktopApplication.quit({})`, no message.
+    let v = run(dir.path(), &js, "ok");
+    assert_eq!(v["result"], json!(true), "{v}");
+    assert_eq!(v["calls"], json!([["quit", {}]]));
+    // A build whose app services have no such call: the call fails after the
+    // script returned, and the page sends the window's `quit-app` message.
+    let v = run(dir.path(), &js, "quit-fails");
+    assert_eq!(v["result"], json!(true), "{v}");
+    assert_eq!(
+        v["calls"],
+        json!([["quit", {}], ["message", {"type": "quit-app"}]])
+    );
+    // Up to 26.1123 (no `desktopApplication`), or no app services: the
+    // message at once.
+    for mode in ["no-quit", "no-services"] {
+        let v = run(dir.path(), &js, mode);
+        assert_eq!(v["result"], json!(true), "{mode}: {v}");
+        assert_eq!(
+            v["calls"],
+            json!([["message", {"type": "quit-app"}]]),
+            "{mode}: {v}"
+        );
+    }
+    // Neither: refused.
+    let v = run(dir.path(), &js, "no-services,no-bridge");
+    assert_eq!(v["result"], json!(false), "{v}");
 }
