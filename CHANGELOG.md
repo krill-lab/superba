@@ -5,6 +5,12 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Fixed
+- ChatGPT 26.1209: the speed menu (Fast) with an API key and forced message predictions are back. App 26.1209 moved one small module, the one that stores the app's services for the window, into the code the window starts with, which Superba could not read; because that module is one of those it changes for predictions, Superba planned nothing at all for the build, and the log said "page patches: none in this window" with "cannot split webview/assets/348410….js". Superba now reads that code too and never changes a module in it (the app runs those modules without the step where Superba swaps them in); a check found only there is left out on its own instead of turning off every change. For predictions it now changes the window's start-up call that stores the services instead of that module, and it accepts the new name 26.1209 gives the window's connection to its Codex core. Since app 26.1201 the "Show predictions" row in Settings was hidden with an API key (the app writes that check differently); it shows again. A build planned before is planned again at the next start of ChatGPT from Superba. Checked on app 26.1201.41126, 26.1204.51411, 26.1209.21055, 26.1209.21633 and 26.1209.22210 on Linux, and the first four on macOS too: every check matched; 26.1123.92249 and 26.1111.21308 still match every check. Not yet tried in a running window.
+- ChatGPT 26.1201 and later: Superba could talk to the floating pet's window instead of the main window. The app now opens its main window with an extra setting in the address, so Superba no longer recognized it, and it did not recognize the pet window either, because the app writes that window's address in an encoded form. Superba now picks the window opened without a route and reads the encoded address.
+
 ## [0.1.2-alpha.7] - 2026-12-03
 
 ### Added
