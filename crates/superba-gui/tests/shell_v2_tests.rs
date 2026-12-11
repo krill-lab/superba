@@ -42,10 +42,10 @@ fn pages_are_grouped_and_every_label_is_translated() {
             NavGroup::Others,
         ]
     );
-    assert_eq!(Page::ALL.len(), 18);
+    assert_eq!(Page::ALL.len(), 19);
     assert_eq!(Page::ALL[1], Page::Tools);
     assert_eq!(
-        Page::ALL[17],
+        Page::ALL[18],
         Page::Superba(superba_gui::pages::SuperbaSection::Home)
     );
     assert!(

@@ -5,7 +5,7 @@
 //! # Page module contract
 //!
 //! The shell (`app` / `shell`) mounts self-contained page modules. A module that
-//! owns its own state ([`providers`], [`models`], [`router`], [`settings`],
+//! owns its own state ([`providers`], [`models`], [`router`], [`settings`], [`prompts`],
 //! [`sessions`], [`hosts`], [`updates`]) exposes:
 //!
 //! ```ignore
@@ -43,6 +43,7 @@ pub mod link_import;
 pub mod models;
 pub mod notify;
 pub mod overview;
+pub mod prompts;
 pub mod superba;
 pub mod tools;
 pub use superba::SuperbaSection;
@@ -94,6 +95,9 @@ pub enum Page {
     Usage,
     /// Codex settings of this computer (feature catalog).
     Settings,
+    /// What Codex adds to its prompt: a provider's developer instructions
+    /// and this computer's global `AGENTS.md`.
+    Prompts,
     /// Sessions per host.
     Sessions,
     /// Remote hosts the desktop app is connected to (settings sync, Codex).
@@ -153,7 +157,7 @@ pub enum PageLayout {
 
 impl Page {
     /// Sidebar destinations; Superba sections share one pinned entry.
-    pub const ALL: [Page; 18] = [
+    pub const ALL: [Page; 19] = [
         Page::Overview,
         Page::Tools,
         Page::Providers,
@@ -161,6 +165,7 @@ impl Page {
         Page::Router,
         Page::Usage,
         Page::Settings,
+        Page::Prompts,
         Page::Sessions,
         Page::Hosts,
         Page::ClaudeCode,
@@ -175,7 +180,7 @@ impl Page {
     ];
 
     /// Every independently addressable page, including all Superba sections.
-    pub const DESTINATIONS: [Page; 25] = [
+    pub const DESTINATIONS: [Page; 26] = [
         Page::Overview,
         Page::Tools,
         Page::Providers,
@@ -183,6 +188,7 @@ impl Page {
         Page::Router,
         Page::Usage,
         Page::Settings,
+        Page::Prompts,
         Page::Sessions,
         Page::Hosts,
         Page::ClaudeCode,
@@ -222,7 +228,7 @@ impl Page {
         match self {
             Page::Overview | Page::Tools | Page::Superba(_) => NavGroup::Main,
             Page::Providers | Page::Models | Page::Router | Page::Usage => NavGroup::Connect,
-            Page::Settings | Page::Sessions | Page::Hosts => NavGroup::Codex,
+            Page::Settings | Page::Prompts | Page::Sessions | Page::Hosts => NavGroup::Codex,
             Page::ClaudeCode | Page::ClaudeSettings => NavGroup::Claude,
             Page::Tool(_) => NavGroup::Others,
         }
@@ -266,6 +272,7 @@ impl Page {
             Page::Router => "nav.router",
             Page::Usage => "nav.usage",
             Page::Settings => "nav.settings",
+            Page::Prompts => "nav.prompts",
             Page::Sessions => "nav.sessions",
             Page::Hosts => "nav.hosts",
             Page::ClaudeCode => "nav.claude_code",
@@ -304,6 +311,7 @@ impl Page {
             Page::Router => "page.router.subtitle",
             Page::Usage => "page.usage.subtitle",
             Page::Settings => "page.settings.subtitle",
+            Page::Prompts => "page.prompts.subtitle",
             Page::Sessions => "page.sessions.subtitle",
             Page::Hosts => "page.hosts.subtitle",
             Page::ClaudeCode => "page.claude_code.subtitle",
@@ -323,6 +331,7 @@ impl Page {
             Page::Router => Icon::Route,
             Page::Usage => Icon::Chart,
             Page::Settings => Icon::Settings,
+            Page::Prompts => Icon::Document,
             Page::Sessions => Icon::Chat,
             Page::Hosts => Icon::Server,
             Page::ClaudeCode => Icon::Cloud,

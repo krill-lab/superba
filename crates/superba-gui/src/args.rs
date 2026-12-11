@@ -136,8 +136,8 @@ superba [--theme dark|light] [--lang en|zh-CN] [--size WxH] [--page NAME]
   --lang L      en or zh-CN (default: preferences / system)
   --size WxH    initial window size in points, e.g. 1280x800
   --page NAME   open a page first: overview tools providers models router usage
-                settings sessions hosts claude-code claude-settings dsh opencode
-                pi zcode workbuddy gemini superba
+                settings prompts sessions hosts claude-code claude-settings dsh
+                opencode pi zcode workbuddy gemini superba
                 updates diagnostics data general appearance network notify
   --command CMD run a command of that page once it has loaded (tooling):
                 e.g. overview wizard, providers import, router doctor
@@ -157,7 +157,7 @@ superba [--theme dark|light] [--lang en|zh-CN] [--size WxH] [--page NAME]
 Subcommands (status, switch, restore, ...) behave like `spb`; see `superba --help`.";
 
 /// Flag names of the pages, in navigation order.
-pub const PAGE_NAMES: [(Page, &str); 25] = [
+pub const PAGE_NAMES: [(Page, &str); 26] = [
     (Page::Overview, "overview"),
     (Page::Tools, "tools"),
     (Page::Providers, "providers"),
@@ -165,6 +165,7 @@ pub const PAGE_NAMES: [(Page, &str); 25] = [
     (Page::Router, "router"),
     (Page::Usage, "usage"),
     (Page::Settings, "settings"),
+    (Page::Prompts, "prompts"),
     (Page::Sessions, "sessions"),
     (Page::Hosts, "hosts"),
     (Page::ClaudeCode, "claude-code"),
