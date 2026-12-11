@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "serial": 21,
+  "serial": 22,
   "generated": "2026-12-11",
   "files": [
     {
@@ -20,8 +20,8 @@
     },
     {
       "path": "prices.json",
-      "size": 39607,
-      "sha256": "1233d6844643f508a4a1371da4db2388ebb543dc3a5ef15ec87e5363a20987aa"
+      "size": 40016,
+      "sha256": "3ab3d1afeca068b194ec0d0db5c5c09922fe6de4ed0bb5f05d0411b7fe30fec2"
     },
     {
       "path": "prompts/0fae6672.md",

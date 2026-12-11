@@ -1351,7 +1351,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "运行时代理实例认证"
-zh = "为 OpenAI 请求认证注册一个临时运行时（runtime agent instance），请求时附带由它签名的运行时断言，`mode` 决定只发断言还是与原凭据一起发。依据源码推断：0.166.0-alpha.1 中这条认证路径尚未接入请求流程。开发中，默认关闭。"
+zh = "开启后，Codex 在首次需要时向 OpenAI 注册一个临时运行时（runtime agent instance），并在发往 OpenAI 的请求中附带由它签名的运行时断言，`mode` 决定只发断言还是与原凭据一起发。依据源码推断：0.168.0 起这条认证路径已接入请求流程（此前版本只解析配置），截至 0.177.1 用于模型请求、模型列表获取、ChatGPT 登录的 OpenAI MCP 连接、实时语音和统计上报，非 OpenAI 地址和 Amazon Bedrock 等提供方不使用它。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:runtime_metrics"]

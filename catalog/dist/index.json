@@ -1,7 +1,7 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 40,
+  "serial": 41,
   "generated": "2026-12-11",
   "repo": "openai/codex",
   "latest": "0.177.1",
@@ -709,8 +709,8 @@
     },
     {
       "path": "overlay/features.toml",
-      "sha256": "ffe0e19054462077c0a86bdae81db0f06ea35d7aa9b633113f7a1028b9342531",
-      "size": 94932
+      "sha256": "f2e6a5f2a5a8d3747c90aced27a54ce5c0a9c40a6298da3fc7f31351fe931f05",
+      "size": 95189
     }
   ]
 }
