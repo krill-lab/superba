@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "serial": 20,
+  "serial": 21,
   "generated": "2026-12-11",
   "files": [
     {
@@ -15,13 +15,13 @@
     },
     {
       "path": "models.json",
-      "size": 19453,
-      "sha256": "a0a8a1989406de337c71ea7c1bccb8ad884c092e4c2c57a4e020a574fe3c9d9e"
+      "size": 20927,
+      "sha256": "3782d91f9fc5f93296f3be47367ed1d424088ca7bdf91dda6690077592ea3ab7"
     },
     {
       "path": "prices.json",
-      "size": 39002,
-      "sha256": "269083146cee6a3de2456d957ec4fcfce2e63efaffb1c8e0977286dccab67185"
+      "size": 39607,
+      "sha256": "1233d6844643f508a4a1371da4db2388ebb543dc3a5ef15ec87e5363a20987aa"
     },
     {
       "path": "prompts/0fae6672.md",

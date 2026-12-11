@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "rev": "2026-11-17",
+  "rev": "2026-12-12",
   "entries": {
     "codex-mini-latest": {
       "input": 1.5,
@@ -1548,6 +1548,29 @@
       "output": 40.0,
       "source": "https://openai.com/index/introducing-gpt-6-2-astra-sol/",
       "rev": "2026-11-17"
+    },
+    "gpt-6.3-astra": {
+      "input": 8.0,
+      "cached_input": 0.4,
+      "output": 40.0,
+      "tier_prices": {
+        "priority": {
+          "input": 16.0,
+          "cached_input": 0.8,
+          "output": 80.0,
+          "long_context": [
+            {
+              "above_input_tokens": 272000,
+              "input": 32.0,
+              "cached_input": 1.6,
+              "output": 120.0
+            }
+          ],
+          "source": "https://openai.com/api-fast-mode/"
+        }
+      },
+      "source": "https://openai.com/index/introducing-gpt-6-3-astra/",
+      "rev": "2026-12-12"
     }
   }
 }
