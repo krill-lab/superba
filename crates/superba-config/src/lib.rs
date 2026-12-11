@@ -24,6 +24,9 @@
 //! - [`codex_files`]: the file editor (GitHub issue 9): checks, formatting
 //!   that keeps comments, masked `auth.json` secrets, line diffs, and the
 //!   encrypted backups taken before every save.
+//! - [`prompts`]: the global `AGENTS.md` of a Codex home, read like Codex
+//!   does and written or deleted after an encrypted backup, never through a
+//!   link.
 //! - [`harness`]: the other coding-agent harnesses' files (dsh, opencode, pi,
 //!   ZCode, WorkBuddy): Superba's provider written, read back and restored
 //!   with editors that keep comments and every other entry.
@@ -51,6 +54,7 @@ pub mod installation;
 mod journal;
 mod keystore;
 mod profiles;
+pub mod prompts;
 mod render;
 mod secrets;
 pub mod settings;

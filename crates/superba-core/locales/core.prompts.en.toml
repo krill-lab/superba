@@ -1,0 +1,20 @@
+# superba-core messages of the prompts Superba edits (developer instructions
+# and the global AGENTS.md). Concatenated into the core catalog like the other
+# area files; every key must also exist in core.prompts.zh-CN.toml.
+
+[prompts.problem]
+blank = "The text is empty. Clear it instead: Superba then removes it rather than saving an empty value."
+too_large = "The text has {size} bytes; Superba saves prompts of at most {max} bytes."
+
+[prompts.agents]
+link = "AGENTS.md is a link to {target}. Superba does not write through links: edit that file itself, or replace the link with a file."
+not_file = "AGENTS.md in the Codex home is not a regular file, so Codex skips it and Superba does not change it."
+not_utf8 = "AGENTS.md is not UTF-8 text; Superba does not edit it."
+too_large = "AGENTS.md has {size} bytes, more than Superba edits ({max} bytes)."
+unreadable = "AGENTS.md cannot be read: {detail}"
+overridden = "{path} exists and has text, so Codex reads it instead of AGENTS.md: a change to AGENTS.md has no effect until that file is removed or emptied."
+effect = "Codex reads AGENTS.md again before each request: new and open conversations use it from their next message. ChatGPT does not need a restart."
+over_budget = "AGENTS.md has {size} bytes, more than project_doc_max_bytes ({budget}): Codex still sends all of it but warns, and the AGENTS.md files of a project get no room."
+
+[prompts.developer]
+no_profile = "Superba keeps Codex settings with a key-based provider and writes them when it is applied. Add a provider to edit the developer instructions here."

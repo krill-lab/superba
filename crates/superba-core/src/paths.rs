@@ -201,6 +201,17 @@ impl CodexHome {
         self.root.join("auth.json")
     }
 
+    /// The global `AGENTS.md`.
+    pub fn agents_md(&self) -> PathBuf {
+        self.root.join(crate::prompts::AGENTS_MD)
+    }
+
+    /// `AGENTS.override.md`, which Codex reads instead of `AGENTS.md` when it
+    /// has text.
+    pub fn agents_override_md(&self) -> PathBuf {
+        self.root.join(crate::prompts::AGENTS_OVERRIDE_MD)
+    }
+
     /// Directory holding the sqlite state database.
     pub fn sqlite_home(&self) -> &Path {
         &self.sqlite_home

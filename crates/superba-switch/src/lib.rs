@@ -58,6 +58,7 @@ pub mod ownership;
 mod pat_migration;
 pub mod planner;
 pub mod privilege;
+mod prompts;
 pub mod router;
 mod router_catalog;
 pub mod router_doctor;
@@ -1251,6 +1252,21 @@ impl SwitchService for Switcher {
 
     async fn codex_file_backup(&self, id: &str) -> Result<superba_core::CodexFileBackupContents> {
         self.codex_file_backup_impl(id).await
+    }
+
+    async fn prompts(&self, profile: Option<ProfileId>) -> Result<superba_core::PromptsView> {
+        self.prompts_impl(profile).await
+    }
+
+    async fn save_agents_md(
+        &self,
+        save: superba_core::AgentsMdSave,
+    ) -> Result<superba_core::AgentsMdSaved> {
+        self.save_agents_md_impl(save).await
+    }
+
+    async fn agents_md_backup(&self, id: &str) -> Result<superba_core::AgentsMdBackupContents> {
+        self.agents_md_backup_impl(id).await
     }
 
     async fn claude_view(&self) -> Result<superba_core::ClaudeView> {
