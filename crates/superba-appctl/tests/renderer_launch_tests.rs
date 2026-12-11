@@ -388,6 +388,32 @@ fn cdp_helpers() {
         pick_main_target(&with_exact, 1).map(|t| t.ws_url.clone().unwrap()),
         Some("ws://127.0.0.1:1/e".into())
     );
+    // ChatGPT 26.1201 and later: the primary window opens with
+    // `restoreLastRoute`; windows for a route (the pet overlay, encoded as the
+    // app writes it, a thread) come first in the list but are not it.
+    let later = vec![
+        t(
+            "app://-/index.html?initialRoute=%2Favatar-overlay",
+            "ws://127.0.0.1:1/f",
+        ),
+        t(
+            "app://-/index.html?initialRoute=%2Fthread%2F123",
+            "ws://127.0.0.1:1/g",
+        ),
+        t(
+            "app://-/index.html?restoreLastRoute=1",
+            "ws://127.0.0.1:1/h",
+        ),
+    ];
+    assert_eq!(
+        pick_main_target(&later, 1).map(|t| t.ws_url.clone().unwrap()),
+        Some("ws://127.0.0.1:1/h".into())
+    );
+    // Only a window for a route: still taken rather than none.
+    assert_eq!(
+        pick_main_target(&later[..2], 1).map(|t| t.ws_url.clone().unwrap()),
+        Some("ws://127.0.0.1:1/g".into())
+    );
 
     assert_eq!(
         evaluate_response(

@@ -60,7 +60,10 @@ pub fn validate_ws_url(ws_url: &str, port: u16) -> bool {
 
 /// Pick the main renderer page (`app://-/index.html`, excluding avatar-overlay and
 /// quick-chat-prewarm targets) whose WebSocket URL is on loopback and `port`.
-/// An exact `app://-/index.html` URL wins over variants with a query or hash.
+/// An exact `app://-/index.html` URL wins over variants with a query or hash,
+/// then a page without an `initialRoute` (the primary window, which ChatGPT
+/// 26.1201 and later open as `index.html?restoreLastRoute=1`) over windows
+/// opened for a route.
 pub fn pick_main_target(targets: &[CdpTarget], port: u16) -> Option<&CdpTarget> {
     let usable = |t: &&CdpTarget| {
         t.kind == "page"
@@ -69,10 +72,14 @@ pub fn pick_main_target(targets: &[CdpTarget], port: u16) -> Option<&CdpTarget> 
                 .as_deref()
                 .is_some_and(|w| validate_ws_url(w, port))
     };
+    let primary = |t: &&CdpTarget| {
+        superba_core::codex::renderer_initial_route(&t.url).is_none_or(|r| r == "/")
+    };
     targets
         .iter()
         .filter(usable)
         .find(|t| t.url == superba_core::codex::RENDERER_URL_PREFIX)
+        .or_else(|| targets.iter().filter(usable).find(primary))
         .or_else(|| targets.iter().find(usable))
 }
 
