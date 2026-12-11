@@ -292,8 +292,9 @@ pub mod size {
     /// Sidebar row height when the window is too short for [`NAV_ROW`].
     pub const NAV_ROW_COMPACT: f32 = 30.0;
     /// Sidebar row height when even [`NAV_ROW_COMPACT`] rows do not fit (all
-    /// six tools installed at 960x640).
-    pub const NAV_ROW_TIGHT: f32 = 24.0;
+    /// six tools installed at 960x640, under the macOS traffic lights; 23 pt
+    /// since the Prompts page added a row).
+    pub const NAV_ROW_TIGHT: f32 = 23.0;
     /// Space between sidebar rows.
     pub const NAV_GAP: f32 = 2.0;
     /// Icon size in sidebar rows.
