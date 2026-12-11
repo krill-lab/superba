@@ -12,8 +12,10 @@
 //!   projects survive ([`account_state`]), and folders the user picked to
 //!   bring back are written into its project list ([`project_restore`]);
 //! - a minimal CDP client ([`cdp`]) with listener ownership checks ([`owner`]);
-//! - hot restart through `superba_core::codex::hot_restart_js`, verified by a new
-//!   app-server child of the app main process; graceful quit ([`quit`]);
+//! - hot restart through `superba_core::codex::hot_restart_js` (the window's
+//!   restart message, or its app services' `appServerLifecycle` from ChatGPT
+//!   26.1209 on), verified by a new app-server child of the app main process;
+//!   graceful quit ([`quit`]);
 //! - process catalog ([`procs`]), turn activity from rollouts ([`activity`]) and
 //!   the renderer ([`renderer`]), CLI daemon control ([`daemon`]) and the Linux
 //!   launcher entry ([`launcher`]);
@@ -66,7 +68,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 use superba_core::codex::{
     APP_SERVER_FLOOR_FALLBACK, BRIDGE_PROBE_JS, ENV_CODEX_CLI_PATH, ENV_SUPERBA_APP_ARGS,
-    LOCAL_HOST_ID, hot_restart_js,
+    IPC_ANSWER_WAIT_MS, LIFECYCLE_ANSWER_WAIT_MS, LOCAL_HOST_ID, RestartRoute, hot_restart_js,
 };
 use superba_core::{
     AppController, AppInstall, AppSession, BridgeStatus, CdpEndpoint, CodexBinary, CodexHome,
@@ -1197,15 +1199,22 @@ impl AppController for DesktopAppController {
         };
         let js = hot_restart_js(&request.host_id, request.kill_remote);
         let sent_at = Timestamp::now();
-        match cdp::evaluate(&ws, &js, self.tunables.cdp_timeout).await? {
-            Value::Bool(true) => {}
-            other => {
-                return Err(Error::Cdp {
-                    message: format!("the restart bridge refused the call ({other})"),
-                });
-            }
-        }
-        tracing::info!(host = %request.host_id, kill = request.kill_remote, "restart IPC sent");
+        // The script waits for the main process's answer to the message and,
+        // on ChatGPT 26.1209 and later, for the app services' restart call.
+        let wait = Duration::from_millis(IPC_ANSWER_WAIT_MS + LIFECYCLE_ANSWER_WAIT_MS)
+            + self.tunables.cdp_timeout;
+        let value = cdp::evaluate(&ws, &js, wait).await?;
+        let Some(route) = RestartRoute::of(&value) else {
+            return Err(Error::Cdp {
+                message: format!("the restart bridge refused the call ({value})"),
+            });
+        };
+        tracing::info!(
+            host = %request.host_id,
+            kill = request.kill_remote,
+            route = route.as_str(),
+            "restart requested"
+        );
         if local && self.tunables.sandbox_recheck {
             // The app's restart recovery may leave its Agent sandbox check
             // failed (ChatGPT 26.1111 on Windows); watch it from the page.

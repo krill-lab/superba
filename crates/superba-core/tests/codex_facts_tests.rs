@@ -2,7 +2,8 @@
 
 use superba_core::CodexVersion;
 use superba_core::codex::{
-    hot_restart_js, is_main_renderer_url, js_string, renderer_initial_route,
+    APP_SERVICES_JS, IPC_ANSWER_WAIT_MS, IPC_NOT_IMPLEMENTED, LIFECYCLE_ANSWER_WAIT_MS,
+    RestartRoute, hot_restart_js, is_main_renderer_url, js_string, renderer_initial_route,
 };
 
 #[test]
@@ -111,12 +112,82 @@ fn local_and_remote_restart_scripts_use_the_expected_ipc_contract() {
         assert!(script.contains("window.electronBridge"));
         assert!(script.contains("b.sendMessageFromView("));
         assert!(script.contains("return false"));
-        assert!(script.contains("return true"));
-        assert_eq!(script.contains("killCodexProcess"), remote);
-        if remote {
-            assert!(script.contains("killCodexProcess:true"));
-        }
+        assert!(script.contains(r#"return "message""#));
+        assert_eq!(script.contains("killCodexProcess:true"), remote);
+        // ChatGPT 26.1209: the same restart through the app services, with
+        // the same host and kill flag.
+        assert!(script.contains(&format!(
+            r#"lifecycle.restart({}, {{ intent: "restart", killCodexProcess: {remote} }})"#,
+            js_string(host)
+        )));
+        assert!(script.contains(r#"return "lifecycle""#));
     }
+}
+
+#[test]
+fn the_restart_script_takes_the_lifecycle_route_only_when_the_message_is_not_implemented() {
+    let script = hot_restart_js("local", false);
+    // The message goes first; its answer is waited for a bounded time, and
+    // no answer (or a success) keeps the message route of builds up to 26.1204.
+    let message = script.find("b.sendMessageFromView(").unwrap();
+    let lifecycle = script.find("lifecycle.restart(").unwrap();
+    assert!(message < lifecycle);
+    assert!(script.contains(&format!("sleep({IPC_ANSWER_WAIT_MS})")));
+    assert!(script.contains(r#"if (answer == null) return "message";"#));
+    // Only "not implemented" (26.1209: `"codex-app-server-restart" is not
+    // implemented in Electron.`) moves on; any other refusal is an error.
+    assert!(script.contains(&format!(
+        "if (!answer.includes({})) throw new Error(",
+        js_string(IPC_NOT_IMPLEMENTED)
+    )));
+    assert!(
+        r#"Error invoking remote method 'codex_desktop:message-from-view': Error: "codex-app-server-restart" is not implemented in Electron."#
+            .contains(IPC_NOT_IMPLEMENTED)
+    );
+    // The services come from the bundle's module cache.
+    assert!(script.contains(APP_SERVICES_JS));
+    assert!(script.contains("services.appServerLifecycle"));
+    assert!(script.contains(&format!("sleep({LIFECYCLE_ANSWER_WAIT_MS})")));
+    for (open, close) in [('{', '}'), ('(', ')'), ('[', ']')] {
+        assert_eq!(
+            script.matches(open).count(),
+            script.matches(close).count(),
+            "{script}"
+        );
+    }
+}
+
+#[test]
+fn the_app_services_are_found_through_the_bundles_module_cache() {
+    let js = APP_SERVICES_JS;
+    assert!(js.starts_with("(async () => {"), "{js}");
+    assert!(js.contains(r#"document.querySelectorAll('script[type="module"][src]')"#));
+    assert!(js.contains("await import(src)"));
+    assert!(js.contains("ns.__webpack_require__"));
+    assert!(js.contains("req.c"));
+    // The module is found by its export, not by its id (which builds change),
+    // without running any getter but the one it looks for.
+    assert!(js.contains(r#"Object.getOwnPropertyDescriptor(x, "appServices")"#));
+    assert!(!js.contains("GaA7"));
+    assert!(js.contains("return null;"));
+}
+
+#[test]
+fn restart_routes_are_read_from_the_script_result() {
+    use serde_json::json;
+    assert_eq!(
+        RestartRoute::of(&json!("message")),
+        Some(RestartRoute::Message)
+    );
+    assert_eq!(RestartRoute::of(&json!(true)), Some(RestartRoute::Message));
+    assert_eq!(
+        RestartRoute::of(&json!("lifecycle")),
+        Some(RestartRoute::Lifecycle)
+    );
+    for refused in [json!(false), json!(null), json!("other"), json!({})] {
+        assert_eq!(RestartRoute::of(&refused), None, "{refused}");
+    }
+    assert_eq!(RestartRoute::Lifecycle.as_str(), "lifecycle");
 }
 
 #[test]

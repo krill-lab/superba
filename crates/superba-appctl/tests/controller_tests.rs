@@ -166,9 +166,44 @@ async fn hot_restart_sends_ipc() {
         .collect();
     assert_eq!(restarts.len(), 2);
     assert!(restarts[0].contains("hostId:\"local\""));
-    assert!(!restarts[0].contains("killCodexProcess"));
+    assert!(!restarts[0].contains("killCodexProcess:true"));
+    assert!(restarts[0].contains("killCodexProcess: false"));
     assert!(restarts[1].contains("hostId:\"devbox-1\""));
     assert!(restarts[1].contains("killCodexProcess:true"));
+    assert!(restarts[1].contains("killCodexProcess: true"));
+}
+
+#[tokio::test]
+async fn hot_restart_takes_either_route_and_reports_refusals() {
+    // ChatGPT 26.1209: the script restarts through the app services and says
+    // so; a refusal (no bridge, or the script throws why) is an error, which
+    // the switch turns into its rollback or full-restart offer.
+    let tmp = tempfile::tempdir().unwrap();
+    let c = controller(&tmp);
+    for (answer, ok) in [
+        (json!("lifecycle"), true),
+        (json!("message"), true),
+        (json!(false), false),
+        (json!("__throw__"), false),
+    ] {
+        let reply = answer.clone();
+        let fake = common::serve(
+            vec!["app://-/index.html"],
+            Arc::new(move |expr: &str| {
+                if expr.contains("codex-app-server-restart") {
+                    reply.clone()
+                } else {
+                    Value::Null
+                }
+            }),
+        )
+        .await;
+        let s = session(Some(fake.port));
+        let out = c
+            .hot_restart(&s, &HotRestartRequest::remote("devbox-1"))
+            .await;
+        assert_eq!(out.is_ok(), ok, "{answer}: {out:?}");
+    }
 }
 
 #[tokio::test]
