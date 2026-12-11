@@ -228,11 +228,68 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The text of the main process's answer to a window message it no longer
+/// handles (ChatGPT 26.1209: `"<type>" is not implemented in Electron.`).
+pub const IPC_NOT_IMPLEMENTED: &str = "is not implemented";
+
+/// How long the restart script waits for the main process's answer to
+/// [`IPC_APP_SERVER_RESTART`] before it takes the message as accepted, in
+/// milliseconds. 26.1209 rejects it within milliseconds; up to 26.1204 the
+/// answer comes once the restart is done, or never when it takes longer.
+pub const IPC_ANSWER_WAIT_MS: u64 = 1_000;
+
+/// How long the restart script waits for an early failure of
+/// `appServerLifecycle.restart`, in milliseconds; past that the restart is
+/// left running and the new app-server is waited for as with the message.
+pub const LIFECYCLE_ANSWER_WAIT_MS: u64 = 2_000;
+
+/// `async () => appServices | null`: the window's app services (what its
+/// start-up code stores with `setAppServices`), found through the bundle's own
+/// module cache. The entry chunk of the window's bundle (an ES module of
+/// `index.html`) exports the Rspack runtime as `__webpack_require__`; its
+/// cache (`.c`) holds the module that stores the services, whatever its id,
+/// as an `appServices` export. Importing a module script the page already
+/// ran returns that same instance and runs nothing. `null` when no such
+/// module is found (another bundle, or the window has not started yet).
+pub const APP_SERVICES_JS: &str = r#"(async () => {
+  const exportsServices = (x) => {
+    try { return x != null && (typeof x === "object" || typeof x === "function") && Object.getOwnPropertyDescriptor(x, "appServices") != null; } catch (e) { return false; }
+  };
+  const scripts = [...document.querySelectorAll('script[type="module"][src]')].map((s) => s.src).reverse();
+  for (const src of scripts) {
+    let ns = null;
+    try { ns = await import(src); } catch (e) { continue; }
+    const req = ns && ns.__webpack_require__;
+    const cache = typeof req === "function" ? req.c : null;
+    if (cache == null || typeof cache !== "object") continue;
+    for (const id of Object.keys(cache)) {
+      const x = cache[id] && cache[id].exports;
+      if (!exportsServices(x)) continue;
+      const services = x.appServices;
+      if (services != null) return services;
+    }
+  }
+  return null;
+})"#;
+
 /// JavaScript to evaluate in the main renderer to restart an app-server.
 ///
 /// Local: `host_id = "local"`, `kill_remote = false`. SSH remote: the app `hostId`
 /// and `kill_remote = true` (the app pkills the remote `codex app-server --listen`
-/// and respawns it over ssh). Evaluates to `true` when the bridge accepted the call.
+/// and respawns it over ssh).
+///
+/// The script sends the window's [`IPC_APP_SERVER_RESTART`] message first, as
+/// the app's own windows did up to ChatGPT 26.1204, and waits up to
+/// [`IPC_ANSWER_WAIT_MS`] for the main process's answer. ChatGPT 26.1209 no
+/// longer handles the message (it answers that it [`IPC_NOT_IMPLEMENTED`]);
+/// its windows restart the app-server through their app services instead
+/// (`appServices.appServerLifecycle.restart(hostId, {intent,
+/// killCodexProcess})`, the same restart in the main process), which the
+/// script then calls ([`APP_SERVICES_JS`]).
+///
+/// Evaluates to `"message"` (the message was accepted), `"lifecycle"` (the
+/// app services restart it), `false` (no bridge in the window), or throws why
+/// neither works.
 pub fn hot_restart_js(host_id: &str, kill_remote: bool) -> String {
     let mut msg = format!(
         "{{type:{},hostId:{},intent:'restart'",
@@ -243,11 +300,63 @@ pub fn hot_restart_js(host_id: &str, kill_remote: bool) -> String {
         msg.push_str(",killCodexProcess:true");
     }
     msg.push('}');
+    let host = js_string(host_id);
     format!(
-        "(() => {{ const b = window.electronBridge; \
-         if (!b || typeof b.sendMessageFromView !== 'function') return false; \
-         b.sendMessageFromView({msg}); return true; }})()"
+        r#"(async () => {{
+  const b = window.electronBridge;
+  if (!b || typeof b.sendMessageFromView !== 'function') return false;
+  const sleep = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
+  const why = (e) => String((e && e.message) || e);
+  let sent;
+  try {{ sent = Promise.resolve(b.sendMessageFromView({msg})); }} catch (e) {{ sent = Promise.reject(e); }}
+  const answer = await Promise.race([sent.then(() => null, why), sleep({ipc_wait})]);
+  if (answer == null) return "message";
+  if (!answer.includes({not_implemented})) throw new Error("the app refused the restart message: " + answer);
+  const services = await {services}();
+  const lifecycle = services && services.appServerLifecycle;
+  if (lifecycle == null || typeof lifecycle.restart !== "function") throw new Error("the app no longer takes the restart message and its app-server lifecycle service was not found");
+  const restart = Promise.resolve(lifecycle.restart({host}, {{ intent: "restart", killCodexProcess: {kill} }}));
+  const failed = await Promise.race([restart.then(() => null, why), sleep({lifecycle_wait})]);
+  if (failed != null) throw new Error("the app's app-server lifecycle refused the restart: " + failed);
+  return "lifecycle";
+}})()"#,
+        ipc_wait = IPC_ANSWER_WAIT_MS,
+        not_implemented = js_string(IPC_NOT_IMPLEMENTED),
+        services = APP_SERVICES_JS,
+        kill = kill_remote,
+        lifecycle_wait = LIFECYCLE_ANSWER_WAIT_MS,
     )
+}
+
+/// How [`hot_restart_js`] asked the app to restart the app-server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestartRoute {
+    /// The window message [`IPC_APP_SERVER_RESTART`] (ChatGPT up to 26.1204).
+    Message,
+    /// `appServices.appServerLifecycle.restart` (ChatGPT 26.1209 and later).
+    Lifecycle,
+}
+
+impl RestartRoute {
+    /// The route of a [`hot_restart_js`] result: `"message"`, `"lifecycle"`,
+    /// or `true` (the message, as the script answered before it knew the
+    /// second route); `None` for anything else (`false`: no bridge).
+    pub fn of(value: &serde_json::Value) -> Option<Self> {
+        match value {
+            serde_json::Value::Bool(true) => Some(Self::Message),
+            serde_json::Value::String(s) if s == "message" => Some(Self::Message),
+            serde_json::Value::String(s) if s == "lifecycle" => Some(Self::Lifecycle),
+            _ => None,
+        }
+    }
+
+    /// Short name for logs.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Message => "message",
+            Self::Lifecycle => "lifecycle",
+        }
+    }
 }
 
 /// JavaScript that evaluates to `true` when the restart bridge is present.

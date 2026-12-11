@@ -203,3 +203,117 @@ def s26(run):
     c.ok(not account_header_requests(run, since), "no request with a chatgpt-account-id header since")
     c.info("screenshot: " + shot(run, "s26-after-relaunch"))
     finish(run, "s26", c)
+
+
+# ---------------------------------------------------------------------------
+# s27 the hot switch on the app at hand
+# ---------------------------------------------------------------------------
+
+# The first app build whose window restarts its core through the app services
+# (`appServerLifecycle.restart`); earlier builds take the restart message.
+LIFECYCLE_FROM = (26, 1209)
+# Superba's own log lines (superba_appctl at info) in the switch transcript.
+ROUTE_RE = re.compile(r'restart requested.*?route="?(\w+)')
+REFRESH_RE = re.compile(r'configuration queries read again.*?refresh="?((?:not )?fresh after \d+ ms|no query cache)')
+APPCTL_LOG = {"RUST_LOG": "warn,superba_appctl=info"}
+
+
+def app_version(run):
+    from pathlib import Path
+
+    meta = Path(run.d["app_dir"]) / "resources" / "linux-package-metadata.json"
+    try:
+        return json.loads(meta.read_text()).get("version") or ""
+    except (OSError, ValueError):
+        return ""
+
+
+def hot_step(run, c, label, *args, want):
+    """`spb <args>` on the applied profile: a hot switch through the route the
+    app takes, without the 30 s wait or the full restart, with the window's
+    configuration read again from the new core."""
+    from scenarios import elapsed_of
+    from scenarios_v2 import hot_switch_ok
+    from scenarios_v3 import app_servers
+
+    before = app_servers(run)
+    res = spb_stream(run, *args, "--countdown", "0", "--yes", label=label, extra_env=APPCTL_LOG)
+    hot_switch_ok(c, res, before, app_servers(run), "spb " + " ".join(args))
+    route = (ROUTE_RE.search(res["all"]) or [None, None])[1]
+    c.ok(route == want, f"spb {' '.join(args)}: the app restarted its core through the {route} route (expected {want})")
+    secs = elapsed_of(res)
+    c.ok("could not be restarted in place" not in res["all"] and "Closing ChatGPT" not in res["all"]
+         and secs is not None and secs < 20,
+         f"spb {' '.join(args)}: no wait for a core that never comes and no full restart (switch done in {secs} s)")
+    refresh = (REFRESH_RE.search(res["all"]) or [None, None])[1]
+    c.ok(bool(refresh) and refresh.startswith("fresh"), f"spb {' '.join(args)}: the window read the configuration from the new core: {refresh}")
+    return res
+
+
+# The speed switch of the composer's model menu: up to 26.1123 the label names
+# the tier ("6 Astra Ultrafast"); 26.1209 shows a bolt and puts a "Fast mode"
+# check item (aria-checked) at the top of the menu.
+FAST_TOGGLE_JS = ("(() => { for (const w of document.querySelectorAll('[data-radix-popper-content-wrapper]')) {"
+                  " const t = w.querySelector('[class*=\"FastModeToggle\"]');"
+                  " if (t) return {checked: t.getAttribute('aria-checked'), label: t.getAttribute('aria-label')}; }"
+                  " return null; })()")
+
+
+def speed_menu(run, name):
+    """The composer's model label, and the Fast check item of the menu it
+    opens (None when there is none); with a screenshot of the open menu."""
+    import asyncio
+
+    from scenarios_v3 import EFFORTS
+
+    label_js = ("[...document.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0)"
+                ".map((b) => (b.innerText || '').split('\\n').map((s) => s.trim()).filter(Boolean))"
+                ".filter((l) => l.length >= 2 && %s.includes(l[l.length - 1])).map((l) => l[0])" % json.dumps(list(EFFORTS)))
+
+    async def go(c):
+        labels = await c.eval(label_js) or []
+        label = labels[0] if labels else None
+        toggle = None
+        if label and await c.click_on_text(label):
+            await asyncio.sleep(1.0)
+            toggle = await c.eval(FAST_TOGGLE_JS)
+        return label, toggle
+
+    label, toggle = acall(_with_cdp(run, go))
+    png = shot(run, name)
+    for _ in range(3):
+        acall(_with_cdp(run, lambda c: c.key("Escape")))
+    return label, toggle, png
+
+
+@scenario("s27")
+def s27(run):
+    from scenarios_v3 import app_turn, fmt
+
+    c = Check()
+    version = app_version(run)
+    parts = tuple(int(x) for x in version.split(".")[:2] if x.isdigit())
+    want = "lifecycle" if parts >= LIFECYCLE_FROM else "message"
+    c.info(f"app {version}: the hot switch is expected through the {want} route")
+    model0 = flatten(config(run)).get("model")
+    hot_step(run, c, "s27-speed-fast", "speed", "fast", want=want)
+    hot_step(run, c, "s27-model-sol", "models", "default", "gpt-6-sol", want=want)
+    cfg = flatten(config(run))
+    c.ok(cfg.get("service_tier") == "fast" and cfg.get("model") == "gpt-6-sol",
+         f"config: model {cfg.get('model')!r}, service_tier {cfg.get('service_tier')!r}")
+    # Right after the switch, a new chat starts with what the new core reports.
+    line, e = app_turn(run, "E2E-HS1")
+    c.ok(e.get("originator") == "Codex Desktop" and e.get("model") == "gpt-6-sol" and e.get("service_tier") == "priority",
+         f"a new chat right after the hot switches: model gpt-6-sol, Fast (service_tier priority) on line {line}: {fmt(e)}")
+    label, toggle, png = speed_menu(run, "s27-composer")
+    c.ok("Sol" in (label or "") and ("Fast" in (label or "") or (toggle or {}).get("checked") == "true"),
+         f"the composer shows the switched model and speed (Superba's speed menu): {label!r}, "
+         f"Fast toggle {json.dumps(toggle)} [{png}]")
+    hot_step(run, c, "s27-speed-standard", "speed", "standard", want=want)
+    if model0:
+        hot_step(run, c, "s27-model-back", "models", "default", model0, want=want)
+    line, e = app_turn(run, "E2E-HS2")
+    c.ok(e.get("model") == model0 and not e.get("tier_sent"),
+         f"back to {model0}, Standard (no tier sent) in a new chat: {fmt(e)}")
+    c.info("screenshot: " + shot(run, "s27-end"))
+    finish(run, "s27", c)

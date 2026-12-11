@@ -6,7 +6,7 @@
 
 use pretty_assertions::assert_eq;
 use superba_appctl::procs::ProcEntry;
-use superba_appctl::quit::{QUIT_APP_JS, descendants, kill_targets, named_pids, role_of};
+use superba_appctl::quit::{descendants, kill_targets, named_pids, quit_app_js, role_of};
 
 fn entry(pid: u32, ppid: u32) -> ProcEntry {
     ProcEntry {
@@ -83,11 +83,22 @@ fn a_forced_quit_ends_the_main_process_first_then_its_live_descendants() {
 }
 
 #[test]
-fn the_quit_message_is_the_apps_own() {
-    // The app's main process handles `{type: "quit-app"}` from the renderer
-    // (`app.quit()`, unless `relaunch` is set).
-    assert!(QUIT_APP_JS.contains("sendMessageFromView({type:'quit-app'})"));
-    assert!(!QUIT_APP_JS.contains("relaunch"));
+fn the_quit_request_is_the_apps_own() {
+    let js = quit_app_js();
+    // Up to ChatGPT 26.1123 the app's main process handles `{type:
+    // "quit-app"}` from the renderer (`app.quit()`, unless `relaunch` is set).
+    assert!(js.contains("sendMessageFromView({type:'quit-app'})"));
+    // 26.1209 ignores that message; its windows call the app services'
+    // `desktopApplication.quit` (the same `app.quit()`), tried first.
+    assert!(js.contains(superba_core::codex::APP_SERVICES_JS));
+    assert!(js.contains("services.desktopApplication"));
+    // Not awaited: the window may close before the answer comes; the
+    // message follows only when the call fails.
+    assert!(js.contains("Promise.resolve(app.quit({})).catch(() => { try { message(); }"));
+    assert!(!js.contains("relaunch"));
+    for (open, close) in [('{', '}'), ('(', ')'), ('[', ']')] {
+        assert_eq!(js.matches(open).count(), js.matches(close).count(), "{js}");
+    }
 }
 
 fn at(s: i64) -> Option<superba_core::Timestamp> {

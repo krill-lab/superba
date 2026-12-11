@@ -5,8 +5,10 @@
 //!   Events or Automation consent; SIGTERM for processes not registered as apps.
 //! - Windows: closing its windows does not quit the app (it keeps running in
 //!   the notification area: its `window-all-closed` handler skips `app.quit()`
-//!   on win32). With CDP the controller asks the renderer bridge to quit
-//!   ([`QUIT_APP_JS`], the app's own `quit-app` message, as its menu does);
+//!   on win32). With CDP the controller asks the window to quit
+//!   ([`quit_app_js`]: the app services' `desktopApplication.quit` from
+//!   ChatGPT 26.1209 on, the app's own `quit-app` message before, as its menu
+//!   does);
 //!   without it `WM_CLOSE` closes the windows and the wait is short
 //!   ([`WINDOWS_CLOSE_ONLY_WAIT`]) before the caller is told it timed out.
 //!   Force-kill only when the caller allows it, and then of the whole process
@@ -36,12 +38,43 @@ use superba_core::{
 use crate::osproc::{self, EndResult};
 use crate::procs::{self, Liveness, ProcEntry};
 
-/// JavaScript for the main renderer that asks the app to quit through its own
-/// `quit-app` message (`app.quit()` in the main process, which runs the app's
-/// shutdown handlers). Evaluates to `true` when the bridge took the message.
-pub const QUIT_APP_JS: &str = "(() => { const b = window.electronBridge; \
-     if (!b || typeof b.sendMessageFromView !== 'function') return false; \
-     b.sendMessageFromView({type:'quit-app'}); return true; })()";
+/// JavaScript for the main renderer that asks the app to quit the way its own
+/// menu does (`app.quit()` in the main process, which runs the app's shutdown
+/// handlers). Evaluates to `true` when a request went out, `false` without a
+/// bridge or app services.
+///
+/// ChatGPT 26.1209 dropped the window's `quit-app` message (the main process
+/// ignores it without an answer) for `appServices.desktopApplication.quit(
+/// {})`; up to 26.1123 the app services have no such call. When the window
+/// has app services ([`superba_core::codex::APP_SERVICES_JS`]) the script
+/// calls their `quit` without waiting for its answer (the window may close
+/// before it comes, which would fail the evaluation; seen on Linux 26.1209)
+/// and leaves the `quit-app` message to be sent from the page should that
+/// call fail (a build without it). Without app services it sends the message
+/// at once, as before.
+pub fn quit_app_js() -> String {
+    format!(
+        r#"(async () => {{
+  const b = window.electronBridge;
+  const message = () => {{
+    if (!b || typeof b.sendMessageFromView !== 'function') return false;
+    b.sendMessageFromView({{type:'quit-app'}});
+    return true;
+  }};
+  let services = null;
+  try {{ services = await {services}(); }} catch (e) {{ services = null; }}
+  const app = services && services.desktopApplication;
+  if (app != null && typeof app.quit === "function") {{
+    try {{
+      Promise.resolve(app.quit({{}})).catch(() => {{ try {{ message(); }} catch (e) {{}} }});
+      return true;
+    }} catch (e) {{ /* the message below */ }}
+  }}
+  return message();
+}})()"#,
+        services = superba_core::codex::APP_SERVICES_JS,
+    )
+}
 
 /// On Windows without CDP only the windows can be closed and the app stays
 /// running; waiting the whole graceful timeout for it is pointless.
@@ -64,7 +97,7 @@ pub fn request_quit(session: &AppSession) -> bool {
 /// How the quit was asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuitRequest {
-    /// The app was asked to quit (CDP `quit-app`, SIGTERM, `terminate`).
+    /// The app was asked to quit (over CDP, SIGTERM, `terminate`).
     App,
     /// Only its windows were asked to close (Windows without CDP).
     WindowsOnly,
