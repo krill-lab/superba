@@ -400,10 +400,18 @@ pub mod texts {
     pub fn over_budget(size: u64, budget: u64) -> LocalizedText {
         LocalizedText::new(
             "prompts.agents.over_budget",
-            "AGENTS.md has {size} bytes, more than project_doc_max_bytes ({budget}): Codex still sends all of it but warns, and the AGENTS.md files of a project get no room.",
+            "AGENTS.md has {size} bytes, more than project_doc_max_bytes ({budget}). Codex still sends all of it (that limit only cuts the AGENTS.md files of a project) but warns that the instructions are over it.",
         )
         .arg("size", size)
         .arg("budget", budget)
+    }
+
+    /// When Codex uses the developer instructions, and where it does not.
+    pub fn developer_effect() -> LocalizedText {
+        LocalizedText::new(
+            "prompts.developer.effect",
+            "Codex adds these instructions as a developer message when a conversation starts: new conversations of the Codex CLI (codex, codex exec) use them, open ones keep what they started with. The ChatGPT desktop app sets its own developer instructions for the threads it starts, which take their place: for the app, use AGENTS.md.",
+        )
     }
 
     /// No key-based profile can hold the developer instructions.

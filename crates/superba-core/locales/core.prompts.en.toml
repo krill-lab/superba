@@ -14,7 +14,8 @@ too_large = "AGENTS.md has {size} bytes, more than Superba edits ({max} bytes)."
 unreadable = "AGENTS.md cannot be read: {detail}"
 overridden = "{path} exists and has text, so Codex reads it instead of AGENTS.md: a change to AGENTS.md has no effect until that file is removed or emptied."
 effect = "Codex reads AGENTS.md again before each request: new and open conversations use it from their next message. ChatGPT does not need a restart."
-over_budget = "AGENTS.md has {size} bytes, more than project_doc_max_bytes ({budget}): Codex still sends all of it but warns, and the AGENTS.md files of a project get no room."
+over_budget = "AGENTS.md has {size} bytes, more than project_doc_max_bytes ({budget}). Codex still sends all of it (that limit only cuts the AGENTS.md files of a project) but warns that the instructions are over it."
 
 [prompts.developer]
+effect = "Codex adds these instructions as a developer message when a conversation starts: new conversations of the Codex CLI (codex, codex exec) use them, open ones keep what they started with. The ChatGPT desktop app sets its own developer instructions for the threads it starts, which take their place: for the app, use AGENTS.md."
 no_profile = "Superba keeps Codex settings with a key-based provider and writes them when it is applied. Add a provider to edit the developer instructions here."
