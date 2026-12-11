@@ -477,6 +477,31 @@ another app" until "Retry". After a local hot restart `superba_appctl::resume_re
 leaves a script in the window that calls that notice's own retry handler (found by its
 React props), at least 3 s apart, at most 5 times, for 60 s.
 
+ChatGPT 26.1209 no longer handles the window's `codex-app-server-restart` message: its
+main process answers `"codex-app-server-restart" is not implemented in Electron.`, and
+its windows restart an app-server through the app services the main process hands
+them over a `MessagePort` RPC session (`appServices.appServerLifecycle.restart(hostId,
+{intent, killCodexProcess})`, the same `connection.restart` in the main process). Those
+services sit in the module that stores them (`setAppServices`), with no global handle.
+`superba_core::codex::hot_restart_js` sends the message first and waits up to 1 s for
+the main process's answer: a success or no answer (up to 26.1204 the answer comes once
+the restart is done) keeps that route, any refusal other than "not implemented" is an
+error, and "not implemented" makes the script find the app services
+(`superba_core::codex::APP_SERVICES_JS`: the entry chunk among the page's module scripts
+exports the Rspack runtime as `__webpack_require__`, whose module cache holds the
+module with an `appServices` export; importing a module the page already ran returns
+it without running anything) and call their `appServerLifecycle.restart`, waiting 2 s
+for an early failure. The script reports its route (`superba_core::codex::RestartRoute`,
+logged with "restart requested"); either way the controller then waits for the new
+app-server as before, and a failure leads to the switch's rollback or full-restart
+offer. Killing the app-server is no substitute: the window's local connection does not
+come back. The same build also ignores the window's `quit-app` message (no answer);
+the graceful quit over CDP on Windows (`superba_appctl::quit::quit_app_js`) calls the
+app services' `desktopApplication.quit({})` (the same `app.quit()`) when the window has
+app services, without waiting for its answer (the window can close before it comes), and
+the page sends `quit-app` should that call fail (a build without it); without app
+services it sends `quit-app` at once.
+
 Platform code sits behind `cfg(target_os = ...)`, is kept small and commented, and
 must compile on Linux. Linux is the reference implementation and the only platform
 exercised end-to-end in CI at first.
@@ -1443,7 +1468,9 @@ The service swap and the client registration are patched only together.
   with a reserved port (Windows; with port 0 no origin is allowed at all),
   verifies the listener PID is the app main process before the first evaluate (a
   mismatch disables CDP for that session), connects only while switching, and
-  evaluates only the restart call and read-only checks. The one exception is the
+  evaluates only the restart call (on ChatGPT 26.1209 and later through the window's
+  app services, found by importing the page's own module scripts again, which runs
+  nothing) and read-only checks. The one exception is the
   speed menu (§8, "The app's speed menu with API keys"): at a launch through Superba,
   after the same owner check, it registers one document-start script in the app's
   window and stays attached without evaluating anything else. Safe mode launches without
