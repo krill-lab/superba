@@ -5,6 +5,11 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Added
+- Prompts page (提示词) under Codex, and `spb prompt`: edit Codex's developer instructions and your global AGENTS.md without opening files. Developer instructions (`developer_instructions`) belong to a provider like its other Codex settings: Save stores them in the provider and, when it is the applied one, previews and applies the switch that writes `config.toml`; Codex CLI conversations started afterwards use them. The ChatGPT app sets its own developer instructions for its conversations, so for the app use AGENTS.md: Superba writes `~/.codex/AGENTS.md` (or the one under `CODEX_HOME`) at once, after keeping an encrypted backup of the previous file, and Codex reads it again before each request, so open conversations use it from their next message without restarting ChatGPT. Clear removes the instructions or deletes the file instead of leaving them empty; Backups puts an earlier AGENTS.md back. The page says when `AGENTS.override.md` hides AGENTS.md, compares the size with `project_doc_max_bytes`, keeps your text when the file changed on disk meanwhile, and does not write through a link. On the command line: `spb prompt show`, `spb prompt set developer|agents [--file PATH]` (otherwise stdin), `spb prompt clear developer|agents`, `spb prompt backups` and `spb prompt restore ID`. AGENTS.md is this computer's; remote hosts and WSL distributions keep their own.
+
 ## [0.1.2-alpha.7] - 2026-12-03
 
 ### Added
