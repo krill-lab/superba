@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.175.0-alpha.14",
+  "codex_version": "0.174.0",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.175.0-alpha.14",
-    "commit": "1feada952c2bfdf61cc2292331b3521b37f8c337",
-    "prerelease": true,
+    "tag": "rust-v0.174.0",
+    "commit": "2d42293d1d32079068f1e4ed8aa70fdbf146ec01",
+    "prerelease": false,
     "files": {
-      "codex-rs/core/config.schema.json": "427a0a814b744411ef17dd0310c7dda0da5d8354",
+      "codex-rs/core/config.schema.json": "fc3683c65bc1e12e532866a69e3557251f27b208",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "a452d48a2f49363681a9ff19c292dd86a26b44ed"
+      "codex-rs/features/src/lib.rs": "69554bf7c6d8b3f843eac55ce227b349ebc8488c"
     }
   },
   "config_keys": [
@@ -2048,7 +2048,7 @@
       ],
       "format": "uint",
       "minimum": 1.0,
-      "description": "Soft reset limit for retained async history. Defaults to 100,000 tokens. If a fresh review reaches this limit, projected input may grow up to 20,000 tokens beyond that review's reported usage. Even a limit of 1 can allow reuse. The model's input limit still applies."
+      "description": "Reset retained async history when the next request exceeds this token estimate. Defaults to 100,000. Fresh requests remain subject to the model's input limit."
     },
     {
       "path": "features.guardianv2.async_classifier_mode",
@@ -2761,13 +2761,6 @@
       ]
     },
     {
-      "path": "features.mcp_refresh_reason_telemetry",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
       "path": "features.mcp_shared_repl_cwd",
       "kind": "boolean",
       "types": [
@@ -2848,7 +2841,7 @@
       "types": [
         "boolean"
       ],
-      "description": "Disable V2 direct-message tools while retaining automatic child results. V3 workers use `send_message` to report results, so V3 always includes it in the native tool set."
+      "description": "Disable the model's direct-message tools; spawning and automatic child results remain available."
     },
     {
       "path": "features.multi_agent_v2.disable_native_tools",
@@ -3363,20 +3356,6 @@
     },
     {
       "path": "features.personality",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
-      "path": "features.pets",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
-      "path": "features.pets_creation",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -6335,15 +6314,6 @@
       "default": false,
       "default_source": "schema",
       "description": "Whether this provider supports the Responses API WebSocket transport.",
-      "under_map": true
-    },
-    {
-      "path": "model_providers.<name>.usage_url",
-      "kind": "string",
-      "types": [
-        "string"
-      ],
-      "description": "Full URL of the provider's current-user spend endpoint (typically /v1/usage/me). Only configure a trusted endpoint. Reads use the provider's credentials. When omitted, account/rateLimits/read keeps its existing account backend.",
       "under_map": true
     },
     {
@@ -11161,18 +11131,6 @@
       "definition": "KeybindingsSpec"
     },
     {
-      "path": "tui.max_conversation_width",
-      "kind": "integer",
-      "types": [
-        "integer"
-      ],
-      "format": "uint16",
-      "minimum": 20.0,
-      "maximum": 65535.0,
-      "schema_default": null,
-      "description": "Maximum width of the conversation and prompt box, in terminal columns. Unset uses the available width. Raw inline scrollback keeps native terminal wrapping."
-    },
-    {
       "path": "tui.model_availability_nux",
       "kind": "map",
       "types": [
@@ -12659,14 +12617,6 @@
       "rustdoc": "Let RMCP coordinate OAuth refresh through the configured credential store."
     },
     {
-      "key": "mcp_refresh_reason_telemetry",
-      "config_path": "features.mcp_refresh_reason_telemetry",
-      "variant": "McpRefreshReasonTelemetry",
-      "stage": "under_development",
-      "default_enabled": false,
-      "rustdoc": "Record the causes consumed by successful MCP runtime refreshes."
-    },
-    {
       "key": "mcp_shared_repl_cwd",
       "config_path": "features.mcp_shared_repl_cwd",
       "variant": "McpSharedReplCwd",
@@ -12822,22 +12772,6 @@
       "stage": "removed",
       "default_enabled": false,
       "rustdoc": "Removed compatibility flag retained as a no-op."
-    },
-    {
-      "key": "pets",
-      "config_path": "features.pets",
-      "variant": "Pets",
-      "stage": "stable",
-      "default_enabled": true,
-      "rustdoc": "Allow clients to offer pets. This does not select or show a pet."
-    },
-    {
-      "key": "pets_creation",
-      "config_path": "features.pets_creation",
-      "variant": "PetsCreation",
-      "stage": "stable",
-      "default_enabled": true,
-      "rustdoc": "Allow creating custom pets. Clients must also check that pets are allowed."
     },
     {
       "key": "plugin_discovery_prefetch",
@@ -13679,7 +13613,7 @@
     "AppLinksConfig": "Account settings for a single app.",
     "AppToolConfig": "Per-tool settings for a single app tool.",
     "AppToolsConfig": "Tool settings for a single app.",
-    "ApprovalsReviewer": "Configures who approval requests are routed to for review. Examples include sandbox escapes, blocked network access, MCP approval prompts, and ARC escalations. Eligible OpenAI sessions default to `auto_review`. `user` requests manual review. `auto_review` uses a carefully prompted subagent to gather relevant context and apply a risk-based decision framework before approving or denying the request. The legacy value `guardian_subagent` is accepted for compatibility.",
+    "ApprovalsReviewer": "Configures who approval requests are routed to for review. Examples include sandbox escapes, blocked network access, MCP approval prompts, and ARC escalations. Defaults to `user`. `auto_review` uses a carefully prompted subagent to gather relevant context and apply a risk-based decision framework before approving or denying the request. The legacy value `guardian_subagent` is accepted for compatibility.",
     "AppsConfigToml": "App/connector settings loaded from `config.toml`.",
     "AppsDefaultConfig": "Default settings that apply to all apps.",
     "AskForApproval": "Determines the conditions under which the user is consulted to approve running the command proposed by Codex.",

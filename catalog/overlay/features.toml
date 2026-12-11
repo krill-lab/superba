@@ -275,6 +275,11 @@ zh_name = "代码模式预热"
 zh = "在会话启动时就预先建立与代码模式宿主进程的连接，减少第一次执行代码时的等待。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:code_mode_schema_composition"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:code_mode_tool_description_first"]
 en = ""
 en_hash = ""
@@ -331,6 +336,11 @@ zh_name = "压缩计入图片预算"
 zh = "远程压缩上下文时，把压缩后仍保留在历史中的图片计入上下文预算。默认开启。"
 zh_basis = ""
 
+["feature:compress_skill_paths"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:computer_use"]
 en = ""
 en_hash = ""
@@ -344,6 +354,11 @@ en_hash = ""
 zh_name = "推理摘要顺序截断"
 zh = "请求推理摘要时，要求 OpenAI 以顺序截断（`SequentialCutoff`）方式交付推理摘要。只在内置 OpenAI 模型供应商且请求了推理摘要时生效。0.174.0-alpha.9 起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
+
+["feature:config_tools"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:connector_tool_result_passthrough"]
 en = ""
@@ -421,6 +436,26 @@ en_hash = ""
 zh_name = "默认模式允许提问"
 zh = "允许模型在默认协作模式下也使用 `request_user_input` 工具向用户提出带选项的问题；不开启时只有计划模式等特定模式可用。开发中，默认关闭。"
 zh_basis = ""
+
+["feature:defer_async_user_messaging"]
+en = ""
+en_hash = ""
+zh = ""
+
+["feature:defer_current_time_tool"]
+en = ""
+en_hash = ""
+zh = ""
+
+["feature:defer_environment_context"]
+en = ""
+en_hash = ""
+zh = ""
+
+["feature:defer_goal_tools"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:defer_image_generation"]
 en = ""
@@ -569,6 +604,11 @@ zh_name = "自动审查审批"
 zh = '启用自动审查（Auto-review，“替我批准”）：审批请求交给自动审查子代理按风险评估后批准或拒绝，而不是询问用户。实际是否启用由 `approvals_reviewer = "auto_review"` 决定，在终端界面打开此开关会同时设置该项；托管配置中的 `auto_review` 也对应此开关。默认开启。'
 zh_basis = ""
 
+["feature:guardian_audio_transcription"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:guardian_conversation_history_tools"]
 en = ""
 en_hash = ""
@@ -694,6 +734,11 @@ en_hash = ""
 zh_name = "Guardian V3 影子审查"
 zh = '依据源码推断，未开启 `guardianv3` 时，让 Guardian V3 以影子模式与 Guardian V2 自动审查并行运行：为新建的根会话建立仅存内存的证据板、整理器和审查会话并上报指标，不改变实际的审批结果。需要同时开启 `guardianv2`、审批交给自动审查（`approvals_reviewer = "auto_review"`），且 `message_board_in_memory` 不为 `false`；通常写成 `[features.guardianv3]` 表中的 `shadow_enabled = true`，项目内配置中的该项会被忽略。开发中，默认关闭。'
 zh_basis = ""
+
+["feature:hide_model_catalog_in_context"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:hooks"]
 en = ""
@@ -935,6 +980,11 @@ zh_name = "模型目录写入上下文"
 zh = "派生子代理时可选的模型列表改为写入只追加的上下文，而不是放在派生工具的描述里。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:model_catalog_lookup"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:multi_agent"]
 en = ""
 en_hash = ""
@@ -1013,6 +1063,11 @@ en_hash = ""
 zh_name = "省略技能目录说明"
 zh = "依据源码推断，从发给模型的技能目录和目录增量中省略技能描述，保留名称、位置等定位信息，并同步调整目录使用提示。不会删除技能文件内容；开发中，默认关闭。"
 zh_basis = ""
+
+["feature:omit_tool_namespace_descriptions"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:output_token_replay"]
 en = ""
@@ -1234,6 +1289,11 @@ en_hash = ""
 zh_name = "保留客户端工具输出"
 zh = "依据源码推断，在远程压缩和跨上下文窗口处理时，保留客户端明确标记需要留存的工具输出，避免将它们当作普通旧工具结果改写或丢弃。0.168 起为稳定功能并默认开启，0.167 各版本中为开发中、默认关闭。"
 zh_basis = ""
+
+["feature:reuse_executor_config_for_mcp"]
+en = ""
+en_hash = ""
+zh = ""
 
 ["feature:rollout_budget"]
 en = ""
@@ -1501,18 +1561,23 @@ zh_name = "TUI 使用 app-server"
 zh = "已移除。终端界面（TUI）现在总是基于 app-server 实现，保留此键只为兼容旧配置。"
 zh_basis = ""
 
+["feature:tui_dots"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:tui_extensions_statusline"]
-en_name = "Custom status line"
-en = "Restart the TUI, then use /statusline."
-en_source = "openai/codex rust-v0.171.0-alpha.13.2: codex-rs/features/src/lib.rs (experimental menu text)"
-en_hash = "6353ee961eafd6e2"
+en = ""
+en_hash = ""
 zh_name = "MCP 自定义状态栏"
 zh = "依据源码推断，允许由 MCP 服务器的工具提供终端界面（TUI）状态栏内容：开启并重启 TUI 后，可用 `/statusline` 选择提供方，选择保存到用户配置的 `tui.status_line_provider`；关闭时始终使用内置状态栏。0.171.0（及其预发布版 0.171.0-alpha.13.2）起为实验性功能，此前为开发中；默认关闭。"
 zh_basis = "6353ee961eafd6e2"
 
 ["feature:tui_multi_backend"]
-en = ""
-en_hash = ""
+en_name = "Local and Cloud tasks"
+en = "Restart locally. /agents shows Cloud if available."
+en_source = "openai/codex rust-v0.179.0-alpha.1: codex-rs/features/src/lib.rs (experimental menu text)"
+en_hash = "ab56a39476c2aa36"
 zh_name = "TUI 多后端"
 zh = "允许终端界面（TUI）发现多个对话后端并在其间选择。依据源码推断：0.166.0-alpha.1 中除功能注册外尚无代码读取此开关。开发中，默认关闭。"
 zh_basis = ""

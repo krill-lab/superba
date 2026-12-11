@@ -1,22 +1,22 @@
 {
   "format": 1,
-  "serial": 18,
-  "generated": "2026-12-03",
+  "serial": 19,
+  "generated": "2026-12-11",
   "files": [
     {
       "path": "app-versions.json",
-      "size": 24992,
-      "sha256": "7186616fb53d6a349abe3f3d9fe86656b6873987c27c56ba59ce3e6e71368042"
+      "size": 28716,
+      "sha256": "062dd65889048e29606fe136ae8969e1b9a8172a9cb750248aafc223a6b3d8df"
     },
     {
       "path": "codex-versions.json",
-      "size": 55910,
-      "sha256": "976e79486e94b04181aae692c799a958601a0dde8862c1324f24105661719a30"
+      "size": 60712,
+      "sha256": "021c0a71370aea7ca6da765102123a2ea53ad0958edde8e980722b75dbf4afc3"
     },
     {
       "path": "models.json",
       "size": 19453,
-      "sha256": "799bc1e63c6b7a99fed10178628274186140d667833129fcef755b621755ae17"
+      "sha256": "a0a8a1989406de337c71ea7c1bccb8ad884c092e4c2c57a4e020a574fe3c9d9e"
     },
     {
       "path": "prices.json",
@@ -35,8 +35,8 @@
     },
     {
       "path": "prompts.json",
-      "size": 2856,
-      "sha256": "6a8edafde3c1bbcf721146808384482a3488ab9d911fbd5df9819f5243c3a877"
+      "size": 3084,
+      "sha256": "5d6ed98b5d39a2cc7385d4dc6ab90c7226af25239b1028eae29cb3477fb8ef18"
     }
   ]
 }

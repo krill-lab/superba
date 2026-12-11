@@ -205,6 +205,12 @@ zh_name = "日志 HTTP 客户端私钥"
 zh = "双向 TLS 使用的客户端私钥文件路径（PEM 格式），必须与 `client-certificate` 一起设置。"
 zh_basis = ""
 
+["config:otel.exporter=gateway"]
+en = "Binary OTLP/HTTP to the managed inference gateway using its saved OAuth login."
+en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_hash = "366a344b1c067f22"
+zh = ""
+
 ["config:otel.headers_helper"]
 en = "Command that prints a JSON object of HTTP headers for explicit OTLP HTTP exporters. Runs from CODEX_HOME. Repository-local configuration cannot set OTel options."
 en_source = "openai/codex rust-v0.170.0: codex-rs/core/config.schema.json"
@@ -396,6 +402,12 @@ zh_name = "指标 HTTP 客户端私钥"
 zh = "双向 TLS 使用的客户端私钥文件路径（PEM 格式），必须与 `client-certificate` 一起设置。"
 zh_basis = ""
 
+["config:otel.metrics_exporter=gateway"]
+en = "Binary OTLP/HTTP to the managed inference gateway using its saved OAuth login."
+en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_hash = "366a344b1c067f22"
+zh = ""
+
 ["config:otel.span_attributes"]
 en = "Attributes to add to every exported trace span."
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
@@ -569,6 +581,12 @@ en_hash = ""
 zh_name = "追踪 HTTP 客户端私钥"
 zh = "双向 TLS 使用的客户端私钥文件路径（PEM 格式），必须与 `client-certificate` 一起设置。"
 zh_basis = ""
+
+["config:otel.trace_exporter=gateway"]
+en = "Binary OTLP/HTTP to the managed inference gateway using its saved OAuth login."
+en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_hash = "366a344b1c067f22"
+zh = ""
 
 ["config:otel.tracestate"]
 en = "Semicolon-separated `key:value` fields to upsert into W3C tracestate members."

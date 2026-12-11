@@ -530,9 +530,9 @@ zh = "仅 Codex 0.156–0.160：宿主批准的插件 MCP 服务精确地址，�
 zh_basis = "a918e20e2aa9ed8b"
 
 ["config:plugins.<name>.mcp_servers.<name>.enabled"]
-en = "When `false`, Codex skips initializing this plugin MCP server."
-en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
-en_hash = "5e1aa97d01b51ac2"
+en = "For an enabled plugin, `true` turns on the server even if the plugin's `.mcp.json` disables it. `false` turns it off. Omission preserves the bundled value. Auth and tool restrictions still apply."
+en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
+en_hash = "bee783b9ae6025ce"
 zh_name = "启用此服务器"
 zh = "设为 `false` 时 Codex 不初始化该插件 MCP 服务器；默认 `true`。"
 zh_basis = "5e1aa97d01b51ac2"

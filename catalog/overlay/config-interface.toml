@@ -239,9 +239,9 @@ zh_basis = "206b55e7d038c308"
 en = """
 Controls whether the TUI uses the terminal's alternate screen buffer.
 
-- `auto` (default): Use alternate screen. - `always`: Always use alternate screen. - `never`: Never use alternate screen (inline mode only, preserves scrollback)."""
-en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
-en_hash = "6beb1054e9225998"
+- `auto` (default): Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying. - `always`: Always use alternate screen. - `never`: Never use alternate screen (inline mode only, preserves scrollback)."""
+en_source = "openai/codex rust-v0.179.0-alpha.1: codex-rs/core/config.schema.json"
+en_hash = "adcc9e6f12fb9c46"
 zh_name = "备用屏幕模式"
 zh = "控制 TUI 是否使用终端的备用屏幕（alternate screen）。`auto`（默认）通常使用备用屏幕，但在 macOS 自带终端 Terminal.app 经 SSH 运行时改用原生回滚；`always` 始终使用；`never` 始终以内联模式运行并保留终端回滚历史。命令行参数 `--no-alt-screen` 优先于此设置。"
 zh_basis = "6beb1054e9225998"
@@ -255,9 +255,9 @@ zh = "无论终端类型和运行方式如何（包括 macOS Terminal.app 经 SS
 zh_basis = "cb82912968d9272e"
 
 ["config:tui.alternate_screen=auto"]
-en = "Use alternate screen mode."
-en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
-en_hash = "c4f3d6bb438fb44d"
+en = "Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying."
+en_source = "openai/codex rust-v0.179.0-alpha.1: codex-rs/core/config.schema.json"
+en_hash = "31f4b35bf407ebb2"
 zh_name = "自动选择"
 zh = "默认值：一般使用备用屏幕，仅在 macOS 自带终端 Terminal.app 经 SSH 运行时改为内联模式。"
 zh_basis = "c4f3d6bb438fb44d"
@@ -288,7 +288,7 @@ zh_basis = "1938c1c8cd355cbb"
 
 ["config:tui.collapse_turn_details"]
 en = "Summarize tool calls and collapse completed turns in the full-screen transcript. Defaults to `true`."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
 en_hash = "caee65d23283d05b"
 zh_name = "折叠轮次详情"
 zh = "依据源码推断，在 Codex 自己管理的全屏会话记录（`tui.fullscreen_transcript`）中，把工具调用归并为可展开的摘要行，并折叠已完成轮次的细节。0.174.0-alpha.9 起默认 `true`，此前默认 `false`；也可在终端界面设置面板的“Collapse turn details”开关中修改，普通终端滚动输出模式下不生效。"
@@ -336,7 +336,7 @@ zh_basis = "e269114b1ce608f6"
 
 ["config:tui.default_cloud_environments"]
 en = "Preferred saved Cloud environment IDs, indexed by project and local user identity. Read from the user configuration only."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
 en_hash = "7bb48f875bb7ce5a"
 zh_name = "项目默认云端环境"
 zh = "依据源码推断，终端界面为新会话选择云端运行时记住的已保存云端环境 ID，按项目和本地用户身份分两级保存，仅从用户配置读取。在终端界面中为新会话切换云端环境时由 Codex 自动写入或清除；命令行明确指定的环境优先。"
@@ -721,6 +721,18 @@ en_hash = "0b353d59bf26321a"
 zh_name = "返回输入框"
 zh = "在待回答的异步问题之间往回移动，直到回到输入框。默认 `shift-right` 或 `alt-down`。"
 zh_basis = "0b353d59bf26321a"
+
+["config:tui.keymap.chat.scroll_down"]
+en = "Scroll the fullscreen chat down by one row."
+en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
+en_hash = "f08a62b39c7d08c5"
+zh = ""
+
+["config:tui.keymap.chat.scroll_up"]
+en = "Scroll the fullscreen chat up by one row."
+en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
+en_hash = "66c2b4686c0cb451"
+zh = ""
 
 ["config:tui.keymap.chat.skip_question"]
 en = "Skip the focused question."
@@ -1468,6 +1480,12 @@ zh_name = "删除光标处字符"
 zh = "删除光标下的字符（Vim 的 `x`）。默认 `x`。"
 zh_basis = "9a519cb693ef7e25"
 
+["config:tui.keymap.vim_normal.delete_char_backward"]
+en = "Delete the character before the cursor (`X`)."
+en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_hash = "d846be457bac432b"
+zh = ""
+
 ["config:tui.keymap.vim_normal.delete_to_line_end"]
 en = "Delete from cursor to end of line (`D`)."
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
@@ -1628,6 +1646,12 @@ zh_name = "在光标后粘贴"
 zh = "把已复制（yank）的内容粘贴到光标之后（Vim 的 `p`）。默认 `p`。"
 zh_basis = "618e1219766ac5cf"
 
+["config:tui.keymap.vim_normal.paste_before"]
+en = "Paste before cursor or above the current line (`P`)."
+en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_hash = "02d0f3077f76adf0"
+zh = ""
+
 ["config:tui.keymap.vim_normal.redo"]
 en = "Redo the last undone edit (`ctrl-r`)."
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
@@ -1683,6 +1707,12 @@ en_hash = "058537db25fa0897"
 zh_name = "替换字符并插入"
 zh = "删除光标下的字符并进入插入模式（Vim 的 `s`）。默认 `s`。"
 zh_basis = "058537db25fa0897"
+
+["config:tui.keymap.vim_normal.substitute_line"]
+en = "Change the current line and enter insert mode (`S`)."
+en_source = "openai/codex rust-v0.177.0: codex-rs/core/config.schema.json"
+en_hash = "a63d47fe3fb521d8"
+zh = ""
 
 ["config:tui.keymap.vim_normal.till_backward"]
 en = "Stop after the previous character on the current line (`T`)."
@@ -2003,7 +2033,7 @@ zh_basis = "8e1be9e64396ca57"
 
 ["config:tui.max_conversation_width"]
 en = "Maximum width of the conversation and prompt box, in terminal columns. Unset uses the available width. Raw inline scrollback keeps native terminal wrapping."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0: codex-rs/core/config.schema.json"
 en_hash = "f85ca94397b8e676"
 zh_name = "对话区最大宽度"
 zh = "终端界面中对话内容和输入框的最大宽度，单位为终端列数，最小 20。不设置时占满可用宽度。原始输出模式下的内联滚动内容仍由终端自行换行，不受此项限制。"

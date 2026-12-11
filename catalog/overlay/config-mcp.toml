@@ -79,9 +79,9 @@ zh = "MCP OAuth 登录时写入授权请求的重定向 URI，用来代替本地
 zh_basis = "503e3fe83df4cdef"
 
 ["config:mcp_oauth_credentials_store"]
-en = "Preferred backend for storing MCP OAuth credentials. keyring: Use an OS-specific keyring service. https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2 file: Use a file in the Codex home directory. auto (default): Use the OS-specific keyring service if available, otherwise use a file."
-en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
-en_hash = "522bd33807d2a424"
+en = "Local MCP OAuth credential storage policy. keyring: Use an OS-specific keyring service. https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/oauth.rs#L2 file: Use a file in the Codex home directory. auto (default): Use the OS-specific keyring service if available, otherwise use a file. disabled: Skip local credential reads, writes, deletes, and OAuth login."
+en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
+en_hash = "35343e8a1ea4082a"
 zh_name = "MCP 凭据存储位置"
 zh = "MCP OAuth 凭据的保存方式：`auto`（默认，优先系统密钥链，不可用时用文件）、`keyring`（只用系统密钥链）或 `file`（保存到 Codex 主目录下的文件）。"
 zh_basis = "522bd33807d2a424"
@@ -93,6 +93,12 @@ en_hash = "54d70b72b4e88cd2"
 zh_name = "自动选择"
 zh = "优先使用系统密钥链，不可用时改用文件。某个 MCP 客户端一旦从某处读到凭据，就在其生命周期内固定使用该存储，避免刷新时切换到可能过期的另一份凭据。密钥链中的凭据默认只有 Codex 能读取，除非用户在系统层面另行授权。"
 zh_basis = "54d70b72b4e88cd2"
+
+["config:mcp_oauth_credentials_store=disabled"]
+en = "Skip local MCP OAuth credential storage and login. Use credentials supplied by the host."
+en_source = "openai/codex rust-v0.176.0: codex-rs/core/config.schema.json"
+en_hash = "724c8b7ae1c7b144"
+zh = ""
 
 ["config:mcp_oauth_credentials_store=file"]
 en = "CODEX_HOME/.credentials.json This file will be readable to Codex and other applications running as the same user."
@@ -281,7 +287,7 @@ zh_basis = ""
 
 ["config:mcp_servers.<name>.http_headers_helper"]
 en = "Local shell command that prints a JSON object of HTTP headers. If the same entry sets http_headers_helper_env_vars (even to []), use an unquoted absolute executable path instead (ending in .exe on Windows)."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
 en_hash = "30e335ade8de6521"
 zh_name = "动态请求头命令"
 zh = "仅本机 HTTP 服务器可用的 shell 命令，运行后应输出一个 JSON 对象作为动态请求头。请求被服务器以 401 或 403 拒绝时会重新运行一次以刷新请求头；命令行可能被本机其他进程看到，不要在其中写入凭据。同一条目设置了 `http_headers_helper_env_vars`（即使为空列表）时，这里必须改为不带引号的可执行文件绝对路径（Windows 上以 `.exe` 结尾），不再经由 shell 运行。"
@@ -289,7 +295,7 @@ zh_basis = "30e335ade8de6521"
 
 ["config:mcp_servers.<name>.http_headers_helper_env_vars"]
 en = "Extra host environment variables to pass to the helper. A nonempty list requires the URL and absolute helper path in the same user or administrator entry. Set an empty list to clear an inherited grant. Revocation applies to new sessions and to open threads after a successful MCP configuration reload."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.174.0: codex-rs/core/config.schema.json"
 en_hash = "5361f44261928d13"
 zh_name = "请求头命令环境变量"
 zh = "额外传给 `http_headers_helper` 的本机环境变量名列表；命令默认在清空的环境中运行，只拿到 MCP 服务器的基础变量。非空列表只能写在用户或管理员配置中，并且同一条目里必须同时写出 `url` 和命令的绝对路径，否则配置报错；项目配置覆盖了 `url` 时不传额外变量。设为空列表可清除继承的授权；撤销对新会话生效，已打开的会话在 MCP 配置重新加载成功后生效。"

@@ -600,7 +600,7 @@ zh_basis = "7080e8bf114b69c2"
 
 ["config:model_providers.<name>.usage_url"]
 en = "Full URL of the provider's current-user spend endpoint (typically /v1/usage/me). Only configure a trusted endpoint. Reads use the provider's credentials. When omitted, account/rateLimits/read keeps its existing account backend."
-en_source = "openai/codex rust-v0.175.0-alpha.14: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.175.0: codex-rs/core/config.schema.json"
 en_hash = "ba3a99a4e71de0b6"
 zh_name = "用量查询地址"
 zh = "依据源码推断，自定义模型供应商「当前用户用量」接口的完整地址（通常为 `/v1/usage/me`）。设置后，`account/rateLimits/read` 改用该供应商自己的凭据向此地址读取本月用量（5 秒超时，不跟随重定向）；不设置时仍走原有账号后端。不能用于 OpenAI 登录、Amazon Bedrock、GCP 等使用内置认证的供应商，只应填写可信地址。"
