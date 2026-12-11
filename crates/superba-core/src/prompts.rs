@@ -48,35 +48,6 @@ pub const DEFAULT_PROJECT_DOC_MAX_BYTES: u64 = 32 * 1024;
 /// mistake is refused instead of being sent with every request.
 pub const PROMPT_MAX_BYTES: usize = 256 * 1024;
 
-/// Which prompt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PromptKind {
-    /// `developer_instructions` in `config.toml`.
-    Developer,
-    /// The global `AGENTS.md`.
-    Agents,
-}
-
-impl PromptKind {
-    /// The short name used on the command line (`developer`, `agents`).
-    pub fn short_name(self) -> &'static str {
-        match self {
-            PromptKind::Developer => "developer",
-            PromptKind::Agents => "agents",
-        }
-    }
-
-    /// Parse `developer` / `developer_instructions` / `agents` / `AGENTS.md`.
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "developer" | "developer_instructions" | "dev" => Some(PromptKind::Developer),
-            "agents" | "agents.md" | "agents-md" => Some(PromptKind::Agents),
-            _ => None,
-        }
-    }
-}
-
 /// Why a text cannot be saved as a prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -427,19 +398,6 @@ pub mod texts {
 mod tests {
     use super::*;
     use crate::SettingValue;
-
-    #[test]
-    fn kinds_parse_and_name() {
-        assert_eq!(PromptKind::parse("developer"), Some(PromptKind::Developer));
-        assert_eq!(
-            PromptKind::parse("developer_instructions"),
-            Some(PromptKind::Developer)
-        );
-        assert_eq!(PromptKind::parse(" AGENTS.md "), Some(PromptKind::Agents));
-        assert_eq!(PromptKind::parse("agents"), Some(PromptKind::Agents));
-        assert_eq!(PromptKind::parse("base"), None);
-        assert_eq!(PromptKind::Agents.short_name(), "agents");
-    }
 
     #[test]
     fn check_refuses_blank_and_oversized_text() {

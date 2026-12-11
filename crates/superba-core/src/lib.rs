@@ -143,7 +143,7 @@ pub use plan::*;
 pub use profile::*;
 pub use prompts::{
     AgentsMdBackup, AgentsMdBackupContents, AgentsMdDoc, AgentsMdSave, AgentsMdSaved,
-    AgentsOverride, DeveloperPrompt, PromptKind, PromptProblem, PromptsView,
+    AgentsOverride, DeveloperPrompt, PromptProblem, PromptsView,
 };
 pub use remote::*;
 pub use requests::*;

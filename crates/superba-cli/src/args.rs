@@ -622,16 +622,6 @@ pub enum PromptArg {
     Agents,
 }
 
-impl PromptArg {
-    /// The prompt kind.
-    pub fn kind(self) -> superba_core::PromptKind {
-        match self {
-            PromptArg::Developer => superba_core::PromptKind::Developer,
-            PromptArg::Agents => superba_core::PromptKind::Agents,
-        }
-    }
-}
-
 /// `spb prompt`: the developer instructions of a profile and this computer's
 /// global `AGENTS.md`.
 #[derive(Debug, Subcommand)]

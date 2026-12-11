@@ -17,4 +17,4 @@ over_budget = "AGENTS.md 有 {size} 字节，超过 project_doc_max_bytes（{bud
 
 [prompts.developer]
 effect = "Codex 在对话开始时把这些指令作为 developer 消息加入：Codex CLI（codex、codex exec）的新对话会使用它们，已打开的对话保留开始时的内容。ChatGPT 桌面应用会为它开启的对话设置自己的开发者指令来代替它们：要作用于应用，请使用 AGENTS.md。"
-no_profile = "Superba 把 Codex 设置保存在使用密钥的提供商中，并在应用该提供商时写入。请先添加一个提供商，才能在这里编辑开发者指令。"
+no_profile = "Superba 把 Codex 设置保存在使用 Key 的供应商中，并在应用该供应商时写入。请先添加一个供应商，才能在这里编辑开发者指令。"
