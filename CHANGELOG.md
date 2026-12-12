@@ -5,7 +5,7 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.9] - 2026-12-12
 
 ### Fixed
 - ChatGPT 26.1123 with an API key (GitHub PR #41 by 90ji): Settings no longer goes blank or freezes the window. While Settings was open, the app kept trying to connect to its cloud host for durable threads, which needs a ChatGPT sign-in. Each attempt failed at once ("Sign in to ChatGPT to start a durable thread.") and made the window ask again, hundreds of times a second, so pages such as Personalization (个性化) and Configuration (配置) stayed empty for a while. Superba now answers that one question in the window itself while ChatGPT is signed in with an API key, so the host is not contacted. Other hosts, the official login and personal access tokens are unchanged, and nothing is saved in the app's settings. ChatGPT 26.1201 and later no longer have the loop, and Superba leaves them alone. Checked on Linux with 26.1123.92249 (before: more than 10,000 attempts in two minutes after opening Settings; after: only the app's own three at start-up, and the pages show at once) and 26.1209.22210; not yet on macOS or Windows.
