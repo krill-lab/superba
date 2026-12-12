@@ -1,10 +1,10 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 41,
-  "generated": "2026-12-11",
+  "serial": 42,
+  "generated": "2026-12-12",
   "repo": "openai/codex",
-  "latest": "0.177.1",
+  "latest": "0.177.3",
   "versions": [
     {
       "version": "0.155.0",
@@ -383,6 +383,14 @@
       "changes": "dist/changes/codex-0.177.1.md"
     },
     {
+      "version": "0.177.3",
+      "tag": "rust-v0.177.3",
+      "commit": "58a34cdec07973026e933ce8ee6d436df11d22b9",
+      "prerelease": false,
+      "path": "dist/codex-0.177.3.json",
+      "changes": "dist/changes/codex-0.177.3.md"
+    },
+    {
       "version": "0.178.0-alpha.3",
       "tag": "rust-v0.178.0-alpha.3",
       "commit": "807becaa7354a2a729d08d54ea172526c1ec7d80",
@@ -630,6 +638,11 @@
     {
       "path": "dist/codex-0.177.1.json",
       "sha256": "93885fff9934ad40820b0bbe77e4809e7641fffc8b1b97c87084c52802791f09",
+      "size": 386381
+    },
+    {
+      "path": "dist/codex-0.177.3.json",
+      "sha256": "5ce7e022a82801ead1044eb4526309a9f05bfc1ad201377c29556b33381d8c65",
       "size": 386381
     },
     {
