@@ -22,9 +22,11 @@
 //!
 //! The same machinery forces the renderer's gate of composer predictions
 //! ([`PatchSet::Predictions`], see [`plan`]). Each launch picks the sets it
-//! wants ([`PatchSets`]); the cached plan holds both. On affected app builds
-//! the services and request-client hooks also stop the durable host from
-//! reopening in API-key sessions.
+//! wants ([`PatchSets`]); the cached plan holds both. On app builds whose
+//! renderer loops on the `durable` host's languages (26.1123 and earlier,
+//! [`Plan::durable_languages_loop`]), the same hooks also carry the durable
+//! guard ([`PatchSets::durable_guard`]): in an API-key session the window
+//! answers that query itself. It changes no app state.
 
 pub mod asar;
 pub mod attach;
@@ -280,7 +282,7 @@ pub fn document_script(plan: &Plan, sets: PatchSets) -> String {
     });
     let options = serde_json::json!({
         "predictions": sets.predictions,
-        "disconnectApiKeyDurable": sets.disconnect_api_key_durable,
+        "durableGuard": plan.durable_guard(sets),
     });
     // The placeholders come in this order in the template; each is replaced
     // before the app's own code (the factories) is inserted.
@@ -307,18 +309,30 @@ mod tests {
                 gates: vec![GateKind::UiAccess],
             }],
             skipped: Default::default(),
+            durable_languages_loop: false,
         }
     }
 
     #[test]
     fn script_embeds_metadata_and_factories() {
-        let sets = PatchSets {
-            disconnect_api_key_durable: true,
-            ..PatchSets::default()
-        };
+        let sets = PatchSets::for_launch(true, false, false);
         let s = document_script(&sample_plan(), sets);
-        assert!(s.contains(r#""disconnectApiKeyDurable":true"#), "{s}");
+        // The guard is wanted, but this renderer does not loop.
+        assert!(s.contains(r#""durableGuard":false"#), "{s}");
         assert!(s.contains(r#""predictions":false"#), "{s}");
+        let looping = Plan {
+            durable_languages_loop: true,
+            ..sample_plan()
+        };
+        let s = document_script(&looping, sets);
+        assert!(s.contains(r#""durableGuard":true"#), "{s}");
+        // A personal access token: nothing.
+        let s = document_script(&looping, PatchSets::for_launch(true, true, true));
+        assert!(
+            s.contains(r#""durableGuard":false"#) && s.contains(r#""predictions":false"#),
+            "{s}"
+        );
+        let s = document_script(&sample_plan(), sets);
         assert!(
             s.contains(r#"const modules = [{"id":"aB12","len":11,"fnv":7}];"#),
             "{s}"

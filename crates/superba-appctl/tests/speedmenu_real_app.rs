@@ -7,6 +7,9 @@
 //!
 //! The plan must patch every gate and prediction check; with
 //! `SUPERBA_TEST_ALLOW_SKIPPED=1` a set the build lacks is only reported.
+//! `SUPERBA_TEST_EXPECT_LANGUAGES_LOOP=1` (or `0`) checks whether the
+//! renderer has the language loop of the durable guard (26.1123: 1, 26.1201
+//! and later: 0).
 //!
 //! `SUPERBA_TEST_FACTORY_LIST=<file>` also writes one JSON line per module
 //! factory of every chunk (`{"file","id","len","fnv","entry"}`, len in UTF-16
@@ -51,9 +54,25 @@ fn plans_the_real_bundle() {
         plan::PatchSets {
             speed_menu: true,
             predictions: true,
-            disconnect_api_key_durable: true,
+            durable_guard: true,
         },
     );
+    eprintln!(
+        "durable_languages_loop={} (the durable guard {})",
+        plan.durable_languages_loop,
+        if plan.durable_languages_loop {
+            "applies"
+        } else {
+            "is not needed"
+        }
+    );
+    if let Some(want) = std::env::var_os("SUPERBA_TEST_EXPECT_LANGUAGES_LOOP") {
+        assert_eq!(
+            plan.durable_languages_loop,
+            want == "1",
+            "durable_languages_loop"
+        );
+    }
     if let Some(out) = std::env::var_os("SUPERBA_TEST_SCRIPT_OUT") {
         std::fs::write(out, &script).unwrap();
     }

@@ -1,5 +1,7 @@
-// Superba page patches run at the start of every document of the desktop app's
-// window (Page.addScriptToEvaluateOnNewDocument), before the renderer bundle.
+// Superba page patches (the speed menu with API keys, forced composer
+// predictions, the durable guard): runs at the start of every document of the
+// desktop app's window (Page.addScriptToEvaluateOnNewDocument), before the
+// renderer bundle.
 // Superba fills in the placeholders for one app build and the patch sets the
 // launch wants.
 //
@@ -14,7 +16,8 @@
 // unchanged, as a plain assignment would. The patched copies differ from the
 // originals only in calling `allow` below at the four speed-tier checks, and
 // `gate` for predictions and `services` and `client` for the features that
-// use the desktop services and app-server request client.
+// use the desktop services and app-server request client (predictions, the
+// durable guard).
 (() => {
   "use strict";
   const options = __SUPERBA_OPTIONS__;
@@ -34,40 +37,10 @@
     forced: 0,
     // Superba's own composer predictions (see `predictionService`).
     predictions: { services: 0, clients: 0, original: 0, requested: 0, suggested: 0, abstained: 0, failed: 0, last: null },
+    // The durable guard (see `languagesService`).
+    durable: { services: 0, answered: 0, passed: 0 },
   };
   const clients = new Map();
-  let remoteConnections;
-  let checkedDurable = false;
-
-  // App 26.1123 opens every registered host when it binds a window. The
-  // durable host requires ChatGPT OAuth and a failed bind can start it again
-  // before its reconnect timer fires. Use the app's connection settings
-  // after the local core confirms that this session uses an API key.
-  const disconnectDurableForApiKey = async () => {
-    // The client and preference owner may still be settling at startup.
-    for (const delay of [0, 500, 1500]) {
-      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-      const client = clients.get("local");
-      try {
-        const status = await client.sendRequest(
-          "getAuthStatus",
-          { includeToken: false, refreshToken: false },
-          { priority: "critical", timeoutMs: 3000 },
-        );
-        if (status?.authMethod == null || clients.get("local") !== client) continue;
-        if (status.authMethod !== "apikey" && status.authMethod !== "apiKey") return;
-        const result = await remoteConnections.setAutoConnect({ hostId: "durable", autoConnect: false });
-        if (result?.state === "disconnected") return;
-      } catch { /* retry within the startup budget */ }
-    }
-  };
-
-  const maybeDisconnectDurable = () => {
-    if (checkedDurable || !remoteConnections || !clients.has("local")) return;
-    checkedDurable = true;
-    void disconnectDurableForApiKey();
-  };
-
   const api = Object.freeze({
     state,
     // The local host signed in with an API key gets the speed tier like a
@@ -93,43 +66,37 @@
         if (c && typeof c.hostId === "string" && (c.dispatchMessage ?? c.transport) != null && typeof c.sendRequest === "function") {
           clients.set(c.hostId, c);
           state.predictions.clients = clients.size;
-          maybeDisconnectDurable();
         }
       } catch { /* never break the app */ }
     },
     // The renderer's `appServices` as the window's start-up code stores them:
-    // captured for the API-key durable workaround and, when requested, the
-    // same object with Superba's prediction service in front of the app's
-    // `cumberbatch`.
+    // the same object with Superba's prediction service in front of the
+    // app's `cumberbatch` (predictions) and its language service in front of
+    // `lsp` (the durable guard), as the launch asks.
     services(s) {
       if (s == null || (typeof s !== "object" && typeof s !== "function")) return s;
-      if (options.disconnectApiKeyDurable) {
-        try {
-          const connections = s.remoteConnections;
-          if (typeof connections?.setAutoConnect === "function") {
-            remoteConnections = connections;
-            maybeDisconnectDurable();
-          }
-        } catch { /* the bridge may not offer remote connection settings */ }
-      }
-      if (!options.predictions) return s;
-      let base;
-      let wrapped;
+      const swaps = new Map();
+      if (options.predictions) swaps.set("cumberbatch", predictionService);
+      if (options.durableGuard) swaps.set("lsp", languagesService);
+      if (swaps.size === 0) return s;
+      const wrapped = new Map(); // key -> [the app's service, the swap]
       try {
         const proxy = new Proxy(s, {
           get(target, key, receiver) {
             const value = Reflect.get(target, key, receiver);
-            if (key !== "cumberbatch" || value == null) return value;
+            const swap = swaps.get(key);
+            if (!swap || value == null) return value;
             const own = Reflect.getOwnPropertyDescriptor(target, key);
             if (own && !own.configurable && !own.writable) return value;
-            if (value !== base) {
-              base = value;
-              wrapped = predictionService(value);
-            }
-            return wrapped;
+            const known = wrapped.get(key);
+            if (known?.[0] === value) return known[1];
+            const next = swap(value);
+            wrapped.set(key, [value, next]);
+            return next;
           },
         });
-        state.predictions.services += 1;
+        if (options.predictions) state.predictions.services += 1;
+        if (options.durableGuard) state.durable.services += 1;
         return proxy;
       } catch {
         return s;
@@ -285,6 +252,54 @@
       sampled.delete(k);
     }
     return entry.promise;
+  };
+
+  // The durable guard (app 26.1123 and earlier, see `plan.rs`). The renderer
+  // asks the main process for the languages configured on each host again
+  // whenever the host's connection state changes. For the cloud host
+  // `durable` the main process opens the connection to answer. In an
+  // API-key session that fails at once ("Sign in to ChatGPT to start a
+  // durable thread.") and changes the state again, thousands of times a
+  // second while Settings is open. While the local host reports an API-key
+  // sign-in, the hook answers for `durable` itself, as the main process
+  // does for a host it does not know: no languages. Every other host, other
+  // sign-ins and any doubt about the sign-in (no local client yet, the check
+  // failed) keep the app's own answer. The check runs again on each call (a
+  // hot switch changes the sign-in) and changes no app state.
+  const DURABLE = "durable";
+  const apiKeySession = async () => {
+    const local = clients.get("local");
+    if (!local) return false;
+    try {
+      const status = await local.sendRequest(
+        "getAuthStatus",
+        { includeToken: false, refreshToken: false },
+        { priority: "critical", timeoutMs: 3000 },
+      );
+      return status?.authMethod === "apikey" || status?.authMethod === "apiKey";
+    } catch {
+      return false;
+    }
+  };
+  const languagesService = (original) => {
+    const own = {
+      configuredLanguageIds(host, ...rest) {
+        if (host !== DURABLE) return original.configuredLanguageIds(host, ...rest);
+        return (async () => {
+          if (await apiKeySession()) {
+            state.durable.answered += 1;
+            return [];
+          }
+          state.durable.passed += 1;
+          return original.configuredLanguageIds(host, ...rest);
+        })();
+      },
+    };
+    return new Proxy(original, {
+      get(t, key, receiver) {
+        return Object.prototype.hasOwnProperty.call(own, key) ? own[key] : Reflect.get(t, key, receiver);
+      },
+    });
   };
 
   const predictionService = (original) => {

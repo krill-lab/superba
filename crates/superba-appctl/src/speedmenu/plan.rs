@@ -52,8 +52,20 @@
 //! The cloud-task variant of the gate (predictions computed by chatgpt.com for
 //! cloud threads) is left alone.
 //!
-//! The services and request-client hooks also let the API-key workaround
-//! read the local auth method and disconnect the app's `durable` host.
+//! The same two hooks carry the durable guard ([`PatchSets::durable_guard`],
+//! GitHub PR #41). In app 26.1123 and earlier the renderer asks the main
+//! process again for the configured languages of every host
+//! (`lsp.configuredLanguageIds`) each time the host's connection state
+//! changes. For the cloud host `durable` the main process opens that
+//! connection to answer. In an API-key session the connection fails at once
+//! ("Sign in to ChatGPT to start a durable thread."), which changes the state
+//! again. The loop runs thousands of times a second while Settings is open.
+//! Up to 26.1201 the app also opens `durable` at start-up. App 26.1201 keys
+//! the query on the connection's state instead. App 26.1204 also no longer
+//! opens `durable` without a ChatGPT token. The plan records whether the
+//! renderer still has the old query ([`Plan::durable_languages_loop`]). Only
+//! then does the guard patch the two hooks. In an API-key session, the hook
+//! answers that query itself for `durable` (see `hook.js`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -67,7 +79,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 4;
+pub const PLAN_VERSION: u32 = 5;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -82,7 +94,12 @@ const CHUNK_ANCHORS: &[&str] = &[
     PREDICTION_GATE_ARG,
     SERVICES_ANCHOR,
     CLIENT_ANCHOR,
+    LANGUAGES_ANCHOR,
 ];
+
+/// The key of the renderer's query for the languages configured on a host
+/// (see [`Plan::durable_languages_loop`]).
+const LANGUAGES_ANCHOR: &str = "\"lsp-configured-languages\"";
 
 /// Where the window's start-up code stores the app's services (`appServices`,
 /// a proxy of the main process's services): `(0,m.setAppServices)(await
@@ -134,10 +151,11 @@ pub enum GateKind {
     PredictionComposer,
     /// The renderer's `appServices` as the window's start-up code stores them
     /// (Superba's own prediction service in front of the app's `cumberbatch`
-    /// and the API-key cloud connection workaround, see `hook.js`).
+    /// and, for the durable guard, its answer for `lsp`, see `hook.js`).
     PredictionServices,
     /// The renderer's app-server request client registers itself, so the
-    /// hook can send local requests for both features.
+    /// hook can send local requests (prediction samples, the guard's check
+    /// of the local sign-in).
     PredictionClient,
 }
 
@@ -158,11 +176,30 @@ pub struct PatchSets {
     pub speed_menu: bool,
     /// [`PatchSet::Predictions`].
     pub predictions: bool,
-    /// Disconnect the durable host after the local core confirms API-key auth.
-    pub disconnect_api_key_durable: bool,
+    /// The durable guard: in an API-key session, the hook answers the
+    /// renderer's language query for the `durable` host itself, on app builds
+    /// whose renderer loops on it ([`Plan::durable_languages_loop`]).
+    pub durable_guard: bool,
 }
 
 impl PatchSets {
+    /// The sets of a launch with the speed-menu and predictions settings.
+    ///
+    /// A launch with a personal access token gets none. That sign-in has
+    /// the app's own speed menu and predictions, and app 26.1123 replaces
+    /// the first window once the account is confirmed, which the patches
+    /// would not follow. Every other launch wants the guard. The plan drops
+    /// it where the app no longer needs it, and the hook checks the sign-in
+    /// method again on each call.
+    pub fn for_launch(speed_menu: bool, predictions: bool, personal_access_token: bool) -> Self {
+        let wanted = !personal_access_token;
+        Self {
+            speed_menu: speed_menu && wanted,
+            predictions: predictions && wanted,
+            durable_guard: wanted,
+        }
+    }
+
     /// Whether `set` is wanted.
     pub fn has(self, set: PatchSet) -> bool {
         match set {
@@ -173,16 +210,7 @@ impl PatchSets {
 
     /// Any set is wanted.
     pub fn any(self) -> bool {
-        self.speed_menu || self.predictions || self.disconnect_api_key_durable
-    }
-
-    fn includes(self, gate: GateKind) -> bool {
-        self.has(gate.set())
-            || self.disconnect_api_key_durable
-                && matches!(
-                    gate,
-                    GateKind::PredictionServices | GateKind::PredictionClient
-                )
+        self.speed_menu || self.predictions || self.durable_guard
     }
 }
 
@@ -264,6 +292,13 @@ pub struct Plan {
     /// when every gate is.
     #[serde(default)]
     pub skipped: BTreeMap<PatchSet, String>,
+    /// The renderer asks for a host's configured languages again on every
+    /// change of the host's connection state. Its query key is the
+    /// connection's `revision$` (app 26.1123 and earlier, see the module
+    /// documentation). Where it is, [`PatchSets::durable_guard`] patches the
+    /// services and client hooks.
+    #[serde(default)]
+    pub durable_languages_loop: bool,
 }
 
 impl Plan {
@@ -272,12 +307,29 @@ impl Plan {
         m.gates.first().map(|g| g.set())
     }
 
+    /// Whether the durable guard runs with `sets`: the launch wants it and
+    /// this renderer has the loop.
+    pub fn durable_guard(&self, sets: PatchSets) -> bool {
+        sets.durable_guard && self.durable_languages_loop
+    }
+
+    /// Whether a launch with `sets` patches `gate`: the gates of its sets,
+    /// and the services and client hooks for the durable guard.
+    fn wants(&self, sets: PatchSets, gate: GateKind) -> bool {
+        sets.has(gate.set())
+            || self.durable_guard(sets)
+                && matches!(
+                    gate,
+                    GateKind::PredictionServices | GateKind::PredictionClient
+                )
+    }
+
     /// The plan restricted to `sets`, or why it has nothing for them.
     pub fn select(&self, sets: PatchSets) -> std::result::Result<Plan, NoPlan> {
         let modules: Vec<PatchedModule> = self
             .modules
             .iter()
-            .filter(|m| m.gates.first().is_some_and(|gate| sets.includes(*gate)))
+            .filter(|m| m.gates.first().is_some_and(|gate| self.wants(sets, *gate)))
             .cloned()
             .collect();
         let skipped: BTreeMap<PatchSet, String> = self
@@ -301,6 +353,7 @@ impl Plan {
             version: self.version,
             modules,
             skipped,
+            durable_languages_loop: self.durable_languages_loop,
         })
     }
 
@@ -566,6 +619,29 @@ static PREDICTION_CLIENT: LazyLock<Regex> = LazyLock::new(|| {
         r#"this\.getThreadAccess=(?P<r2>ID),this\.getRequestRejection=(?P<i2>ID))\}"#,
     ))
 });
+
+/// The renderer's language query keyed on the host connection's `revision$`
+/// (app 26.1123: `queryKey:["lsp-configured-languages",e,t(i.revision$)],
+/// queryFn:null==n?r.hT:()=>n.configuredLanguageIds(e)`). App 26.1201 keys
+/// it on `{connected: revision}` or `{offline: disconnectCount}` instead.
+static LANGUAGES_LOOP: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"queryKey:\["lsp-configured-languages",(?P<h>ID),ID\(ID\.revision\$\)\],"#,
+        r#"queryFn:null==(?P<s>ID)\?ID\.ID:\(\)=>(?P<s2>ID)\.configuredLanguageIds\((?P<h2>ID)\)"#,
+    ))
+});
+
+/// Whether `text` (a renderer chunk) holds the language query of
+/// [`LANGUAGES_LOOP`].
+fn has_languages_loop(text: &str) -> bool {
+    text.match_indices(LANGUAGES_ANCHOR).any(|(pos, _)| {
+        let from = char_floor(text, pos.saturating_sub(16));
+        let to = char_floor(text, (pos + 240).min(text.len()));
+        LANGUAGES_LOOP
+            .captures_iter(&text[from..to])
+            .any(|c| c["h"] == c["h2"] && c["s"] == c["s2"])
+    })
+}
 
 static IMPORT_CALL: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[^A-Za-z0-9_$.])import\s*\("));
 
@@ -920,7 +996,8 @@ fn apply(source: &str, hits: &[Hit]) -> Option<String> {
 /// run unpatched). The speed-menu gates go together (one
 /// problem drops all four); each prediction check stands on its own. A module
 /// holding gates of both sets is not used for the predictions. There is no
-/// plan when nothing at all can be patched.
+/// plan when nothing at all can be patched. Any chunk may show the language
+/// query of [`Plan::durable_languages_loop`] (it is read, not patched).
 pub fn plan_from_chunks<'a>(
     chunks: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> std::result::Result<Plan, NoPlan> {
@@ -930,10 +1007,12 @@ pub fn plan_from_chunks<'a>(
     };
     // id -> variants (factory, hits), distinct sources only.
     let mut found: BTreeMap<String, Vec<(Factory<'a>, Vec<Hit>)>> = BTreeMap::new();
+    let mut durable_languages_loop = false;
     for (path, text) in chunks {
         if !CHUNK_ANCHORS.iter().any(|a| text.contains(a)) {
             continue;
         }
+        durable_languages_loop |= has_languages_loop(text);
         let Some(factories) = chunk_factories(text) else {
             // A chunk that holds a gate but cannot be split is a plan failure;
             // others (shaped differently, no gate) do not matter.
@@ -1096,6 +1175,7 @@ pub fn plan_from_chunks<'a>(
         version: PLAN_VERSION,
         modules,
         skipped,
+        durable_languages_loop,
     })
 }
 
@@ -1569,20 +1649,117 @@ mod tests {
         );
         assert_eq!(speed.settle_ids(), ["aB12", "cD34", "eF56"]);
         assert_eq!(predictions.settle_ids(), ["J8Ro"]);
-        let durable_only = PatchSets {
-            disconnect_api_key_durable: true,
+        // The durable guard alone: nothing, this renderer does not loop.
+        let guard = PatchSets {
+            durable_guard: true,
             ..PatchSets::default()
         };
-        assert!(durable_only.any());
-        let durable = plan.select(durable_only).unwrap();
-        assert_eq!(
-            by_id(&durable).keys().copied().collect::<Vec<_>>(),
-            ["XyZ1", "wRZ2"]
-        );
+        assert!(guard.any());
+        assert!(!plan.durable_languages_loop);
+        assert_eq!(plan.select(guard).unwrap_err().reason, "nothing to patch");
         assert_eq!(
             plan.select(PatchSets::default()).unwrap_err().reason,
             "nothing to patch"
         );
+    }
+
+    // The language query of app 26.1123 (Linux 26.1123.92249, its own
+    // module): keyed on the host connection's `revision$`.
+    const LANGUAGES_1123: &str = r#"aeqi:(function(e,t,n){var r=n("D7Ms"),i=n("Q840"),a=n("rljs"),s=n("CfsC"),o=n("GaA7"),l=n("OWtl");let u=(0,i.vU)(l.u,(e,{get:t})=>{let n=o.appServices?.lsp,i=t(a.kA,e);return{queryKey:["lsp-configured-languages",e,t(i.revision$)],queryFn:null==n?r.hT:()=>n.configuredLanguageIds(e),staleTime:1/0}}),d=(0,i.un)(l.u,({get:e})=>{if(o.appServices?.lsp==null)return!1;let t=e(s.D).map(t=>e(u,t));return!!t.some(({data:e})=>(e?.length??0)>0)||!!t.some(({isPending:e})=>e)&&null});n.d(t,{},{N:u,P:d})})"#;
+    // The same query from app 26.1201 on (Linux 26.1201.41126): a host that
+    // is not connected keeps its key until it disconnects again.
+    const LANGUAGES_1201: &str = r#"aeqi:(function(e,t,n){var r=n("D7Ms"),i=n("Q840"),a=n("rljs"),s=n("CfsC"),o=n("dbK8"),l=n("GaA7"),u=n("OWtl");let d=(0,i.vU)(u.u,(e,{get:t})=>{let n=l.appServices?.lsp,i=t(a.kA,e),s="connected"!==t(i.state$)&&((0,o.C)(e)||t(i.error$)?.code!=="login-required")?{offline:t(i.disconnectCount$)}:{connected:t(i.revision$)};return{queryKey:["lsp-configured-languages",e,s],queryFn:null==n?r.hT:()=>n.configuredLanguageIds(e),staleTime:1/0}});n.d(t,{},{N:d})})"#;
+
+    fn languages_chunk(module: &str) -> String {
+        format!("export const __rspack_esm_ids=[2];export const __webpack_modules__={{{module}}};")
+    }
+
+    #[test]
+    fn the_durable_guard_needs_the_language_loop() {
+        let start = chunk(&[SETTINGS_1106, START_1111, CLIENT_1106]);
+        let guard = PatchSets {
+            durable_guard: true,
+            ..PatchSets::default()
+        };
+        // App 26.1123: the guard takes the services and client hooks, alone
+        // or with the predictions.
+        let languages = languages_chunk(LANGUAGES_1123);
+        let plan =
+            plan_from_chunks([("a.js", start.as_str()), ("b.js", languages.as_str())]).unwrap();
+        assert!(plan.durable_languages_loop);
+        assert!(plan.durable_guard(guard));
+        let selected = plan.select(guard).unwrap();
+        assert_eq!(
+            by_id(&selected).keys().copied().collect::<Vec<_>>(),
+            ["XyZ1", "wRZ2"]
+        );
+        assert!(selected.durable_languages_loop && selected.skipped.is_empty());
+        assert_eq!(selected.settle_ids(), ["XyZ1", "wRZ2"]);
+        let both = plan
+            .select(PatchSets {
+                predictions: true,
+                durable_guard: true,
+                ..PatchSets::default()
+            })
+            .unwrap();
+        assert_eq!(
+            by_id(&both).keys().copied().collect::<Vec<_>>(),
+            ["KM95", "XyZ1", "wRZ2"]
+        );
+        // Not wanted (a personal access token): nothing.
+        let pat = PatchSets::for_launch(true, true, true);
+        assert!(!plan.durable_guard(pat));
+        assert_eq!(plan.select(pat).unwrap_err().reason, "nothing to patch");
+        // App 26.1201 and later, or a query that is not this one: no loop,
+        // so the guard takes nothing.
+        for module in [
+            LANGUAGES_1201.to_owned(),
+            LANGUAGES_1123.replace("configuredLanguageIds(e)", "configuredLanguageIds(t)"),
+            LANGUAGES_1123.replace("()=>n.configuredLanguageIds", "()=>o.configuredLanguageIds"),
+            LANGUAGES_1123.replace("t(i.revision$)", "t(i.disconnectCount$)"),
+        ] {
+            let languages = languages_chunk(&module);
+            let plan =
+                plan_from_chunks([("a.js", start.as_str()), ("b.js", languages.as_str())]).unwrap();
+            assert!(!plan.durable_languages_loop, "{module}");
+            assert!(!plan.durable_guard(guard));
+            assert_eq!(plan.select(guard).unwrap_err().reason, "nothing to patch");
+        }
+        // The loop without the two hooks: the guard has nothing to patch.
+        let speed = chunk(&[UI, REQ, QUEUE]);
+        let languages = languages_chunk(LANGUAGES_1123);
+        let plan =
+            plan_from_chunks([("a.js", speed.as_str()), ("b.js", languages.as_str())]).unwrap();
+        assert!(plan.durable_languages_loop);
+        assert_eq!(plan.select(guard).unwrap_err().reason, "nothing to patch");
+        // A plan cached before the field existed reads as no loop.
+        let mut old = serde_json::to_value(&plan).unwrap();
+        old.as_object_mut()
+            .unwrap()
+            .remove("durable_languages_loop");
+        let old: Plan = serde_json::from_value(old).unwrap();
+        assert!(!old.durable_languages_loop);
+    }
+
+    #[test]
+    fn a_launch_with_a_personal_access_token_gets_no_patches() {
+        for (speed_menu, predictions) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let sets = PatchSets::for_launch(speed_menu, predictions, false);
+            assert_eq!(
+                sets,
+                PatchSets {
+                    speed_menu,
+                    predictions,
+                    durable_guard: true,
+                }
+            );
+            assert!(sets.any());
+            let pat = PatchSets::for_launch(speed_menu, predictions, true);
+            assert_eq!(pat, PatchSets::default());
+            assert!(!pat.any());
+        }
     }
 
     #[test]

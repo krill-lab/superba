@@ -981,26 +981,14 @@ impl AppController for DesktopAppController {
             .unwrap_or_default();
         let program = launch::program_for(&install);
         let spec = launch::build_spec(&program, options, &app_args, plan.clone());
-        // Plan the page patches (the speed menu, forced predictions) while the
-        // app starts (cached per app build).
-        // A personal access token signs the app in to an account whose window
-        // has the app's own speed menu and predictions; it also replaces the
-        // first window once the account is confirmed (ChatGPT 26.1123), which
-        // the patches would not follow.
+        // Plan the page patches (the speed menu, forced predictions, the
+        // durable guard) while the app starts (cached per app build). A
+        // personal access token gets none (see `PatchSets::for_launch`).
         let pat = options
             .env
             .get(superba_core::codex::ENV_AUTHAPI_BASE_URL)
             .is_some_and(|v| !v.trim().is_empty());
-        let sets = speedmenu::PatchSets {
-            // App 26.1123 can reopen this host outside its reconnect timer.
-            disconnect_api_key_durable: !pat
-                && install
-                    .app_version
-                    .as_deref()
-                    .is_some_and(|version| version.starts_with("26.1123.")),
-            speed_menu: options.speed_menu && !pat,
-            predictions: options.predictions && !pat,
-        };
+        let sets = speedmenu::PatchSets::for_launch(options.speed_menu, options.predictions, pat);
         let page_plan = (sets.any() && plan != CdpPlan::Disabled)
             .then(|| speedmenu::start_planning(&install, self.ctx.data_dir.cache_dir(), sets));
         let launched_at = Timestamp::now();
