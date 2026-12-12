@@ -1495,6 +1495,51 @@ with `thread/sample/cancel`), and returns the object the main process would (`te
 server's `unsupported_models` and sample rates are not applied (forced: every turn).
 The service swap and the client registration are patched only together.
 
+**The durable guard** (`PatchSets::durable_guard`, GitHub PR #41) fixes a connection
+loop in API-key sessions on app 26.1123.
+
+- *The loop.* The renderer queries each host's configured languages
+  (`lsp.configuredLanguageIds`) with the host connection's `revision$` in the key, so
+  it asks again on every connection-state change. For the cloud host `durable`, the
+  main process answers with `config/read` on that connection, which opens it. Without
+  a ChatGPT token the handshake fails at once ("Sign in to ChatGPT to start a durable
+  thread."). The failure schedules a reconnect, but `stopProcess` clears that timer,
+  so nothing slows the next attempt. Each failure moves the state through connecting,
+  error and disconnected, and the query fires again. With Settings open (the query's
+  consumer), that was 289 attempts a second on Linux 26.1123.92249, more than 10 000
+  in two minutes, and the window stopped answering. On macOS (the PR's report) the
+  Personalization and Configuration pages stayed blank.
+- *Which builds.* App 26.1123 and earlier have the loop. App 26.1201 keys the query on
+  `{connected: revision}` or `{offline: disconnectCount}`, but still opens `durable`
+  once at start-up. From 26.1204 the utility opens `durable` only with a durable
+  token (`refreshAuthentication(getDurableToken)`), so an API-key session makes no
+  attempt at all.
+- *The fix.* The plan records whether the renderer still has the old query
+  (`Plan::durable_languages_loop`, plan version 5). Only then does a launch patch the
+  services and client hooks for the guard, whether or not the speed menu and
+  predictions are on.
+- *At run time.* The script puts a proxy in front of `appServices.lsp`. For host
+  `durable` it first asks the local app-server for `getAuthStatus`. If the answer is
+  `apikey`/`apiKey`, it returns `[]`, what the main process answers for a host it
+  does not know. Any other answer, no local client or a failed check leaves the
+  call to the app, and the check runs again on every call, so a hot switch is
+  followed.
+- *Not affected.* Other hosts and other sign-ins keep the app's own answer. A
+  personal-access-token launch gets no script at all.
+- *What it leaves.* No app state changes. The PR's first version called
+  `remoteConnections.setAutoConnect({hostId: "durable", autoConnect: false})`, which
+  disposes the host for the session and writes
+  `{"durable":false}` under
+  `electron-account-remote-preference:remote-connection-auto-connect-by-host-id:signed-out`
+  in `.codex-global-state.sqlite`, or `.json` without the database. The app keeps
+  that key per account owner, so it would also have stayed after Superba's restore.
+- *What remains.* On 26.1123 the app's own one to three start-up attempts stay; they
+  stop by themselves. A personal access token on 26.1123 has the same loop (about 100
+  attempts a second on Linux): its sign-in gives the main process no ChatGPT token
+  either. The guard does not cover it, because such a launch gets no script (the
+  window is replaced once the account is confirmed). From 26.1201 the query does
+  not loop with either sign-in (on 26.1209 neither makes any attempt).
+
 ## 9. Security
 
 - CDP binds to loopback only, uses `--remote-allow-origins=http://127.0.0.1:<port>`
