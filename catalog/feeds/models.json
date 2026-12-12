@@ -1,19 +1,72 @@
 {
   "format": 1,
-  "codex_version": "0.177.1",
+  "codex_version": "0.177.3",
   "sources": [
-    "openai/codex rust-v0.177.1: codex-rs/models-manager/models.json",
+    "openai/codex rust-v0.177.3: codex-rs/models-manager/models.json",
     "openai/codex rust-v0.157.1: codex-rs/models-manager/models.json",
     "catalog/models-extra.json"
   ],
   "models": [
+    {
+      "slug": "gpt-6.3-astra",
+      "display_name": "GPT-6.3-Astra",
+      "description": "Our most capable and intuitive model.",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 1,
+      "context_window": 272000,
+      "max_context_window": 872000,
+      "reasoning_levels": [
+        {
+          "effort": "low",
+          "description": "Fast responses with lighter reasoning"
+        },
+        {
+          "effort": "medium",
+          "description": "Balances speed and reasoning depth for everyday tasks"
+        },
+        {
+          "effort": "high",
+          "description": "Greater reasoning depth for complex problems"
+        },
+        {
+          "effort": "xhigh",
+          "description": "Extra high reasoning depth for complex problems"
+        },
+        {
+          "effort": "max",
+          "description": "Maximum reasoning depth for the hardest problems"
+        },
+        {
+          "effort": "ultra",
+          "description": "Maximum reasoning with automatic task delegation"
+        },
+        {
+          "effort": "persistent",
+          "description": "Keep working on long-running tasks"
+        }
+      ],
+      "default_reasoning_level": "low",
+      "service_tiers": [
+        {
+          "id": "priority",
+          "name": "Fast",
+          "description": "2x speed, increased usage"
+        }
+      ],
+      "input_modalities": [
+        "text",
+        "image",
+        "audio"
+      ]
+    },
     {
       "slug": "gpt-6.2-sol",
       "display_name": "GPT-6.2-Sol",
       "description": "Fast, go-to model for coding and everyday work.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 1,
+      "priority": 2,
       "context_window": 500000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -58,10 +111,10 @@
     {
       "slug": "gpt-6.2-astra",
       "display_name": "GPT-6.2-Astra",
-      "description": "Our most capable model for complex coding and professional work.",
+      "description": "Previous generation model for complex coding and professional work.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 2,
+      "priority": 3,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -109,7 +162,7 @@
       "description": "Previous generation model for complex coding and professional work.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 5,
+      "priority": 6,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -157,7 +210,7 @@
       "description": "Previous generation model for coding and everyday work.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 4,
+      "priority": 5,
       "context_window": 500000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -205,7 +258,7 @@
       "description": "Efficient model that excels at visual understanding and computer use.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 3,
+      "priority": 4,
       "context_window": 500000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -253,7 +306,7 @@
       "description": "Legacy model for coding and everyday work.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 6,
+      "priority": 7,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -302,7 +355,7 @@
       "description": "Fast and affordable model for easier tasks.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 7,
+      "priority": 8,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -347,7 +400,7 @@
       "description": "Legacy model for coding and everyday work.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 8,
+      "priority": 9,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -395,7 +448,7 @@
       "description": "Legacy balanced model for agentic coding.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 9,
+      "priority": 10,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -443,7 +496,7 @@
       "description": "Legacy fast model for simpler tasks.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 10,
+      "priority": 11,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -487,7 +540,7 @@
       "description": "Latest frontier agentic coding model for broad defensive cybersecurity work.",
       "visibility": "hide",
       "supported_in_api": true,
-      "priority": 11,
+      "priority": 12,
       "context_window": 272000,
       "max_context_window": 872000,
       "reasoning_levels": [
@@ -528,7 +581,7 @@
       "description": "Cyber-permissive variant of our latest frontier agentic coding model for advanced, authorized cybersecurity research.",
       "visibility": "hide",
       "supported_in_api": true,
-      "priority": 12,
+      "priority": 13,
       "context_window": 372000,
       "max_context_window": 372000,
       "reasoning_levels": [
@@ -569,7 +622,7 @@
       "description": "Legacy coding model.",
       "visibility": "list",
       "supported_in_api": true,
-      "priority": 13,
+      "priority": 14,
       "context_window": 272000,
       "max_context_window": 272000,
       "reasoning_levels": [
@@ -685,59 +738,6 @@
       "input_modalities": [
         "text",
         "image"
-      ]
-    },
-    {
-      "slug": "gpt-6.3-astra",
-      "display_name": "GPT-6.3-Astra",
-      "description": "Our most capable and intuitive model.",
-      "visibility": "list",
-      "supported_in_api": true,
-      "priority": 1,
-      "context_window": 272000,
-      "max_context_window": 872000,
-      "reasoning_levels": [
-        {
-          "effort": "low",
-          "description": "Fast responses with lighter reasoning"
-        },
-        {
-          "effort": "medium",
-          "description": "Balances speed and reasoning depth for everyday tasks"
-        },
-        {
-          "effort": "high",
-          "description": "Greater reasoning depth for complex problems"
-        },
-        {
-          "effort": "xhigh",
-          "description": "Extra high reasoning depth for complex problems"
-        },
-        {
-          "effort": "max",
-          "description": "Maximum reasoning depth for the hardest problems"
-        },
-        {
-          "effort": "ultra",
-          "description": "Maximum reasoning with automatic task delegation"
-        },
-        {
-          "effort": "persistent",
-          "description": "Keep working on long-running tasks"
-        }
-      ],
-      "default_reasoning_level": "low",
-      "service_tiers": [
-        {
-          "id": "priority",
-          "name": "Fast",
-          "description": "2x speed, increased usage"
-        }
-      ],
-      "input_modalities": [
-        "text",
-        "image",
-        "audio"
       ]
     }
   ]

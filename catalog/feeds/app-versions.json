@@ -2,6 +2,54 @@
   "format": 1,
   "releases": [
     {
+      "version": "26.1209.32027",
+      "date": 1797052251000,
+      "bundled_codex": "0.177.3",
+      "packages": [
+        {
+          "os": "linux",
+          "kind": "deb",
+          "arch": "amd64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1209.32027_amd64.deb",
+          "sha256": "835d6e709fa6a171cb66f74c4b204c08050539dc9d73963f30cd9e1cb4f75361",
+          "size": 532356206
+        },
+        {
+          "os": "linux",
+          "kind": "deb",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1209.32027_arm64.deb",
+          "sha256": "2302cde8114fccf564c74807ee2fb9edf3f723fe95401f2ee8a7178c1798981b",
+          "size": 515288538
+        },
+        {
+          "os": "linux",
+          "kind": "rpm",
+          "arch": "aarch64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/aarch64/chatgpt-26.1209.32027-1.aarch64.rpm",
+          "sha256": "6848838a782944c88e17e6328e8030e569b73463671cc86cca7e307e6b12b178",
+          "size": 570663701
+        },
+        {
+          "os": "linux",
+          "kind": "rpm",
+          "arch": "x86_64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/x86_64/chatgpt-26.1209.32027-1.x86_64.rpm",
+          "sha256": "ea43aba5e39231c0c936147e79cdace56bad0f0c1bbc96562b7062196c4cc15b",
+          "size": 585850477
+        },
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1209.32027.zip",
+          "size": 687680377,
+          "signature": "+c9PRCSaOoqLi2z9Sx4+VgMUaFNSFIAdC60mcdk/1uVAzzxPVqYQgL5iQeBcC5B6sqa22WV32xNVUVUOswwJCQ=="
+        }
+      ],
+      "store_product_id": "9PLM9XGG6VKS"
+    },
+    {
       "version": "26.1209.22210",
       "date": 1796974313000,
       "bundled_codex": "0.177.1",
