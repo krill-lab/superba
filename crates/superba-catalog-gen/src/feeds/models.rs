@@ -48,7 +48,8 @@ fn prompt_tags(
     Ok(out)
 }
 
-/// The OpenAI entries of a release's `models.json` (metadata only).
+/// The OpenAI entries of a release's `models.json` (metadata only; a
+/// persistent-mode time budget is kept verbatim, with the tag as its source).
 fn release_models(repo: &GitRepo, tag: &str) -> Result<Vec<ModelSpec>> {
     let Some(bytes) = repo.read_file(tag, MODELS_JSON)? else {
         return Ok(Vec::new());
@@ -63,6 +64,9 @@ fn release_models(repo: &GitRepo, tag: &str) -> Result<Vec<ModelSpec>> {
         .filter_map(ModelSpec::from_codex_entry)
         .map(|mut m| {
             m.raw = None;
+            if let Some(b) = &mut m.persistent_turn_budget {
+                b.source = Some(format!("openai/codex {tag}: {MODELS_JSON}"));
+            }
             m
         })
         .collect())

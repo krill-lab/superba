@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "serial": 22,
-  "generated": "2026-12-11",
+  "serial": 23,
+  "generated": "2026-12-13",
   "files": [
     {
       "path": "app-versions.json",
@@ -15,8 +15,8 @@
     },
     {
       "path": "models.json",
-      "size": 20927,
-      "sha256": "3782d91f9fc5f93296f3be47367ed1d424088ca7bdf91dda6690077592ea3ab7"
+      "size": 21849,
+      "sha256": "786470d6fb15fc9d8bc56c024e6e6cfcc2f59f506a0c94527b24cb825af8edf1"
     },
     {
       "path": "prices.json",
