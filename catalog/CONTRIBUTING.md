@@ -12,7 +12,7 @@ English) explanations, the feeds, and how changes are reviewed and signed.
 | Path | Written by | Contents |
 |---|---|---|
 | `sources.toml` | people | Which `openai/codex` releases are included (floor, extra prereleases, `latest_prerelease`: the newest alpha while it is ahead of every stable release). |
-| `curation.toml` | people | Settings categories, platform hints and the "Common" list (`[common]`); the schema has none of them. |
+| `curation.toml` | people | Settings categories, platform hints and the "Common" list (`[common]`); the schema has none of them. `[common]` may also name Superba's own settings (`superba.<...>`, superba-core `settings::OwnSetting`), which have no `config.toml` key. |
 | `dist/codex-<version>.json` | generator | One Codex release: every config key, feature and legacy alias, with official upstream text only. |
 | `dist/changes/codex-<version>.md` | generator | What changed against the previous stable release. |
 | `dist/index.json` | generator | SHA-256 manifest of every file the app loads, with a serial number. |
@@ -20,7 +20,7 @@ English) explanations, the feeds, and how changes are reviewed and signed.
 | `overlay/*.toml` | generator + people | Explanation text per entry (see below). |
 | `COVERAGE.md` | generator | How many entries have official English and Chinese text. |
 | `feeds/` | generator + people | Signed data feeds (see [Feeds](#feeds)). |
-| `models-extra.json` | people | Hand-written model entries for third-party models, merged into `feeds/models.json`. |
+| `models-extra.json` | people | Hand-written model entries for third-party models, merged into `feeds/models.json`, and OpenAI models newer than the newest selected release (they give way to the release's entry once one lists them). A `persistent_turn_budget` (persistent mode's time budget, `model_messages.persistent_turn_budget` upstream) is copied verbatim from an `openai/codex` tag, with `source` naming the tag and file. |
 
 The generator is `superba-catalog-gen` (crate `crates/superba-catalog-gen`):
 
@@ -196,7 +196,7 @@ everything is signed:
 
 | File | Written by | Contents |
 |---|---|---|
-| `models.json` | generator | Model metadata (no instructions) from each selected release's `codex-rs/models-manager/models.json`, newest first, plus `models-extra.json`. Used when a provider does not list its models and for generic catalog entries. |
+| `models.json` | generator | Model metadata (no instructions) from each selected release's `codex-rs/models-manager/models.json`, newest first, plus `models-extra.json`. Used when a provider does not list its models and for generic catalog entries. Persistent mode's time budget is the one exception to "no instructions": `persistent_turn_budget` (`instructions`, `deadline_template`, `budget_seconds`, `refresh_interval_seconds`) is kept verbatim with a `source` (`openai/codex <tag>: <file>`), because Superba adds it to entries Codex does not bundle (Codex 0.177.0-alpha.4 and later read it; `source` is never written to Codex). |
 | `prompts.json`, `prompts/<sha8>.md` | generator | `codex-rs/models-manager/prompt.md` per Codex version (deduplicated): the instructions of models Codex does not know. |
 | `codex-versions.json` | generator | Codex releases (tag, date, prerelease, `codex-package_SHA256SUMS` per target, the app builds that bundle them). |
 | `app-versions.json` | generator | Desktop app builds (APT `Packages`, RPM `primary.xml.gz`, Sparkle appcast, Windows Store JSON; bundled Codex from the package). Known builds are kept. |

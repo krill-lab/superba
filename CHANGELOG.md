@@ -5,6 +5,14 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Added
+- Codex settings page, Common list (常用), right after the goal token budget: 持续模式时间上限 (persistent mode time limit) and 到时间后续期 (renew when the time is up), also as `spb settings set superba.persistent_turn_budget.hours 48` and `spb settings set superba.persistent_turn_budget.renew false`. The time limit is the time budget per turn of persistent mode (reasoning effort Persistent), in hours from 1 to 720; unset, the model's own budget applies (24 hours for GPT-6.3 Astra). With renewal on (the default, as in Codex), once half the time has passed the model's next request moves the deadline to that moment plus the whole limit; off, the deadline stays at the turn's start plus the limit. Codex only tells the model the deadline: it does not stop the turn when the deadline passes. Both are stored with the provider, like its other settings, and used when Superba writes the model catalog, so they apply to providers Superba writes one for (API-key providers) and need Codex 0.177.0-alpha.4 or later (the ChatGPT app 26.1209.22210 bundles 0.177.1); the entries are left out of the Common list while a local Codex is older. Currently only GPT-6.3 Astra has a time budget. A changed limit on its own makes Superba write a catalog file with the models Codex lists anyway (with an API key, its bundled ones); if that file cannot be made, the switch goes on without it and says so.
+
+### Fixed
+- GPT-6.3 Astra in persistent mode had no time budget on Codex before 0.177.2 (for example the 0.177.1 that ChatGPT 26.1209.22210 bundles): Codex bundles the model only from 0.177.2 on, and the catalog entry Superba wrote for it carried no budget, so the model was never told a deadline. Superba's model list now carries the budget of Codex 0.177.2 (24 hours, renewed after 12) and adds it to the entries it writes for Codex 0.177.0-alpha.4 and later; Codex's own entries keep theirs (feeds serial 23, catalog serial 42). Checked with `codex debug models` and Superba's catalog file on Codex 0.177.1 and 0.177.4 (the budget is loaded, tier-suffix copy included) and 0.174.0 (the file loads without it).
+
 ## [0.1.2-alpha.9] - 2026-12-12
 
 ### Fixed

@@ -188,7 +188,41 @@ profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
   otherwise. A PAT launch registers no page patches (the token's account has
   the app's own speed menu and predictions, and 26.1123 replaces the first
   window after the account is confirmed).
-- Config shapes:- Config shapes:
+- Config shapes:- **Superba's own settings** (`superba_core::settings::OwnSetting`) sit on the
+  settings page and in `spb settings` like Codex settings but have no
+  `config.toml` key: their paths start with `superba.` (`CodexSettings` refuses
+  them), and their values are fields of the profile. The first are persistent
+  mode's time limit, `Profile::persistent_limit` (`PersistentLimit`):
+  `superba.persistent_turn_budget.hours` (1..=720, unset = the model's own
+  budget) and `superba.persistent_turn_budget.renew` (default on). See the
+  model catalog's persistent-mode time budget below.
+- **Persistent mode's time budget.** Reasoning effort `persistent` reads
+  `model_messages.persistent_turn_budget` of the model's catalog entry
+  (`instructions`, `deadline_template`, `budget_seconds`,
+  `refresh_interval_seconds`; Codex 0.177.0-alpha.4 and later, compared with
+  the pre-release: the app's 0.177.0-alpha.2.1 does not read it). It is a soft
+  limit: Codex tells the model the deadline (and once
+  `refresh_interval_seconds` have passed, the next request moves it to that
+  moment plus the whole budget); it never stops the turn. Upstream only
+  gpt-6.3-astra has one (24 h, renewed after 12 h, from rust-v0.177.2). The
+  feed's `ModelSpec::persistent_turn_budget` carries it (with its `source`),
+  and `superba_models::build_catalog` (last step, `apply_persistent`) gives an
+  entry without one its model's budget: the consumer's own entry for the
+  model when it bundles one (none if that entry has none), else the feed's
+  (so a generic entry on a Codex that does not bundle the model gets it;
+  generic entries never keep the template model's), then applies the
+  profile's limit to every entry with a
+  budget, tier-suffix copies included: `budget_seconds = hours × 3600`, the
+  `N-hour` in the instructions rewritten, `refresh_interval_seconds` half the
+  budget or removed. Older consumers get neither. A limit that changes a
+  budget asks for a catalog file on its own (`CatalogReason::PersistentBudget`,
+  optional like the speed menu's: a failure is a warning) only when the app's
+  Codex reads the field and some entry has a budget; that file lists what
+  Codex lists without one: its bundled models with an API key, the site's list
+  with a personal access token, the router's catalog with mixed login. The
+  router's `/models` adds no budget itself: routed entries reach Codex through
+  that file.
+- Config shapes:
 
 | Mode | config.toml (owned keys) | auth.json | env |
 |---|---|---|---|
@@ -1617,7 +1651,7 @@ each Codex release understands. Sources per `openai/codex` release tag:
 |---|---|---|
 | Per-version catalogs (upstream data only) | `catalog/dist/codex-<version>.json`, `dist/changes/*.md` | generator |
 | SHA-256 manifest with a serial, ed25519 signature | `catalog/dist/index.json`, `index.json.sig` | generator / maintainer |
-| Categories, platform hints | `catalog/curation.toml` | people |
+| Categories, platform hints, the "Common" list (Superba's own settings included) | `catalog/curation.toml` | people |
 | Official English (copied) + Chinese (people only) | `catalog/overlay/*.toml` | generator + people |
 | Included releases | `catalog/sources.toml` | people |
 
