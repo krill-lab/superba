@@ -725,7 +725,7 @@ fn the_shipped_feed_carries_the_upstream_budget_of_gpt_6_3_astra() {
     assert_eq!(b.refresh_interval_seconds, Some(43_200));
     assert_eq!(
         b.source.as_deref(),
-        Some("openai/codex rust-v0.177.2: codex-rs/models-manager/models.json")
+        Some("openai/codex rust-v0.177.4: codex-rs/models-manager/models.json")
     );
     // No other model has one upstream.
     let with: Vec<&str> = feed
@@ -753,7 +753,7 @@ fn a_generic_entry_gets_the_feed_budget_on_codex_without_the_model() {
     assert!(budget(&f, "acme-coder").is_null());
     assert_eq!(f.persistent_budgets, ["gpt-6.3-astra"]);
     // Nothing of Superba's own (the provenance) reaches Codex.
-    assert!(!String::from_utf8_lossy(&f.bytes).contains("rust-v0.177.2"));
+    assert!(!String::from_utf8_lossy(&f.bytes).contains("openai/codex rust-v"));
     // The default limit changes nothing and says nothing.
     assert!(!note_keys(&f).contains(&"models_note.persistent_limit".to_owned()));
 }

@@ -147,9 +147,9 @@ zh = "Codex 存放 SQLite 状态数据库（如保存会话索引的 `state_5.sq
 zh_basis = "610e27a605066aff"
 
 ["config:thread_unload_delay_secs"]
-en = "Seconds a thread must have no subscribers and no activity before app-server unloads it. Defaults to 60 (1 minute); zero unloads immediately. Resolved when each thread is loaded; request config overrides apply per thread."
-en_source = "openai/codex rust-v0.166.0-alpha.6: codex-rs/core/config.schema.json"
-en_hash = "25e8a5112f4c307c"
+en = "Seconds app-server waits to unload an idle thread after its last subscriber leaves. Automatic progress subscriptions alone do not keep a reloadable child loaded once its owner leaves. The delay restarts when the last observer leaves. Unloading releases the thread's MCP connections. State held only by an MCP server can be lost when its last connection closes. Defaults to 60 seconds. Zero unloads immediately. Resolved per thread at load time."
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
+en_hash = "d99487f0fe3badf4"
 zh_name = "空闲会话卸载延迟"
-zh = "一个会话既没有订阅者也没有任何活动多少秒后，app-server 把它从内存中卸载，`0` 表示立即卸载。默认 60（1 分钟），0.164 及更早版本为 1800（30 分钟）。每个会话加载时读取此值，请求中的配置覆盖按会话生效。"
-zh_basis = "25e8a5112f4c307c"
+zh = "最后一个订阅者离开且会话不再有活动后，app-server 等待这里设定的秒数再把会话从内存中卸载，`0` 表示立即卸载；卸载会关闭该会话的 MCP 连接，只保存在 MCP 服务器中的状态可能随最后一个连接关闭而丢失。默认 60（1 分钟），0.164 及更早版本为 1800（30 分钟）；每个会话加载时读取此值，请求中的配置覆盖按会话生效。依据源码推断，0.178.0-alpha.5 起只剩自动进度订阅的可重新加载子代理会话也会在此延迟后卸载，但仍有进行中的 MCP 请求、待答复的审批或无法从历史恢复的状态时推迟。"
+zh_basis = "d99487f0fe3badf4"

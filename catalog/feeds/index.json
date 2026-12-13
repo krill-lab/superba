@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "serial": 23,
+  "serial": 24,
   "generated": "2026-12-13",
   "files": [
     {
@@ -10,13 +10,13 @@
     },
     {
       "path": "codex-versions.json",
-      "size": 63137,
-      "sha256": "29e1df52d95b8847a93f29a7419f1d8c24aa0d6aa6e22efc346c199e5c7e3555"
+      "size": 64671,
+      "sha256": "d9e83d8e7768508032ba5e6ad4b6171ac3e412372ec0daa2d5da4b5c16257d59"
     },
     {
       "path": "models.json",
-      "size": 21849,
-      "sha256": "786470d6fb15fc9d8bc56c024e6e6cfcc2f59f506a0c94527b24cb825af8edf1"
+      "size": 21853,
+      "sha256": "7001a9967ac6b40c744fe31e548083f33bee7f9feadafecbda1e753c5d6df3dc"
     },
     {
       "path": "prices.json",
@@ -35,8 +35,8 @@
     },
     {
       "path": "prompts.json",
-      "size": 3226,
-      "sha256": "fcbc21ebc0ab8f1b9ae173993a9d15eff2254b6637583ba942878cb835c9df39"
+      "size": 3302,
+      "sha256": "721c1133a233d55da7cd9d9ebabf8c29c8c29e7f4a723a78e4aa0c49bfd2c151"
     }
   ]
 }

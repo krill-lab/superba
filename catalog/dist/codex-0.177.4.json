@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.178.0-alpha.3",
+  "codex_version": "0.177.4",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.178.0-alpha.3",
-    "commit": "807becaa7354a2a729d08d54ea172526c1ec7d80",
-    "prerelease": true,
+    "tag": "rust-v0.177.4",
+    "commit": "50c90d2e9294930c2a5ee77eb106498f1e2a096e",
+    "prerelease": false,
     "files": {
-      "codex-rs/core/config.schema.json": "b3469179fbbb3744518e31e448ba828a2e16900a",
+      "codex-rs/core/config.schema.json": "5cb6a01ba9e305f847292e0511a8cf7437527203",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "e469a9fa93375d371387bc8011192d2adba0ef69"
+      "codex-rs/features/src/lib.rs": "8fbdaf366c1b4c2c1fd9c0b886b72784edf7a43e"
     }
   },
   "config_keys": [
@@ -2130,7 +2130,7 @@
       "types": [
         "boolean"
       ],
-      "description": "Use the shared elastic limits for asynchronous scoring. Defaults to false."
+      "description": "Enable elastic allocation for asynchronous Guardian requests. Defaults to false."
     },
     {
       "path": "features.guardianv2.async_elastic_sections",
@@ -2138,8 +2138,7 @@
       "types": [
         "object"
       ],
-      "description": "Deprecated and ignored. Use `sync_elastic_sections` with an explicit `sync_elastic_budgeting` setting.",
-      "deprecated_hint": true
+      "description": "Section limits validated when asynchronous elastic budgeting is enabled."
     },
     {
       "path": "features.guardianv2.async_elastic_sections.<name>",
@@ -2325,7 +2324,7 @@
       "types": [
         "object"
       ],
-      "description": "Section limits shared by synchronous review and asynchronous scoring."
+      "description": "Named section limits, decoded and validated by Guardian when the switch is enabled."
     },
     {
       "path": "features.guardianv2.sync_elastic_sections.<name>",
@@ -2630,13 +2629,6 @@
     },
     {
       "path": "features.hooks",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
-      "path": "features.host_skills_read",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -3448,13 +3440,6 @@
       ]
     },
     {
-      "path": "features.pathless_host_skills",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
       "path": "features.per_environment_context",
       "kind": "boolean",
       "types": [
@@ -3526,13 +3511,6 @@
     },
     {
       "path": "features.prefer_mxc",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
-      "path": "features.prefer_search_mcp",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -3673,13 +3651,6 @@
     },
     {
       "path": "features.retain_client_tool_outputs",
-      "kind": "boolean",
-      "types": [
-        "boolean"
-      ]
-    },
-    {
-      "path": "features.reuse_executor_config_for_mcp",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -6220,49 +6191,6 @@
       ]
     },
     {
-      "path": "model_providers.<name>.gateway_oauth.openai_delivery",
-      "kind": "table",
-      "types": [
-        "object"
-      ],
-      "description": "Custom header for the model provider's selected credential when the gateway uses Authorization.",
-      "definition": "OpenAiDelivery",
-      "under_map": true,
-      "variant_of": [
-        "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
-      ]
-    },
-    {
-      "path": "model_providers.<name>.gateway_oauth.openai_delivery.kind",
-      "kind": "enum",
-      "types": [
-        "string"
-      ],
-      "enum_values": [
-        {
-          "value": "header"
-        }
-      ],
-      "under_map": true,
-      "variant_of": [
-        "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
-      ]
-    },
-    {
-      "path": "model_providers.<name>.gateway_oauth.openai_delivery.name",
-      "kind": "string",
-      "types": [
-        "string"
-      ],
-      "under_map": true,
-      "variant_of": [
-        "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
-      ]
-    },
-    {
       "path": "model_providers.<name>.gateway_oauth.redirect_port",
       "kind": "integer",
       "types": [
@@ -8772,7 +8700,7 @@
       "enum_values": [
         {
           "value": "auto",
-          "description": "Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying."
+          "description": "Use alternate screen mode."
         },
         {
           "value": "always",
@@ -8785,7 +8713,7 @@
       ],
       "default": "auto",
       "default_source": "schema",
-      "description": "Controls whether the TUI uses the terminal's alternate screen buffer.\n\n- `auto` (default): Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying. - `always`: Always use alternate screen. - `never`: Never use alternate screen (inline mode only, preserves scrollback).",
+      "description": "Controls whether the TUI uses the terminal's alternate screen buffer.\n\n- `auto` (default): Use alternate screen. - `always`: Always use alternate screen. - `never`: Never use alternate screen (inline mode only, preserves scrollback).",
       "definition": "AltScreenMode"
     },
     {
@@ -12757,14 +12685,6 @@
       "rustdoc": "Enable Claude-style lifecycle hooks loaded from hooks.json files."
     },
     {
-      "key": "host_skills_read",
-      "config_path": "features.host_skills_read",
-      "variant": "HostSkillsRead",
-      "stage": "under_development",
-      "default_enabled": false,
-      "rustdoc": "Resolve skill names and bundled resources across host, Cloud, and executor."
-    },
-    {
       "key": "image_detail_original",
       "config_path": "features.image_detail_original",
       "variant": "ImageDetailOriginal",
@@ -13142,14 +13062,6 @@
       "rustdoc": "Request encrypted sampled output for token-preserving replay."
     },
     {
-      "key": "pathless_host_skills",
-      "config_path": "features.pathless_host_skills",
-      "variant": "PathlessHostSkills",
-      "stage": "under_development",
-      "default_enabled": false,
-      "rustdoc": "Advertise host skill names without filesystem paths in the model prompt."
-    },
-    {
       "key": "per_environment_context",
       "config_path": "features.per_environment_context",
       "variant": "PerEnvironmentContext",
@@ -13236,14 +13148,6 @@
       "stage": "under_development",
       "default_enabled": false,
       "rustdoc": "Prefer the local native Windows sandbox when available, retaining legacy fallback."
-    },
-    {
-      "key": "prefer_search_mcp",
-      "config_path": "features.prefer_search_mcp",
-      "variant": "PreferSearchMcp",
-      "stage": "under_development",
-      "default_enabled": false,
-      "rustdoc": "Prefer Search MCP for eligible local CLI thread launches."
     },
     {
       "key": "prevent_idle_sleep",
@@ -13388,7 +13292,7 @@
       "variant": "RestoredHistoryPrewarm",
       "stage": "under_development",
       "default_enabled": false,
-      "rustdoc": "Use a base warm-up on cold resume after history restoration."
+      "rustdoc": "Warm persisted thread history before the first generation on cold resume."
     },
     {
       "key": "retain_client_developer_messages",
@@ -13405,14 +13309,6 @@
       "stage": "stable",
       "default_enabled": true,
       "rustdoc": "Honor client-requested tool-output retention across context windows."
-    },
-    {
-      "key": "reuse_executor_config_for_mcp",
-      "config_path": "features.reuse_executor_config_for_mcp",
-      "variant": "ReuseExecutorConfigForMcp",
-      "stage": "under_development",
-      "default_enabled": false,
-      "rustdoc": "Reuse completed executor config reads during MCP discovery."
     },
     {
       "key": "rollout_budget",
@@ -13735,9 +13631,13 @@
       "key": "tui_extensions_statusline",
       "config_path": "features.tui_extensions_statusline",
       "variant": "TuiExtensionsStatusLine",
-      "stage": "stable",
-      "default_enabled": true,
-      "rustdoc": "Enable custom MCP status line providers."
+      "stage": "experimental",
+      "default_enabled": false,
+      "experimental": {
+        "name": "Custom status line",
+        "menu_description": "Restart the TUI, then use /statusline."
+      },
+      "rustdoc": "Enable experimental MCP status line providers."
     },
     {
       "key": "tui_multi_backend",
@@ -13747,7 +13647,7 @@
       "default_enabled": false,
       "experimental": {
         "name": "Local and Cloud tasks",
-        "menu_description": "Restart locally. /agents shows Cloud if available."
+        "menu_description": "Restart a local macOS or Linux TUI for /agents."
       },
       "rustdoc": "Allow the TUI to discover and select among multiple conversation backends."
     },
@@ -14038,7 +13938,7 @@
   "type_docs": {
     "AbsolutePathBuf": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
     "AgentsOverviewGrouping": "Last selected grouping in Agent Command Center.",
-    "AltScreenMode": "Controls whether the TUI uses the terminal's alternate screen buffer.\n\n- `auto` (default): Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying. - `always`: Always use alternate screen mode. - `never`: Never use alternate screen mode. Runs in inline mode, preserving scrollback.\n\nThe CLI flag `--no-alt-screen` can override this setting at runtime.",
+    "AltScreenMode": "Controls whether the TUI uses the terminal's alternate screen buffer.\n\n- `auto` (default): Use alternate screen mode. - `always`: Always use alternate screen mode. - `never`: Never use alternate screen mode. Runs in inline mode, preserving scrollback.\n\nThe CLI flag `--no-alt-screen` can override this setting at runtime.",
     "AnalyticsConfigToml": "Analytics settings loaded from config.toml. Fields are optional so we can apply defaults.",
     "AppConfig": "Config values for a single app/connector.",
     "AppLinkConfig": "Approval settings for a connected account within an app.",
@@ -14077,7 +13977,6 @@
     "ModelProviderCapabilities": "Overrides for the optional API features supported by a custom provider.",
     "ModelProviderInfo": "Serializable representation of a provider definition.",
     "OAuthCredentialsStoreMode": "Local MCP OAuth credential storage policy.",
-    "OpenAiDelivery": "How to forward the model provider's selected credential to the gateway.",
     "OrchestratorToml": "Orchestrator-owned feature settings.",
     "OtelConfigToml": "OTEL settings loaded from config.toml. Fields are optional so we can apply defaults.",
     "OtelExporterKind": "Which OTEL exporter to use.",

@@ -210,18 +210,18 @@ zh_basis = "4eaf418bf74ed2e9"
 
 ["config:features.guardianv2.async_elastic_budgeting"]
 en = "Use the shared elastic limits for asynchronous scoring. Defaults to false."
-en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "cde93d84631debaf"
 zh_name = "后台分类弹性预算"
-zh = "依据源码推断，让 Guardian v2 后台风险分类器按分区弹性预算准备审查材料，代替固定的单条截断上限；默认关闭。0.178.0-alpha.3 之前使用 `async_elastic_sections` 中的分区限额（启用时必须提供有效的表，否则配置加载失败）；此后与同步审查共用：未设置 `sync_elastic_budgeting` 时用内置预算，否则用 `sync_elastic_sections`（`sync_elastic_budgeting = false` 且未提供该表时仍用内置预算）。"
+zh = "依据源码推断，让 Guardian v2 后台风险分类器按分区弹性预算准备审查材料，代替固定的单条截断上限；默认关闭。0.177.4 及更早版本使用 `async_elastic_sections` 中的分区限额（启用时必须提供有效的表，否则配置加载失败）；0.178.0-alpha.5 起与同步审查共用：未设置 `sync_elastic_budgeting` 时用内置预算，否则用 `sync_elastic_sections`（`sync_elastic_budgeting = false` 且未提供该表时仍用内置预算）。"
 zh_basis = "cde93d84631debaf"
 
 ["config:features.guardianv2.async_elastic_sections"]
 en = "Deprecated and ignored. Use `sync_elastic_sections` with an explicit `sync_elastic_budgeting` setting."
-en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "e08d24516094f566"
 zh_name = "后台分类分区预算"
-zh = "0.178.0-alpha.3 起已弃用并被忽略（启动时给出警告），后台分类改用 `sync_elastic_sections`：`sync_elastic_budgeting = true` 时两者共用该表，设为 `false` 时该表只用于后台分类。此前是 `async_elastic_budgeting = true` 时后台分类使用的分区限额，规则与 `sync_elastic_sections` 相同，但不支持 `transcript_selected_exec_results` 分区。"
+zh = "0.178.0-alpha.5 起已弃用并被忽略（启动时给出警告），后台分类改用 `sync_elastic_sections`：`sync_elastic_budgeting = true` 时两者共用该表，设为 `false` 时该表只用于后台分类。此前是 `async_elastic_budgeting = true` 时后台分类使用的分区限额，规则与 `sync_elastic_sections` 相同，但不支持 `transcript_selected_exec_results` 分区。"
 zh_basis = "e08d24516094f566"
 
 ["config:features.guardianv2.async_elastic_sections.<name>"]
@@ -373,10 +373,10 @@ zh_basis = "b75e6ea56e13d41d"
 
 ["config:features.guardianv2.sync_elastic_sections"]
 en = "Section limits shared by synchronous review and asynchronous scoring."
-en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "ebdadfba9a60bcbc"
 zh_name = "弹性预算分区限额"
-zh = "依据源码推断，为 Guardian 弹性预算指定各类审查材料的分区限额，`sync_elastic_budgeting = true` 时用于同步审查；分区名必须受支持且不能重复，`transcript_selected_exec_results` 分区还需非空的 `nested_tool_names`，计入未列出分区的默认配额后最低配额总和不得超过 128000 个 token（0.176.0 之前须恰好等于）。0.178.0-alpha.3 起后台分类（`async_elastic_budgeting = true`）也使用这张表：`sync_elastic_budgeting = true` 时两者共用，设为 `false` 时只用于后台分类。"
+zh = "依据源码推断，为 Guardian 弹性预算指定各类审查材料的分区限额，`sync_elastic_budgeting = true` 时用于同步审查；分区名必须受支持且不能重复，`transcript_selected_exec_results` 分区还需非空的 `nested_tool_names`，计入未列出分区的默认配额后最低配额总和不得超过 128000 个 token（0.176.0 之前须恰好等于）。0.178.0-alpha.5 起后台分类（`async_elastic_budgeting = true`）也使用这张表：`sync_elastic_budgeting = true` 时两者共用，设为 `false` 时只用于后台分类。"
 zh_basis = "ebdadfba9a60bcbc"
 
 ["config:features.guardianv2.sync_elastic_sections.<name>"]

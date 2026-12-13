@@ -240,10 +240,10 @@ en = """
 Controls whether the TUI uses the terminal's alternate screen buffer.
 
 - `auto` (default): Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying. - `always`: Always use alternate screen. - `never`: Never use alternate screen (inline mode only, preserves scrollback)."""
-en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "adcc9e6f12fb9c46"
 zh_name = "备用屏幕模式"
-zh = "控制终端界面（TUI）是否使用终端的备用屏幕（alternate screen）：`always` 始终使用，`never` 始终以内联模式运行并保留终端回滚历史，命令行参数 `--no-alt-screen` 优先于此设置。`auto`（默认）一般使用备用屏幕，但经 SSH 直接（未经 tmux 等终端复用器）运行、而终端需要原生回滚来选择和复制文本时改为内联模式。依据源码推断，0.178.0-alpha.3 之前只对 macOS 自带的 Terminal.app 这样处理，此后也包括 VTE 0.76 终端（经 SSH 本机 X11 转发时除外）。"
+zh = "控制终端界面（TUI）是否使用终端的备用屏幕（alternate screen）：`always` 始终使用，`never` 始终以内联模式运行并保留终端回滚历史，命令行参数 `--no-alt-screen` 优先于此设置。`auto`（默认）一般使用备用屏幕，但经 SSH 直接（未经 tmux 等终端复用器）运行、而终端需要原生回滚来选择和复制文本时改为内联模式。依据源码推断，0.177.4 及更早版本只对 macOS 自带的 Terminal.app 这样处理，0.178.0-alpha.5 起也包括 VTE 0.76 终端（经 SSH 本机 X11 转发时除外）。"
 zh_basis = "adcc9e6f12fb9c46"
 
 ["config:tui.alternate_screen=always"]
@@ -256,10 +256,10 @@ zh_basis = "cb82912968d9272e"
 
 ["config:tui.alternate_screen=auto"]
 en = "Use the alternate screen unless the SSH terminal needs native scrollback for text selection and copying."
-en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "31f4b35bf407ebb2"
 zh_name = "自动选择"
-zh = "默认值：一般使用备用屏幕；经 SSH 直接运行、终端需要原生回滚来选择和复制文本时改为内联模式（0.178.0-alpha.3 之前只针对 macOS 自带的 Terminal.app，此后也包括 VTE 0.76 终端）。"
+zh = "默认值：一般使用备用屏幕；经 SSH 直接运行、终端需要原生回滚来选择和复制文本时改为内联模式（0.177.4 及更早版本只针对 macOS 自带的 Terminal.app，0.178.0-alpha.5 起也包括 VTE 0.76 终端）。"
 zh_basis = "31f4b35bf407ebb2"
 
 ["config:tui.alternate_screen=never"]

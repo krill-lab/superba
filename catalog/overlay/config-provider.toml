@@ -457,10 +457,10 @@ zh_basis = "c8f6ec94739b236b"
 
 ["config:model_providers.<name>.gateway_oauth.openai_delivery"]
 en = "Custom header for the model provider's selected credential when the gateway uses Authorization."
-en_source = "openai/codex rust-v0.178.0-alpha.3: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "9628987327ebbabb"
 zh_name = "OpenAI 凭据请求头"
-zh = "依据源码推断，网关令牌使用默认的 `Authorization` 请求头时，把模型供应商选用的 OpenAI 凭据（原本放在 `Authorization` 中的值）改放到这里指定的自定义请求头，两者便可同时发送。只能在 `requires_openai_auth = true` 且 `delivery` 保持默认时使用，否则配置校验失败；0.178.0-alpha.3 新增。"
+zh = "依据源码推断，网关令牌使用默认的 `Authorization` 请求头时，把模型供应商选用的 OpenAI 凭据（原本放在 `Authorization` 中的值）改放到这里指定的自定义请求头，两者便可同时发送。只能在 `requires_openai_auth = true` 且 `delivery` 保持默认时使用，否则配置校验失败；0.178.0-alpha.5 起可用。"
 zh_basis = "9628987327ebbabb"
 
 ["config:model_providers.<name>.gateway_oauth.openai_delivery.kind"]

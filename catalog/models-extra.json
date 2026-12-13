@@ -203,7 +203,7 @@
         "deadline_template": "The task deadline is {{ deadline }}.",
         "budget_seconds": 86400,
         "refresh_interval_seconds": 43200,
-        "source": "openai/codex rust-v0.177.2: codex-rs/models-manager/models.json"
+        "source": "openai/codex rust-v0.177.4: codex-rs/models-manager/models.json"
       }
     }
   ]

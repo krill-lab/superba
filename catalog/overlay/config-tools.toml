@@ -340,6 +340,14 @@ zh_name = "启用内置技能"
 zh = "是否安装并加载 Codex 自带的系统技能，默认 `true`。设为 `false` 后不再加载系统技能，只保留用户、项目和插件提供的技能。"
 zh_basis = ""
 
+["config:skills.catalog_layout"]
+en = "Override the model's skills catalog layout. Defaults to legacy if neither specifies a layout."
+en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
+en_hash = "c9c1f78b14e1e3db"
+zh_name = "技能清单排列方式"
+zh = "依据源码推断，决定可用技能清单以何种形式提供给模型：`legacy` 沿用逐个列出技能的格式；`descriptions` 改为按插件分组，每个插件或独立技能一行并附说明；`descriptions_and_names` 在分组的基础上再列出插件包含的技能名称，说明相应缩短。分组清单放在世界状态中，按上下文窗口的预算增量更新。未设置时使用模型目录中该模型的 `skill_catalog_layout`，两者都没有时为 `legacy`。"
+zh_basis = "c9c1f78b14e1e3db"
+
 ["config:skills.config"]
 en = ""
 en_hash = ""
