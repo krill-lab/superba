@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 use superba_core::{
-    Error, MIN_CONTEXT_WINDOW, ModelOverride, ModelSpec, Notice, Result, ServiceTierSpec,
-    SpeedTier, effective_auto_compact,
+    Error, MIN_CONTEXT_WINDOW, ModelOverride, ModelSpec, Notice, PersistentTurnBudget, Result,
+    ServiceTierSpec, SpeedTier, effective_auto_compact, reads_persistent_turn_budget,
 };
 
 use crate::bundled::{effective_required, fill_missing, required_fields, slug_of, template_fields};
@@ -56,12 +56,19 @@ pub fn build_catalog(input: &CatalogInput<'_>) -> Result<CatalogFile> {
     b.speed_notes();
     b.apply_overrides()?;
     b.complete_required()?;
+    b.apply_persistent();
     if b.entries.is_empty() {
         return Err(Error::invalid(
             "the model catalog would be empty (Codex refuses an empty catalog)",
         ));
     }
     let slugs: Vec<String> = b.entries.iter().map(|e| e.slug.clone()).collect();
+    let persistent_budgets: Vec<String> = b
+        .entries
+        .iter()
+        .filter(|e| reads_persistent_turn_budget(&input.consumer) && budget_of(&e.json).is_some())
+        .map(|e| e.slug.clone())
+        .collect();
     let models: Vec<Value> = b
         .entries
         .into_iter()
@@ -81,6 +88,7 @@ pub fn build_catalog(input: &CatalogInput<'_>) -> Result<CatalogFile> {
         sha8,
         slugs,
         notes,
+        persistent_budgets,
     })
 }
 
@@ -359,6 +367,96 @@ impl<'a> Builder<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Persistent mode's time budget, for consumers that read it (Codex
+    /// 0.177.0-alpha.4 on): an entry without one gets its model's
+    /// ([`known_budget`]: the consumer's own entry's, else the feed's, which
+    /// carries the upstream budget of models such as gpt-6.3-astra that Codex
+    /// bundles only from 0.177.2 on), then the profile's limit applies to
+    /// every entry with one, tier-suffix copies included. Older consumers get
+    /// neither (they ignore the field).
+    fn apply_persistent(&mut self) {
+        let limit = self.input.persistent;
+        if !reads_persistent_turn_budget(&self.input.consumer) {
+            if limit.changes_budgets() {
+                self.notes
+                    .push(text::persistent_not_read(&self.input.consumer));
+            }
+            return;
+        }
+        let input = self.input;
+        let mut limited = Vec::new();
+        for e in &mut self.entries {
+            if budget_of(&e.json).is_none() {
+                let model = e.base.as_deref().unwrap_or(&e.slug);
+                if let Some(budget) = known_budget(input, model) {
+                    set_budget(&mut e.json, budget);
+                }
+            }
+            if let Some(budget) = budget_mut(&mut e.json)
+                && limit.apply(budget)
+            {
+                limited.push(e.slug.clone());
+            }
+        }
+        if !limited.is_empty() {
+            self.notes.push(text::persistent_limit(&limited));
+        }
+    }
+}
+
+/// The budget an entry of `model` without one gets: the consumer's own
+/// entry's when it bundles the model (none when that has none: Codex decides
+/// for the models it knows), else the feed's. Looked up by slug, else (a
+/// router alias `<provider>/<id>`, an upstream id with a vendor prefix) by the
+/// id after the last `/`.
+fn known_budget(input: &CatalogInput<'_>, model: &str) -> Option<Value> {
+    let ids = [Some(model), model.rsplit_once('/').map(|(_, id)| id)];
+    let bundled = ids.iter().flatten().find_map(|id| {
+        input
+            .template
+            .entries
+            .iter()
+            .find(|e| e.get("slug").and_then(Value::as_str) == Some(*id))
+    });
+    if let Some(entry) = bundled {
+        return PersistentTurnBudget::from_codex_entry(entry).map(|b| b.to_codex_value());
+    }
+    ids.iter().flatten().find_map(|id| {
+        input
+            .feed
+            .iter()
+            .find(|m| m.slug == *id)
+            .and_then(|m| m.persistent_turn_budget.as_ref())
+            .map(PersistentTurnBudget::to_codex_value)
+    })
+}
+
+/// The entry's `model_messages.persistent_turn_budget` object.
+fn budget_of(o: &Map<String, Value>) -> Option<&Map<String, Value>> {
+    o.get("model_messages")?
+        .get("persistent_turn_budget")?
+        .as_object()
+}
+
+fn budget_mut(o: &mut Map<String, Value>) -> Option<&mut Map<String, Value>> {
+    o.get_mut("model_messages")?
+        .get_mut("persistent_turn_budget")?
+        .as_object_mut()
+}
+
+/// Put `budget` into the entry's `model_messages` (created when absent; Codex
+/// then still takes the instructions from `base_instructions`).
+fn set_budget(o: &mut Map<String, Value>, budget: Value) {
+    let messages = o
+        .entry("model_messages")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if messages.is_null() {
+        *messages = Value::Object(Map::new());
+    }
+    if let Some(m) = messages.as_object_mut() {
+        m.insert("persistent_turn_budget".into(), budget);
     }
 }
 
@@ -726,6 +824,11 @@ fn generic_entry(
                 json!({ "instructions_template": prompt }),
             );
         }
+    }
+    // The base's own time budget is not the model's (its feed entry's is
+    // added later, for consumers that read it).
+    if let Some(m) = o.get_mut("model_messages").and_then(Value::as_object_mut) {
+        m.shift_remove("persistent_turn_budget");
     }
     o
 }

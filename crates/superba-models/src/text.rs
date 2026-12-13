@@ -1,7 +1,7 @@
 //! Notes of this crate (`models_note.*` keys in superba-core's
 //! `locales/core.models.*.toml`).
 
-use superba_core::{LocalizedText, Notice, SpeedTier};
+use superba_core::{CodexVersion, LocalizedText, Notice, SpeedTier};
 
 pub(crate) fn generic_template(model: &str) -> Notice {
     Notice::info(
@@ -106,5 +106,25 @@ pub(crate) fn tier_not_offered_by_model(model: &str, tier: SpeedTier) -> Notice 
         )
         .arg("model", model)
         .arg_text("tier", tier.text()),
+    )
+}
+
+pub(crate) fn persistent_limit(models: &[String]) -> Notice {
+    Notice::info(
+        LocalizedText::new(
+            "models_note.persistent_limit",
+            "Persistent mode time limit applied to {models}",
+        )
+        .arg("models", models.join(", ")),
+    )
+}
+
+pub(crate) fn persistent_not_read(version: &CodexVersion) -> Notice {
+    Notice::warning(
+        LocalizedText::new(
+            "models_note.persistent_not_read",
+            "Codex {version} does not read persistent mode's time budget (it needs 0.177.0-alpha.4 or later): the time limit has no effect",
+        )
+        .arg("version", version),
     )
 }

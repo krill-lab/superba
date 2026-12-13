@@ -17,7 +17,9 @@ use superba_core::{
     ModelSpec, ModelsEdit, ModelsView, ModelsViewRequest, Profile, ProfileId, SpeedTier,
     SwitchIntent, check_all_models, check_model_override, model_limits, parse_token_count,
 };
-use superba_switch::models::{CatalogReason, app_menu_on, catalog_reasons, override_needs_catalog};
+use superba_switch::models::{
+    CatalogReason, app_menu_on, catalog_reasons, override_needs_catalog, persistent_reason,
+};
 
 use super::{Result, execute, request, usage};
 use crate::{
@@ -309,6 +311,7 @@ fn reason_key(r: CatalogReason) -> &'static str {
         CatalogReason::TierSuffix => "cli.models.reason.suffix",
         CatalogReason::AppSpeedMenu => "cli.models.reason.app_menu",
         CatalogReason::MixedModels => "cli.models.reason.mixed",
+        CatalogReason::PersistentBudget => "cli.models.reason.persistent",
     }
 }
 
@@ -345,7 +348,13 @@ async fn save(edit: ModelsEdit, exec: &ExecArgs, rt: &Runtime, out: &mut Output)
         out.field("cli.models.service_tier", speed.config_value())?;
         let reasons = site
             .as_ref()
-            .map(|s| catalog_reasons(&after, s, auth, app_menu_on(&set.settings)))
+            .map(|s| {
+                let mut r = catalog_reasons(&after, s, auth, app_menu_on(&set.settings));
+                if persistent_reason(&after, s, auth) {
+                    r.push(CatalogReason::PersistentBudget);
+                }
+                r
+            })
             .unwrap_or_default();
         if reasons.is_empty() {
             out.line(text("cli.models.no_catalog"))?;

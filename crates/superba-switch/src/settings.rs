@@ -10,10 +10,12 @@ use std::collections::BTreeMap;
 use superba_config::settings::{
     HomeInput, apply_migrations, find_migrations, key_support, read_config_values, validate_value,
 };
+use superba_core::settings::{OwnSetting, is_own_setting_path};
 use superba_core::{
-    BuiltinProfile, CatalogKey, CodexSettings, ConfigState, Error, Notice, Profile, ProfileId,
-    ProfileSet, Result, SettingKind, SettingRow, SettingsConsumer, SettingsEdit,
-    SettingsEditReport, SettingsScope, SettingsView, SettingsViewRequest, TargetId,
+    BuiltinProfile, CatalogKey, CodexSettings, ConfigState, ConsumerKind, ConsumerSupport, Error,
+    KeySupport, Locale, Notice, Profile, ProfileId, ProfileSet, Result, SettingEntry, SettingKind,
+    SettingRow, SettingsConsumer, SettingsEdit, SettingsEditReport, SettingsScope, SettingsView,
+    SettingsViewRequest, TargetId,
 };
 
 use crate::Switcher;
@@ -113,6 +115,34 @@ fn edit_target<'a>(
             other.map_or("no provider", |p| builtin_words(p.builtin))
         ))),
     }
+}
+
+/// Whether each local consumer uses one of Superba's own settings (by its
+/// Codex version).
+fn own_support(own: OwnSetting, consumers: &[SettingsConsumer]) -> Vec<ConsumerSupport> {
+    consumers
+        .iter()
+        .map(|c| ConsumerSupport {
+            consumer: c.consumer.clone(),
+            label: c.label.clone(),
+            version: c.version.clone(),
+            support: match &c.version {
+                Some(v) if own.supported_by(v) => KeySupport::Supported,
+                Some(_) => KeySupport::Missing,
+                None => KeySupport::Unknown,
+            },
+            catalog: None,
+        })
+        .collect()
+}
+
+/// An own setting is listed unless the desktop app's Codex (the one Superba
+/// writes the model catalog for) is missing or known not to use it.
+fn own_listed(own: OwnSetting, consumers: &[SettingsConsumer]) -> bool {
+    consumers
+        .iter()
+        .find(|c| c.consumer == ConsumerKind::DesktopApp)
+        .is_some_and(|app| app.version.as_ref().is_none_or(|v| own.supported_by(v)))
 }
 
 fn builtin_words(builtin: Option<BuiltinProfile>) -> &'static str {
@@ -295,6 +325,48 @@ impl Switcher {
                 rows.insert(path.to_owned(), row(path, None, false));
             }
         }
+        // Superba's own settings (no config.toml key): stored with the profile,
+        // in effect while it is applied.
+        let keyed = profile.filter(|p| !p.is_builtin());
+        let applied_here = keyed.is_some_and(|p| {
+            state
+                .as_ref()
+                .and_then(|s| s.active.as_ref())
+                .and_then(|a| a.profile_id.as_ref())
+                == Some(&p.id)
+        });
+        let zh = superba_core::Catalog::new(Locale::ZhCn);
+        for own in OwnSetting::ALL {
+            let path = own.path();
+            let stored = keyed.and_then(|p| own.value(p));
+            let by_name = req.paths.iter().any(|p| p == path);
+            let listed = if own_only {
+                stored.is_some() || by_name
+            } else {
+                stored.is_some() || by_name || own_listed(own, &consumers)
+            };
+            if !listed || !matches(path, &req.paths) {
+                continue;
+            }
+            rows.insert(
+                path.to_owned(),
+                SettingRow {
+                    path: path.to_owned(),
+                    key: Some(own.catalog_key()),
+                    feature: None,
+                    zh: Some(zh.text(&own.description())),
+                    current: stored
+                        .as_ref()
+                        .filter(|_| applied_here)
+                        .map(|v| v.to_toml_repr()),
+                    managed: stored.map(SettingEntry::Set),
+                    support: own_support(own, &consumers),
+                    advanced: false,
+                    common: common.iter().any(|c| c == path),
+                    host_support: Vec::new(),
+                },
+            );
+        }
         Ok(SettingsView {
             scope,
             profile_id: profile.map(|p| p.id.clone()),
@@ -337,7 +409,47 @@ impl Switcher {
             })?;
         let mut settings: CodexSettings = profile.codex_settings.clone();
 
+        // Superba's own settings go into the profile itself (never config.toml).
+        let own_of = |path: &str| -> Result<Option<OwnSetting>> {
+            match OwnSetting::from_path(path) {
+                Some(own) => Ok(Some(own)),
+                None if is_own_setting_path(path) => Err(Error::invalid(format!(
+                    "{path} is not one of Superba's own settings"
+                ))),
+                None => Ok(None),
+            }
+        };
         for (path, value) in &edit.set {
+            if let Some(own) = own_of(path)? {
+                own.set(profile, Some(value))?;
+                for s in own_support(own, &consumers) {
+                    if !s.support.may_apply() {
+                        notes.push(Notice::info(
+                            text("switch.settings.not_supported")
+                                .arg("path", path)
+                                .arg("consumer", &s.label)
+                                .arg_text("support", s.support.text()),
+                        ));
+                    }
+                }
+            }
+        }
+        for path in edit.reset.iter().chain(&edit.forget) {
+            if let Some(own) = own_of(path)? {
+                if edit.forget.contains(path) && own.value(profile).is_none() {
+                    notes.push(Notice::info(
+                        text("switch.settings.not_managed").arg("path", path),
+                    ));
+                }
+                own.set(profile, None)?;
+            }
+        }
+
+        for (path, value) in edit
+            .set
+            .iter()
+            .filter(|(path, _)| !is_own_setting_path(path))
+        {
             let key = snapshot.as_ref().and_then(|s| {
                 s.key(path).cloned().or_else(|| {
                     s.feature_for_path(path)
@@ -399,10 +511,10 @@ impl Switcher {
                 }
             }
         }
-        for path in &edit.reset {
+        for path in edit.reset.iter().filter(|p| !is_own_setting_path(p)) {
             settings.unset(path)?;
         }
-        for path in &edit.forget {
+        for path in edit.forget.iter().filter(|p| !is_own_setting_path(p)) {
             if settings.forget(path).is_none() {
                 notes.push(Notice::info(
                     text("switch.settings.not_managed").arg("path", path),

@@ -1,10 +1,12 @@
 //! `build_catalog` against real Codex dumps.
 //!
 //! Fixtures (`tests/fixtures/`): `bundled-<version>.json` is the output of
-//! `codex debug models --bundled` of the public npm builds of Codex 0.140.0, 0.150.1
-//! and 0.162.0-alpha.17.2 (the desktop app's bundled build; 0.163.0-alpha.10.2
-//! prints the same bytes), with every string longer than 240 characters (the
-//! model instructions) replaced by a placeholder. `native-upstream.json` is a
+//! `codex debug models --bundled` of the public npm builds of Codex 0.140.0, 0.150.1,
+//! 0.162.0-alpha.17.2 (the desktop app's bundled build; 0.163.0-alpha.10.2
+//! prints the same bytes) and 0.177.1, and of the GitHub release binary of
+//! 0.177.4 (the first stable release bundling gpt-6.3-astra), with every string
+//! longer than 240 characters (the model instructions) replaced by a
+//! placeholder; 0.177.4 keeps persistent mode's budget instructions whole. `native-upstream.json` is a
 //! Codex-native `/models` answer built from the 0.162 dump the way relays answer
 //! (listed models only, extra back-compat fields, `ultrafast` on gpt-6-astra).
 //! `golden/` holds generated entries; `SUPERBA_BLESS=1` rewrites them.
@@ -15,7 +17,8 @@ use std::path::PathBuf;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 use superba_core::{
-    CodexVersion, Error, ModelOverride, ModelSpec, ReasoningLevel, ServiceTierSpec, SpeedTier,
+    CodexVersion, Error, ModelOverride, ModelSpec, PersistentLimit, ReasoningLevel,
+    ServiceTierSpec, SpeedTier,
 };
 use superba_models::*;
 
@@ -61,6 +64,7 @@ struct Case {
     suffix: bool,
     model: Option<String>,
     prompt: Option<&'static str>,
+    persistent: PersistentLimit,
 }
 
 impl Case {
@@ -75,6 +79,7 @@ impl Case {
             suffix: false,
             model: None,
             prompt: Some(PROMPT),
+            persistent: PersistentLimit::default(),
         }
     }
 
@@ -89,6 +94,7 @@ impl Case {
             speed: self.speed,
             tier_model_suffix: self.suffix,
             model: self.model.as_deref(),
+            persistent: self.persistent,
         })
     }
 }
@@ -676,4 +682,286 @@ fn prices_are_found_whatever_the_case_and_for_dated_snapshots() {
     );
     assert_eq!(price_names("qwen3-coder-2507"), ["qwen3-coder-2507"]);
     assert_eq!(price_names("model-1999"), ["model-1999"]);
+}
+
+// ---------------------------------------------------------------------------
+// Persistent mode's time budget (`model_messages.persistent_turn_budget`).
+
+/// Superba's shipped model feed (`catalog/feeds/models.json`).
+fn shipped_feed() -> Vec<ModelSpec> {
+    let feed: Value =
+        serde_json::from_str(include_str!("../../../catalog/feeds/models.json")).unwrap();
+    serde_json::from_value(feed["models"].clone()).unwrap()
+}
+
+/// The budget of gpt-6.3-astra in openai/codex rust-v0.177.2 to 0.177.4
+/// `models.json` (the instructions are checked against the 0.177.4 dump).
+fn upstream_budget() -> Value {
+    let dump: Value = serde_json::from_slice(&fixture("bundled-0.177.4.json")).unwrap();
+    let astra = dump["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["slug"] == "gpt-6.3-astra")
+        .unwrap();
+    astra["model_messages"]["persistent_turn_budget"].clone()
+}
+
+fn budget(file: &CatalogFile, slug: &str) -> Value {
+    entry(file, slug)["model_messages"]["persistent_turn_budget"].clone()
+}
+
+fn limit(hours: Option<u32>, renew: Option<bool>) -> PersistentLimit {
+    PersistentLimit { hours, renew }
+}
+
+#[test]
+fn the_shipped_feed_carries_the_upstream_budget_of_gpt_6_3_astra() {
+    let feed = shipped_feed();
+    let astra = feed.iter().find(|m| m.slug == "gpt-6.3-astra").unwrap();
+    let b = astra.persistent_turn_budget.as_ref().unwrap();
+    assert_eq!(b.to_codex_value(), upstream_budget());
+    assert_eq!(b.budget_seconds, 86_400);
+    assert_eq!(b.refresh_interval_seconds, Some(43_200));
+    assert_eq!(
+        b.source.as_deref(),
+        Some("openai/codex rust-v0.177.2: codex-rs/models-manager/models.json")
+    );
+    // No other model has one upstream.
+    let with: Vec<&str> = feed
+        .iter()
+        .filter(|m| m.persistent_turn_budget.is_some())
+        .map(|m| m.slug.as_str())
+        .collect();
+    assert_eq!(with, ["gpt-6.3-astra"]);
+}
+
+#[test]
+fn a_generic_entry_gets_the_feed_budget_on_codex_without_the_model() {
+    // Codex 0.177.1 reads the field but does not bundle gpt-6.3-astra: its
+    // generic entry used to have no budget.
+    let mut case = Case::new(
+        "0.177.1",
+        CatalogSource::OpenAiList(vec![ModelSpec::new("gpt-6.3-astra"), acme()]),
+    );
+    case.feed = shipped_feed();
+    let f = case.build().unwrap();
+    assert!(note_keys(&f).contains(&"models_note.generic_template".to_owned()));
+    let e = entry(&f, "gpt-6.3-astra");
+    assert_eq!(e["model_messages"]["instructions_template"], PROMPT);
+    assert_eq!(budget(&f, "gpt-6.3-astra"), upstream_budget());
+    assert!(budget(&f, "acme-coder").is_null());
+    assert_eq!(f.persistent_budgets, ["gpt-6.3-astra"]);
+    // Nothing of Superba's own (the provenance) reaches Codex.
+    assert!(!String::from_utf8_lossy(&f.bytes).contains("rust-v0.177.2"));
+    // The default limit changes nothing and says nothing.
+    assert!(!note_keys(&f).contains(&"models_note.persistent_limit".to_owned()));
+}
+
+#[test]
+fn a_bundled_entry_keeps_the_budget_codex_ships() {
+    let mut case = Case::new("0.177.4", CatalogSource::Bundled);
+    case.feed = shipped_feed();
+    let f = case.build().unwrap();
+    assert_eq!(budget(&f, "gpt-6.3-astra"), upstream_budget());
+    assert_eq!(f.persistent_budgets, ["gpt-6.3-astra"]);
+    // Bundled entries are Codex's own bytes: the default limit leaves them be.
+    let dump: Value = serde_json::from_slice(&fixture("bundled-0.177.4.json")).unwrap();
+    assert_eq!(
+        entry(&f, "gpt-6.3-astra")["model_messages"],
+        dump["models"][0]["model_messages"]
+    );
+}
+
+#[test]
+fn generic_entries_do_not_inherit_the_template_models_budget() {
+    // 0.177.4 lists gpt-6.3-astra first: it is the template of generic entries.
+    let mut case = Case::new("0.177.4", CatalogSource::OpenAiList(vec![acme()]));
+    case.feed = shipped_feed();
+    let f = case.build().unwrap();
+    assert!(budget(&f, "acme-coder").is_null());
+    assert!(f.persistent_budgets.is_empty());
+    // Without a prompt the template's instructions stay, its budget does not.
+    case.prompt = None;
+    let f = case.build().unwrap();
+    let messages = &entry(&f, "acme-coder")["model_messages"];
+    assert!(messages.get("instructions_template").is_some());
+    assert!(messages.get("persistent_turn_budget").is_none());
+}
+
+#[test]
+fn the_hours_limit_sets_the_budget_and_rewrites_the_hours_in_the_instructions() {
+    for (version, source) in [
+        ("0.177.4", CatalogSource::Bundled),
+        (
+            "0.177.1",
+            CatalogSource::OpenAiList(vec![ModelSpec::new("gpt-6.3-astra")]),
+        ),
+    ] {
+        let mut case = Case::new(version, source);
+        case.feed = shipped_feed();
+        case.persistent = limit(Some(48), None);
+        let f = case.build().unwrap();
+        let b = budget(&f, "gpt-6.3-astra");
+        assert_eq!(b["budget_seconds"], 172_800, "{version}");
+        // Renewal stays on: half the budget, as upstream.
+        assert_eq!(b["refresh_interval_seconds"], 86_400, "{version}");
+        let instructions = b["instructions"].as_str().unwrap();
+        assert!(
+            instructions.contains("Use your 48-hour time budget fully"),
+            "{version}: {instructions}"
+        );
+        assert!(!instructions.contains("24-hour"), "{version}");
+        // Everything else is upstream's.
+        let up = upstream_budget();
+        assert_eq!(b["deadline_template"], up["deadline_template"], "{version}");
+        assert_eq!(
+            instructions.replace("48-hour", "24-hour"),
+            up["instructions"].as_str().unwrap(),
+            "{version}"
+        );
+        assert!(
+            note_keys(&f).contains(&"models_note.persistent_limit".to_owned()),
+            "{version}"
+        );
+    }
+}
+
+#[test]
+fn renewal_off_drops_the_refresh_interval_and_on_keeps_half_the_budget() {
+    let build = |l: PersistentLimit| {
+        let mut case = Case::new("0.177.4", CatalogSource::Bundled);
+        case.persistent = l;
+        budget(&case.build().unwrap(), "gpt-6.3-astra")
+    };
+    let off = build(limit(None, Some(false)));
+    assert_eq!(off["budget_seconds"], 86_400);
+    assert!(off.get("refresh_interval_seconds").is_none(), "{off}");
+    assert_eq!(off["instructions"], upstream_budget()["instructions"]);
+
+    let off = build(limit(Some(6), Some(false)));
+    assert_eq!(off["budget_seconds"], 21_600);
+    assert!(off.get("refresh_interval_seconds").is_none());
+    assert!(
+        off["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("Use your 6-hour time budget")
+    );
+
+    let on = build(limit(Some(1), Some(true)));
+    assert_eq!(on["budget_seconds"], 3_600);
+    assert_eq!(on["refresh_interval_seconds"], 1_800);
+
+    let max = build(limit(Some(720), None));
+    assert_eq!(max["budget_seconds"], 2_592_000);
+    assert_eq!(max["refresh_interval_seconds"], 1_296_000);
+}
+
+#[test]
+fn tier_suffix_copies_carry_the_limited_budget() {
+    // A provider list that offers Fast for gpt-6.3-astra.
+    let listed = ModelSpec {
+        service_tiers: vec![ServiceTierSpec {
+            id: "priority".into(),
+            name: "Fast".into(),
+            description: String::new(),
+        }],
+        ..ModelSpec::new("gpt-6.3-astra")
+    };
+    for (version, source) in [
+        ("0.177.4", CatalogSource::Bundled),
+        ("0.177.1", CatalogSource::OpenAiList(vec![listed.clone()])),
+    ] {
+        let mut case = Case::new(version, source);
+        case.feed = shipped_feed();
+        case.suffix = true;
+        case.speed = SpeedTier::Fast;
+        case.persistent = limit(Some(12), Some(false));
+        let f = case.build().unwrap();
+        let base = budget(&f, "gpt-6.3-astra");
+        assert_eq!(base["budget_seconds"], 43_200, "{version}");
+        let copy = budget(&f, "gpt-6.3-astra-fast");
+        assert_eq!(copy, base, "{version}");
+        assert!(
+            f.persistent_budgets
+                .contains(&"gpt-6.3-astra-fast".to_owned()),
+            "{version}: {:?}",
+            f.persistent_budgets
+        );
+    }
+}
+
+#[test]
+fn codex_before_0_177_gets_no_budget_and_the_limit_says_it_has_no_effect() {
+    let mut case = Case::new(
+        "0.162.0-alpha.17.2",
+        CatalogSource::OpenAiList(vec![ModelSpec::new("gpt-6.3-astra")]),
+    );
+    case.feed = shipped_feed();
+    let f = case.build().unwrap();
+    assert!(budget(&f, "gpt-6.3-astra").is_null());
+    assert!(f.persistent_budgets.is_empty());
+    assert!(!note_keys(&f).contains(&"models_note.persistent_not_read".to_owned()));
+
+    case.persistent = limit(Some(48), Some(false));
+    let f = case.build().unwrap();
+    assert!(budget(&f, "gpt-6.3-astra").is_null());
+    assert!(!String::from_utf8_lossy(&f.bytes).contains("persistent_turn_budget"));
+    assert!(note_keys(&f).contains(&"models_note.persistent_not_read".to_owned()));
+}
+
+#[test]
+fn a_provider_entry_without_a_budget_gets_the_one_codex_bundles() {
+    // A relay's Codex-native entry from an older models.json, on a Codex that
+    // bundles gpt-6.3-astra: Codex's own budget, not the feed's copy.
+    let dump: Value = serde_json::from_slice(&fixture("bundled-0.177.4.json")).unwrap();
+    let mut relay = dump["models"][0].clone();
+    relay.as_object_mut().unwrap().remove("model_messages");
+    let mut case = Case::new(
+        "0.177.4",
+        CatalogSource::Native(vec![ModelSpec::from_codex_entry(&relay).unwrap()]),
+    );
+    let mut feed = shipped_feed();
+    let astra = feed.iter_mut().find(|m| m.slug == "gpt-6.3-astra").unwrap();
+    astra
+        .persistent_turn_budget
+        .as_mut()
+        .unwrap()
+        .budget_seconds = 1;
+    case.feed = feed;
+    let f = case.build().unwrap();
+    assert_eq!(budget(&f, "gpt-6.3-astra"), upstream_budget());
+}
+
+#[test]
+fn a_model_codex_bundles_without_a_budget_gets_none_from_the_feed() {
+    // Codex decides for the models it knows.
+    let mut case = Case::new("0.177.4", CatalogSource::Bundled);
+    let mut feed = shipped_feed();
+    let astra = feed
+        .iter()
+        .find(|m| m.slug == "gpt-6.3-astra")
+        .unwrap()
+        .clone();
+    let sol = feed.iter_mut().find(|m| m.slug == "gpt-6.2-sol").unwrap();
+    sol.persistent_turn_budget = astra.persistent_turn_budget;
+    case.feed = feed;
+    let f = case.build().unwrap();
+    assert!(budget(&f, "gpt-6.2-sol").is_null());
+    assert_eq!(f.persistent_budgets, ["gpt-6.3-astra"]);
+}
+
+#[test]
+fn router_aliases_get_their_models_budget() {
+    let mut case = Case::new(
+        "0.177.1",
+        CatalogSource::OpenAiList(vec![ModelSpec::new("krill/gpt-6.3-astra")]),
+    );
+    case.feed = shipped_feed();
+    case.persistent = limit(Some(2), None);
+    let f = case.build().unwrap();
+    let b = budget(&f, "krill/gpt-6.3-astra");
+    assert_eq!(b["budget_seconds"], 7_200);
+    assert_eq!(b["refresh_interval_seconds"], 3_600);
 }

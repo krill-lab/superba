@@ -19,7 +19,13 @@
 //!   [`superba_core::SiteCapabilities::tier_model_suffix`], `<slug>-fast` /
 //!   `<slug>-ultrafast` entries with empty `service_tiers`;
 //! - the configured `model` is always present; serialization is deterministic
-//!   so the content address ([`content_name`]) is stable.
+//!   so the content address ([`content_name`]) is stable;
+//! - persistent mode's time budget (`model_messages.persistent_turn_budget`,
+//!   consumers from Codex 0.177.0-alpha.4 on): an entry without one gets its model's
+//!   (the consumer's own entry's, else the feed's: gpt-6.3-astra on consumers
+//!   that do not bundle it), then
+//!   [`CatalogInput::persistent`] applies to every entry with one (tier-suffix
+//!   copies included); older consumers get neither.
 //!
 //! The caller writes [`CatalogFile::bytes`] to [`CatalogFile::file_name`] and
 //! preflights it with the consumer binary (`codex debug models -c
@@ -40,8 +46,8 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 use superba_core::{
-    CodexVersion, Error, ModelList, ModelListSource, ModelOverride, ModelSpec, Notice, Result,
-    SpeedTier, check_compact, check_window, effective_auto_compact,
+    CodexVersion, Error, ModelList, ModelListSource, ModelOverride, ModelSpec, Notice,
+    PersistentLimit, Result, SpeedTier, check_compact, check_window, effective_auto_compact,
 };
 
 pub use bundled::{parse_bundled, required_fields};
@@ -94,6 +100,8 @@ pub struct CatalogInput<'a> {
     pub tier_model_suffix: bool,
     /// The configured `model` (always listed).
     pub model: Option<&'a str>,
+    /// The profile's limit on persistent mode's time budget.
+    pub persistent: PersistentLimit,
 }
 
 /// A generated catalog file.
@@ -107,6 +115,9 @@ pub struct CatalogFile {
     pub slugs: Vec<String>,
     /// Notes (generic template used, override clamped, tier not offered).
     pub notes: Vec<Notice>,
+    /// Slugs whose entries carry a persistent-mode time budget, in file order
+    /// (empty for consumers that do not read it).
+    pub persistent_budgets: Vec<String>,
 }
 
 impl CatalogFile {
@@ -233,6 +244,12 @@ pub fn content_name(bytes: &[u8]) -> Result<(String, String)> {
 pub fn speed_tiers_of(spec: &ModelSpec, tier_model_suffix: bool) -> Result<Vec<SpeedTier>> {
     let _ = tier_model_suffix;
     Ok(spec.speed_tiers())
+}
+
+/// The note that `consumer` does not read persistent mode's time budget (so a
+/// limit on it has no effect).
+pub fn persistent_not_read(consumer: &CodexVersion) -> Notice {
+    text::persistent_not_read(consumer)
 }
 
 /// `gpt-6-astra-ultrafast` -> `("gpt-6-astra", Ultrafast)`; `None` for a name

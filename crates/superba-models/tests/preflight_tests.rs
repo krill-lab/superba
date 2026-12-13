@@ -7,8 +7,11 @@
 //! situations Superba writes (bundled list with overrides, a Codex-native
 //! upstream list, an OpenAI-style list with generic entries, tier-suffix
 //! entries), and checks that `codex debug models -c model_catalog_json=<file>`
-//! accepts each file and lists exactly its models. Every run uses a private empty
-//! `CODEX_HOME` and `HOME` in a temp directory, never the real ones.
+//! accepts each file and lists exactly its models. A second test checks that
+//! persistent mode's time budget (Superba's feed budget of gpt-6.3-astra, with a
+//! profile's limit) is what Codex loads, tier-suffix copy included, from 0.177.0
+//! on, and that older Codex loads the file without it. Every run uses a private
+//! empty `CODEX_HOME` and `HOME` in a temp directory, never the real ones.
 //!
 //! ```sh
 //! SUPERBA_TEST_CODEX_BINS=/path/codex-0.140.0:/path/codex-0.163.0-alpha.10.2 \
@@ -20,7 +23,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
-use superba_core::{CodexVersion, ModelOverride, ModelSpec, SpeedTier};
+use superba_core::{
+    CodexVersion, ModelOverride, ModelSpec, PersistentLimit, ServiceTierSpec, SpeedTier,
+    reads_persistent_turn_budget,
+};
 use superba_models::*;
 
 /// A private temp directory, removed on drop.
@@ -202,6 +208,7 @@ fn generated_catalogs_load_in_the_consumer_binaries() {
                 speed,
                 tier_model_suffix: suffix,
                 model: model.as_deref(),
+                persistent: Default::default(),
             })
             .unwrap_or_else(|e| panic!("{version} {label}: {e}"));
             let path = home.join(file.file_name());
@@ -261,7 +268,139 @@ fn generated_catalogs_load_in_the_consumer_binaries() {
             speed: SpeedTier::Standard,
             tier_model_suffix: false,
             model: None,
+            persistent: Default::default(),
         });
         assert!(refused.is_err(), "{version}");
+    }
+}
+
+#[test]
+#[ignore = "needs local Codex binaries in SUPERBA_TEST_CODEX_BINS"]
+fn persistent_budgets_load_in_the_consumer_binaries() {
+    let bins = binaries();
+    assert!(!bins.is_empty(), "set SUPERBA_TEST_CODEX_BINS");
+    let feed: Value =
+        serde_json::from_str(include_str!("../../../catalog/feeds/models.json")).unwrap();
+    let feed: Vec<ModelSpec> = serde_json::from_value(feed["models"].clone()).unwrap();
+    let listed = ModelSpec {
+        service_tiers: vec![ServiceTierSpec {
+            id: "priority".into(),
+            name: "Fast".into(),
+            description: String::new(),
+        }],
+        ..ModelSpec::new("gpt-6.3-astra")
+    };
+    let tmp = TempDir::new();
+    for (i, bin) in bins.iter().enumerate() {
+        let home = tmp.0.join(format!("home-{i}"));
+        std::fs::create_dir_all(&home).unwrap();
+        let version = version_of(bin, &home);
+        let (ok, dump, err) = run(bin, &["debug", "models", "--bundled"], &home);
+        assert!(ok, "{version}: debug models failed: {err}");
+        let mut template = parse_bundled(dump.as_bytes()).unwrap();
+        template.codex_version = Some(version.clone());
+        let bundles_astra = template
+            .entries
+            .iter()
+            .any(|e| e["slug"] == "gpt-6.3-astra");
+        // A Codex-native entry without `model_messages` (a relay's, the
+        // router's synthesized ones): the budget creates the object and Codex
+        // still takes the instructions from `base_instructions`.
+        let mut bare = template.entries[0].clone();
+        let o = bare.as_object_mut().unwrap();
+        o.remove("model_messages");
+        o.insert("slug".into(), "gpt-6.3-astra".into());
+        o.insert(
+            "service_tiers".into(),
+            serde_json::json!([{"id": "priority", "name": "Fast", "description": "x"}]),
+        );
+        let bare = ModelSpec::from_codex_entry(&bare).unwrap();
+        let no_renewal = PersistentLimit {
+            hours: Some(48),
+            renew: Some(false),
+        };
+        let generic = CatalogSource::OpenAiList(vec![listed.clone()]);
+        let native = CatalogSource::Native(vec![bare]);
+        let cases = [
+            (
+                "generic, upstream",
+                &generic,
+                PersistentLimit::default(),
+                86_400,
+                Some(43_200),
+                "24-hour",
+            ),
+            (
+                "generic, 48 h, no renewal",
+                &generic,
+                no_renewal,
+                172_800,
+                None,
+                "48-hour",
+            ),
+            (
+                "native, 48 h, no renewal",
+                &native,
+                no_renewal,
+                172_800,
+                None,
+                "48-hour",
+            ),
+        ];
+        for (label, source, limit, seconds, refresh, hours) in cases {
+            let file = build_catalog(&CatalogInput {
+                consumer: version.clone(),
+                template: &template,
+                source: source.clone(),
+                feed: &feed,
+                prompt: Some("Generic instructions (preflight test)."),
+                overrides: &BTreeMap::new(),
+                speed: SpeedTier::Fast,
+                tier_model_suffix: true,
+                model: Some("gpt-6.3-astra-fast"),
+                persistent: limit,
+            })
+            .unwrap_or_else(|e| panic!("{version} {label}: {e}"));
+            let path = home.join(file.file_name());
+            std::fs::write(&path, &file.bytes).unwrap();
+            let arg = format!("model_catalog_json={}", serde_json::json!(path));
+            let (ok, out, err) = run(bin, &["debug", "models", "-c", &arg], &home);
+            assert!(ok, "{version} {label}: codex refused the catalog: {err}");
+            let loaded = parse_bundled(out.as_bytes()).unwrap();
+            for slug in ["gpt-6.3-astra", "gpt-6.3-astra-fast"] {
+                let e = loaded
+                    .entries
+                    .iter()
+                    .find(|e| e["slug"] == slug)
+                    .unwrap_or_else(|| panic!("{version} {label}: {slug} not loaded"));
+                let b = &e["model_messages"]["persistent_turn_budget"];
+                if !reads_persistent_turn_budget(&version) {
+                    assert!(b.is_null(), "{version} {label} {slug}: {b}");
+                    continue;
+                }
+                assert_eq!(b["budget_seconds"], seconds, "{version} {label} {slug}");
+                match refresh {
+                    Some(r) => assert_eq!(b["refresh_interval_seconds"], r, "{version} {label}"),
+                    None => assert!(
+                        b.get("refresh_interval_seconds").is_none_or(Value::is_null),
+                        "{version} {label} {slug}: {b}"
+                    ),
+                }
+                let instructions = b["instructions"].as_str().unwrap();
+                assert!(
+                    instructions.contains(&format!("Use your {hours} time budget")),
+                    "{version} {label} {slug}: {instructions}"
+                );
+                assert_eq!(
+                    b["deadline_template"], "The task deadline is {{ deadline }}.",
+                    "{version} {label}"
+                );
+            }
+            println!(
+                "{version} {label}: ok ({} reads the budget: {}; bundles gpt-6.3-astra: {bundles_astra})",
+                file.file_name(),
+                reads_persistent_turn_budget(&version),
+            );
+        }
     }
 }

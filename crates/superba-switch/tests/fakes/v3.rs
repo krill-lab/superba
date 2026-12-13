@@ -209,12 +209,16 @@ pub struct BuildCall {
     pub speed: superba_core::SpeedTier,
     pub suffix: bool,
     pub model: Option<String>,
+    pub persistent: superba_core::PersistentLimit,
 }
 
 #[derive(Debug, Default)]
 pub struct FakeBuilder {
     pub calls: Mutex<Vec<BuildCall>>,
     pub fail_build: Mutex<Option<Error>>,
+    /// Slugs whose entries carry a persistent-mode time budget (when the
+    /// consumer reads it), like gpt-6.3-astra.
+    pub budgeted: Mutex<Vec<String>>,
 }
 
 impl CatalogBuilder for FakeBuilder {
@@ -263,21 +267,37 @@ impl CatalogBuilder for FakeBuilder {
             speed: input.speed,
             suffix: input.tier_model_suffix,
             model: input.model.map(str::to_owned),
+            persistent: input.persistent,
         });
-        let bytes = serde_json::to_vec(&serde_json::json!({
+        let budgeted = self.budgeted.lock().unwrap().clone();
+        let persistent_budgets: Vec<String> =
+            if superba_core::reads_persistent_turn_budget(&input.consumer) {
+                slugs
+                    .iter()
+                    .filter(|s| budgeted.contains(s))
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        let mut file = serde_json::json!({
             "models": slugs.iter().map(|s| serde_json::json!({"slug": s})).collect::<Vec<_>>(),
             "overrides": input.overrides,
             "speed": input.speed,
             // Like the real builder: the consumer's template shapes the file.
             "consumer": input.consumer.to_string(),
-        }))
-        .unwrap();
+        });
+        if !input.persistent.is_default() {
+            file["persistent"] = serde_json::json!(input.persistent);
+        }
+        let bytes = serde_json::to_vec(&file).unwrap();
         let sha8 = hex::encode(Sha256::digest(&bytes))[..8].to_owned();
         Ok(CatalogFile {
             bytes,
             sha8,
             slugs,
             notes: Vec::new(),
+            persistent_budgets,
         })
     }
 

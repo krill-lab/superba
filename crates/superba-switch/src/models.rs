@@ -114,6 +114,11 @@ pub enum CatalogReason {
     /// other models next to Codex's own (Codex reads them from no list of its
     /// own with an API key).
     MixedModels,
+    /// The profile limits persistent mode's time budget
+    /// ([`superba_core::PersistentLimit`]): the budgets are catalog fields. On
+    /// its own it writes the consumer's bundled entries (the picker stays
+    /// Codex's own), and only when some entry has a budget the consumer reads.
+    PersistentBudget,
 }
 
 /// An override that needs a catalog entry (an upstream name alone edits the
@@ -206,6 +211,27 @@ pub fn catalog_reasons(
         out.push(CatalogReason::AppSpeedMenu);
     }
     out
+}
+
+/// Whether the profile's persistent-mode time limit asks for a catalog file
+/// ([`CatalogReason::PersistentBudget`]): a key-based profile (or the
+/// router's mixed login) whose limit changes budgets. Kept out of
+/// [`catalog_reasons`], which also decide how the Models page reads speed
+/// tiers: on its own the file lists what Codex lists without one
+/// ([`budget_reads_remote`]), so the picker and tiers stay as they are.
+pub fn persistent_reason(profile: &Profile, site: &Site, auth: AuthMode) -> bool {
+    profile.persistent_limit.changes_budgets()
+        && !profile.is_builtin()
+        && site.kind != SiteKind::Official
+        && (auth.uses_key() || auth == AuthMode::MixedOfficial)
+}
+
+/// Without a catalog file, Codex lists a model list it fetches (the personal
+/// access token reads the site's list, the router's mixed login the router's
+/// catalog) rather than its bundled models (an API key with Superba's
+/// `openai_base_url`): a time-limit-only file lists the same models.
+fn budget_reads_remote(auth: AuthMode) -> bool {
+    matches!(auth, AuthMode::Pat | AuthMode::MixedOfficial)
 }
 
 /// Overrides with the all-models window and compaction folded into every
@@ -806,9 +832,12 @@ pub(crate) struct CatalogPlan {
     pub notes: Vec<Notice>,
     /// Why no file could be made (the switch is blocked).
     pub failed: Option<LocalizedText>,
-    /// Only [`CatalogReason::AppSpeedMenu`] asked for the file: a failure is a
-    /// warning, not a blocked switch.
+    /// Only [`CatalogReason::AppSpeedMenu`], [`CatalogReason::MixedModels`]
+    /// or [`CatalogReason::PersistentBudget`] asked for the file: a failure is
+    /// a warning, not a blocked switch.
     pub optional: bool,
+    /// Only [`CatalogReason::PersistentBudget`] asked for the file.
+    pub budget_only: bool,
 }
 
 impl Switcher {
@@ -924,9 +953,13 @@ impl Switcher {
         {
             out.write = None;
             out.record = None;
-            out.notes.push(Notice::warning(
-                text("switch.models.menu_catalog_later").arg_text("reason", reason),
-            ));
+            let key = if out.budget_only {
+                "switch.models.persistent_catalog_later"
+            } else {
+                "switch.models.menu_catalog_later"
+            };
+            out.notes
+                .push(Notice::warning(text(key).arg_text("reason", reason)));
         }
         out
     }
@@ -947,7 +980,8 @@ impl Switcher {
         // catalog (L0–L4): without a file the app lists only its bundled models.
         // With the app's speed menu or mixed models the file lists what the
         // router publishes (a snapshot taken at the switch).
-        if input.routed && !app_menu && !mixed {
+        let budget = persistent_reason(profile, input.site, input.auth);
+        if input.routed && !app_menu && !mixed && !budget {
             return out;
         }
         let mut reasons = if input.routed {
@@ -970,6 +1004,9 @@ impl Switcher {
             }
             r
         };
+        if budget {
+            reasons.push(CatalogReason::PersistentBudget);
+        }
         if self.catalog_off.load(std::sync::atomic::Ordering::SeqCst) && !reasons.is_empty() {
             reasons.clear();
             out.notes
@@ -978,9 +1015,17 @@ impl Switcher {
         if reasons.is_empty() {
             return out;
         }
-        out.optional = reasons
+        out.optional = reasons.iter().all(|r| {
+            matches!(
+                r,
+                CatalogReason::AppSpeedMenu
+                    | CatalogReason::MixedModels
+                    | CatalogReason::PersistentBudget
+            )
+        });
+        out.budget_only = reasons
             .iter()
-            .all(|r| matches!(r, CatalogReason::AppSpeedMenu | CatalogReason::MixedModels));
+            .all(|r| *r == CatalogReason::PersistentBudget);
         let (app, cli) = local_codexes(input.install_id, input.installs, input.binaries);
         let Some(app) = app.filter(|a| a.binary.is_some() && a.version.is_some()) else {
             out.failed = Some(no_consumer_text(input.install_id, input.installs));
@@ -991,6 +1036,11 @@ impl Switcher {
             out.failed = Some(no_consumer_text(input.install_id, input.installs));
             return out;
         };
+        if out.budget_only && !superba_core::reads_persistent_turn_budget(&app_version) {
+            out.notes
+                .push(superba_models::persistent_not_read(&app_version));
+            return out;
+        }
         // The consumer's own catalog is the schema template.
         let template = match d.app.codex_debug_models(&app_binary, None).await {
             Ok(dump) => match d.models.parse_bundled(dump.as_bytes()) {
@@ -1013,7 +1063,23 @@ impl Switcher {
             .unwrap_or_default();
         let keep =
             |m: &ModelSpec| krill_keeps(m, &template, &feed_models, &profile.model_overrides);
-        let mut list = if input.routed {
+        // Only the time limit: the models Codex lists without a file.
+        let budget_bundled = out.budget_only && !budget_reads_remote(input.auth);
+        let mut list = if budget_bundled {
+            // The consumer's own entries (and the configured model).
+            ModelList {
+                source: ModelListSource::Bundled {
+                    codex_version: app_version.clone(),
+                },
+                models: template
+                    .entries
+                    .iter()
+                    .filter_map(spec_from_entry)
+                    .collect(),
+                fallback_reason: None,
+                sources: Vec::new(),
+            }
+        } else if input.routed {
             // What the router publishes for this mode (its merged catalog:
             // Codex's models, the members' other models, `krill/...` aliases);
             // the members' raw lists when the router cannot answer now.
@@ -1045,7 +1111,7 @@ impl Switcher {
             )
             .await
         };
-        if !input.routed {
+        if !input.routed && !budget_bundled {
             if mixed {
                 // Image, video and audio models are no chat models.
                 list.models
@@ -1111,6 +1177,7 @@ impl Switcher {
             speed,
             tier_model_suffix: suffix,
             model: input.configured_model.as_deref(),
+            persistent: profile.persistent_limit,
         };
         let file = match d.models.build(&catalog_input) {
             Ok(f) => f,
@@ -1119,6 +1186,12 @@ impl Switcher {
                 return out;
             }
         };
+        if out.budget_only && file.persistent_budgets.is_empty() {
+            // No entry with a budget the consumer reads: no file (the notes
+            // say why when the consumer is too old).
+            out.notes.extend(file.notes);
+            return out;
+        }
         // Preflight with the app's Codex, and with the CLI when it is another
         // version (both read the same config.toml).
         let mut consumers = vec![app_binary.clone()];
@@ -1501,15 +1574,23 @@ impl Switcher {
         }
         let record = current_record(&d.ctx.data_dir, home.root())
             .filter(|r| r.profile_id.as_ref() == Some(&profile.id));
-        let catalog_file = match (&record, reasons.is_empty()) {
-            (Some(r), false) => CatalogFileStatus::Written {
+        // The time limit's file does not change how speed tiers are read
+        // above, but it is a file all the same (when the app's Codex reads
+        // the budget).
+        let file_reasons = !reasons.is_empty()
+            || (persistent_reason(profile, &site, auth)
+                && app_version
+                    .as_ref()
+                    .is_some_and(superba_core::reads_persistent_turn_budget));
+        let catalog_file = match (&record, file_reasons) {
+            (Some(r), true) => CatalogFileStatus::Written {
                 path: home.model_catalog_file(&r.sha8),
                 sha8: r.sha8.clone(),
                 consumer: r.consumer.clone(),
             },
             _ => CatalogFileStatus::NotNeeded,
         };
-        if !reasons.is_empty() {
+        if file_reasons {
             notes.push(Notice::info(match &record {
                 Some(r) => text("switch.models.frozen")
                     .arg("time", crate::localtime::local(r.generated_at).to_string()),

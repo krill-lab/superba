@@ -727,6 +727,7 @@ ultrafast = "Ultrafast"
 suffix = "speed tier in the model name"
 app_menu = "ChatGPT's speed menu: Krill's models and tiers"
 mixed = "Mixed models: the providers' other models next to Codex's"
+persistent = "persistent mode time limit"
 
 [cli.models.source]
 upstream = "The provider ({path})"
