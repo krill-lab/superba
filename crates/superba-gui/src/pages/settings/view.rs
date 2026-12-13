@@ -623,6 +623,10 @@ fn value_pill(ui: &mut Ui, cx: &Cx<'_>, e: &Entry, pending: &super::model::Pendi
     let (shown, muted) = match (configured, &e.default) {
         (Some(v), _) => (super::editor::shown(cx, v), false),
         (None, Some(d)) => (super::editor::shown(cx, d), true),
+        (None, None) if e.is_own() => (
+            values::Shown::label(cx.tr.t("codex_settings.value.model_budget")),
+            true,
+        ),
         (None, None) => (
             values::Shown::label(cx.tr.t("codex_settings.value.unset")),
             true,

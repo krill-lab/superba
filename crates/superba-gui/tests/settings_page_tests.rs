@@ -422,3 +422,210 @@ async fn rail_categories_are_never_cut_and_use_the_width_of_large_windows() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Persistent mode's time limit (Superba's own settings, stored with the
+// provider, used in the model catalog Superba writes).
+
+const HOURS: &str = "superba.persistent_turn_budget.hours";
+const RENEW: &str = "superba.persistent_turn_budget.renew";
+
+/// Every local Codex (the app's and the CLI) runs `version`.
+fn with_codex(data: &mut Data, version: &str) {
+    let v = superba_core::CodexVersion::parse(version).unwrap();
+    let o = data.overview.value.as_mut().unwrap();
+    for i in &mut o.app.installs {
+        i.bundled_codex_version = Some(v.clone());
+    }
+    for b in &mut o.cli.binaries {
+        b.version = Some(v.clone());
+    }
+}
+
+#[tokio::test]
+async fn the_time_limit_is_in_common_right_after_the_goal_token_budget() {
+    let service = fake();
+    let mut data = data(&service).await;
+    with_codex(&mut data, "0.177.1");
+    let model = model(&data, None);
+    let st = state(model, Rail::Common);
+    let rows: Vec<&str> = st.rows().iter().map(|e| e.path.as_str()).collect();
+    let goals = rows
+        .iter()
+        .position(|p| *p == "goals.max_goal_token_budget")
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert_eq!(rows[goals + 1..goals + 3], [HOURS, RENEW], "{rows:?}");
+    let hours = st.rows()[goals + 1].clone();
+    assert!(hours.is_own());
+    assert_eq!(hours.category, "model");
+    assert_eq!(hours.name_zh.as_deref(), Some("持续模式时间上限"));
+    assert_eq!(
+        hours.kind,
+        superba_gui::pages::settings::model::Kind::Integer {
+            min: Some(1),
+            max: Some(720)
+        }
+    );
+    assert_eq!(hours.default, None);
+    assert!(hours.editable());
+    let renew = st.rows()[goals + 2].clone();
+    assert_eq!(renew.name_zh.as_deref(), Some("到时间后续期"));
+    assert_eq!(
+        renew.default,
+        Some(superba_gui::pages::settings::model::Value::Bool(true))
+    );
+    // The description says what it does and does not do.
+    let zh = hours.text.zh.as_deref().unwrap();
+    for part in [
+        "Codex 只把截止时间告诉模型",
+        "不会停止这一轮",
+        "API key 供应商",
+        "目前只有 GPT-6.3 Astra 有时间预算",
+    ] {
+        assert!(zh.contains(part), "{part}: {zh}");
+    }
+    let en = hours.text.en.as_deref().unwrap();
+    for part in [
+        "only tells the model",
+        "does not stop the turn",
+        "API-key providers",
+        "Currently only GPT-6.3 Astra has a time budget",
+    ] {
+        assert!(en.contains(part), "{part}: {en}");
+    }
+}
+
+#[tokio::test]
+async fn the_time_limit_is_left_out_of_common_when_a_local_codex_does_not_read_it() {
+    // The fake app bundles 0.162: Codex ignores the budget field.
+    let service = fake();
+    let data = data(&service).await;
+    let model = model(&data, None);
+    let hours = model.entry(HOURS).cloned().expect("listed under All");
+    assert!(
+        hours
+            .availability
+            .iter()
+            .any(|(_, a)| *a == Availability::No),
+        "{:?}",
+        hours.availability
+    );
+    assert_eq!(hours.needs_version(), Some("0.177.0-alpha.4"));
+    let st = state(model, Rail::Common);
+    assert!(!st.rows().iter().any(|e| e.path == HOURS || e.path == RENEW));
+}
+
+#[tokio::test]
+async fn the_time_limit_detail_is_superbas_own_text_without_an_official_one() {
+    let service = fake();
+    let mut data = data(&service).await;
+    with_codex(&mut data, "0.177.1");
+    let model = model(&data, None);
+    for (locale, name, own, official, default) in [
+        (
+            Locale::ZhCn,
+            "持续模式时间上限",
+            "Superba 设置",
+            "官方说明",
+            "模型自带的预算",
+        ),
+        (
+            Locale::En,
+            "Persistent mode time limit",
+            "Superba setting",
+            "Official description",
+            "the model's own budget",
+        ),
+    ] {
+        let mut st = state(model.clone(), Rail::Common);
+        st.focus(HOURS);
+        let report = render_fit(
+            SIZES[1],
+            locale,
+            egui::Theme::Light,
+            &data,
+            |ui, cx, out| {
+                settings_page::show(ui, cx, &mut st, out);
+            },
+        );
+        let text = report.all_text();
+        assert!(text.contains(name), "{locale:?}: {text}");
+        assert!(text.contains(own), "{locale:?}: {text}");
+        assert!(text.contains(default), "{locale:?}: {text}");
+        assert!(!text.contains(official), "{locale:?}: {text}");
+        assert!(report.fits(), "{locale:?}: {report:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_time_limit_is_saved_into_the_profile_not_its_codex_settings() {
+    use superba_gui::pages::settings::model::{Change, Value};
+    let service = fake();
+    let mut data = data(&service).await;
+    with_codex(&mut data, "0.177.1");
+    let model = model(&data, None);
+    let profiles = data.profiles.value.clone().unwrap();
+    let mut st = state(model.clone(), Rail::Common);
+    st.edit(HOURS, Change::Set(Value::Int(48)));
+    st.edit(RENEW, Change::Set(Value::Bool(false)));
+    let saved = source::updated_profile(&profiles, &model, &st.pending).unwrap();
+    assert_eq!(
+        saved.persistent_limit,
+        superba_core::PersistentLimit {
+            hours: Some(48),
+            renew: Some(false)
+        }
+    );
+    let before = profiles.profile(&saved.id).unwrap();
+    assert_eq!(saved.codex_settings, before.codex_settings);
+
+    // Stored in profiles.json and read back by the page.
+    let json = serde_json::to_value(&saved).unwrap();
+    assert_eq!(
+        json["persistent_limit"],
+        serde_json::json!({"hours": 48, "renew": false})
+    );
+    let back: superba_core::Profile = serde_json::from_value(json).unwrap();
+    assert_eq!(back, saved);
+    let mut profiles2 = profiles.clone();
+    let slot = profiles2
+        .profiles
+        .iter_mut()
+        .find(|p| p.id == saved.id)
+        .unwrap();
+    *slot = back;
+    let input = Input {
+        overview: data.overview.value.clone(),
+        profiles: Some(profiles2.clone()),
+        profile: Some(saved.id.clone()),
+    };
+    let store = superba_catalog::CatalogStore::builtin().unwrap();
+    let reloaded = source::build(
+        &store,
+        &input,
+        Some(&toml::Table::new()),
+        superba_catalog::Os::Linux,
+    )
+    .unwrap();
+    let hours = reloaded.entry(HOURS).unwrap();
+    assert_eq!(hours.current, Some(Value::Int(48)));
+    assert!(hours.managed);
+    assert_eq!(
+        reloaded.entry(RENEW).unwrap().current,
+        Some(Value::Bool(false))
+    );
+
+    // Reset: back to the model's own budget, nothing stored.
+    let mut st = state(reloaded.clone(), Rail::Changed);
+    assert!(st.rows().iter().any(|e| e.path == HOURS));
+    st.edit(HOURS, Change::Unset);
+    st.edit(RENEW, Change::Unset);
+    let reset = source::updated_profile(&profiles2, &reloaded, &st.pending).unwrap();
+    assert!(reset.persistent_limit.is_default());
+    assert!(
+        serde_json::to_value(&reset)
+            .unwrap()
+            .get("persistent_limit")
+            .is_none()
+    );
+}

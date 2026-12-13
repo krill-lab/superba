@@ -8,10 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use superba_catalog::{CatalogStore, ConfigKey, KeyKind, MatchKind, Os, VersionCatalog};
-use superba_core::settings::{CodexSettings, SettingEntry, SettingValue, reserved_owner};
+use superba_core::settings::{
+    CodexSettings, OwnSetting, SettingEntry, SettingKind, SettingValue, reserved_owner,
+};
 use superba_core::{
-    CodexVersion, Error, LocalizedText, Overview, Profile, ProfileId, ProfileSet, Result, SiteKind,
-    SwitchService, catalog,
+    Catalog, CodexVersion, Error, Locale, LocalizedText, Overview, Profile, ProfileId, ProfileSet,
+    Result, SiteKind, SwitchService, catalog,
 };
 
 use super::model::{
@@ -819,6 +821,12 @@ pub fn build(
         }
     }
 
+    // Superba's own settings: stored with the profile, used when Superba
+    // writes the model catalog (no config.toml key).
+    for own in OwnSetting::ALL {
+        entries.push(own_entry(own, profile, applied, &t.infos, &common));
+    }
+
     // Legacy keys: only those present in the file or the profile (otherwise noise).
     let legacy = &t.primary.legacy;
     let mut legacy_paths: Vec<(String, Legacy)> = Vec::new();
@@ -1047,7 +1055,77 @@ pub fn build(
     })
 }
 
-/// The edited profile with `pending` written into its Codex settings.
+/// Category of Superba's own settings (persistent mode belongs to the model).
+const OWN_CATEGORY: &str = "model";
+
+/// The entry of one of Superba's own settings: its value lives in the profile
+/// (in effect while it is applied, at the next switch after a change), its
+/// availability follows each local Codex's version, and the text is
+/// Superba's own (no official text).
+fn own_entry(
+    own: OwnSetting,
+    profile: Option<&Profile>,
+    applied: bool,
+    targets: &[TargetInfo],
+    common: &BTreeMap<&str, usize>,
+) -> Entry {
+    let en = Catalog::new(Locale::En);
+    let zh = Catalog::new(Locale::ZhCn);
+    let path = own.path().to_owned();
+    let current = profile.and_then(|p| own.value(p)).map(|v| from_setting(&v));
+    let availability = targets
+        .iter()
+        .map(|t| {
+            let version = t
+                .version
+                .as_deref()
+                .and_then(|v| CodexVersion::parse(v).ok());
+            let a = match version {
+                Some(v) if own.supported_by(&v) => Availability::Yes,
+                Some(_) => Availability::No,
+                None => Availability::Unknown,
+            };
+            (t.key.clone(), a)
+        })
+        .collect();
+    let (min, max) = own.bounds();
+    Entry {
+        id: format!("{}{path}", Entry::OWN_ID_PREFIX),
+        name: Some(en.text(&own.name())),
+        name_zh: Some(zh.text(&own.name())),
+        category: OWN_CATEGORY.to_owned(),
+        stage: Stage::Stable,
+        kind: match own.kind() {
+            SettingKind::Boolean => Kind::Bool,
+            _ => Kind::Integer { min, max },
+        },
+        text: Explanation {
+            en: Some(en.text(&own.description())),
+            en_note: None,
+            zh: Some(zh.text(&own.description())),
+            zh_stale: false,
+        },
+        default: own.default_value().map(|v| from_setting(&v)),
+        file_value: current.clone().filter(|_| applied),
+        managed: current.is_some(),
+        current,
+        effective: None,
+        since: Some(own.since().to_string()),
+        availability,
+        legacy: None,
+        recommended: None,
+        platform: None,
+        advanced_only: false,
+        owner: None,
+        common: common.get(path.as_str()).copied(),
+        host_support: Vec::new(),
+        new_in: None,
+        path,
+    }
+}
+
+/// The edited profile with `pending` written into its Codex settings (and
+/// Superba's own settings into the profile itself).
 pub fn updated_profile(profiles: &ProfileSet, model: &Model, pending: &Pending) -> Result<Profile> {
     let id = model
         .profile_id
@@ -1060,6 +1138,17 @@ pub fn updated_profile(profiles: &ProfileSet, model: &Model, pending: &Pending) 
             what: id.to_string(),
         })?;
     for (path, change) in pending.iter() {
+        if let Some(own) = OwnSetting::from_path(path) {
+            let value = match change {
+                Change::Set(v) => Some(
+                    to_setting(v)
+                        .ok_or_else(|| Error::invalid(format!("invalid value for {path}")))?,
+                ),
+                Change::Unset => None,
+            };
+            own.set(&mut profile, value.as_ref())?;
+            continue;
+        }
         let entry = match change {
             Change::Set(v) => SettingEntry::Set(
                 to_setting(v).ok_or_else(|| Error::invalid(format!("invalid value for {path}")))?,

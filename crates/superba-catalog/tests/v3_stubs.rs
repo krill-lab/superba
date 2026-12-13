@@ -45,6 +45,14 @@ fn the_shipped_common_list_names_known_settings() {
     assert_eq!(common[0], "approval_policy");
     let catalog = store.latest().expect("latest");
     for path in common {
+        // Superba's own settings have no config.toml key.
+        if superba_core::settings::is_own_setting_path(path) {
+            assert!(
+                superba_core::settings::OwnSetting::from_path(path).is_some(),
+                "{path}"
+            );
+            continue;
+        }
         let known = match path.strip_prefix("features.") {
             Some(key) => catalog.features.iter().any(|f| f.key == key),
             None => catalog.config_keys.iter().any(|k| k.path == *path),

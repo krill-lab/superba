@@ -136,6 +136,10 @@ pub(super) fn show(
         if e.legacy.is_some() {
             ui.add(Badge::new(cx.tr.t("codex_settings.badge.legacy")).outline());
         }
+        if e.is_own() {
+            ui.add(Badge::new(cx.tr.t("codex_settings.badge.own")).outline())
+                .on_hover_text(cx.tr.t("codex_settings.badge.own_hint"));
+        }
         if let Some(os) = &e.platform {
             ui.add(Badge::new(cx.tr.f("codex_settings.only_on", &[("os", os)])).outline())
                 .on_hover_text(cx.tr.t("codex_settings.platform_hint"));
@@ -166,7 +170,13 @@ pub(super) fn show(
         (ZH_LINES, EN_LINES)
     };
     let mut truncated = false;
-    if zh {
+    if e.is_own() {
+        // Superba's own text, in the UI language (there is no official text).
+        let own = if zh { &e.text.zh } else { &e.text.en };
+        if let Some(text) = own {
+            truncated |= clamped(ui, text, zh_lines, cx.pal.text, width);
+        }
+    } else if zh {
         match &e.text.zh {
             Some(text) => {
                 truncated |= clamped(ui, text, zh_lines, cx.pal.text, width);
@@ -185,6 +195,7 @@ pub(super) fn show(
         ));
     }
     match (&e.text.en, &e.text.en_note) {
+        _ if e.is_own() => {}
         (Some(en), _) => {
             let color = if zh { cx.pal.text_muted } else { cx.pal.text };
             truncated |= clamped(ui, en, if zh { en_lines } else { zh_lines }, color, width);
@@ -233,7 +244,11 @@ pub(super) fn show(
             }
             None => {
                 ui.label(Text::small(
-                    cx.tr.t("codex_settings.value.codex_decides"),
+                    cx.tr.t(if e.is_own() {
+                        "codex_settings.value.model_budget"
+                    } else {
+                        "codex_settings.value.codex_decides"
+                    }),
                     cx.pal,
                 ));
             }
@@ -293,8 +308,8 @@ pub(super) fn show(
             state.buffers.remove(&e.path);
         }
     }
-    // 7. Remote hosts (when syncing).
-    if !model.hosts.is_empty() {
+    // 7. Remote hosts (when syncing; Superba's own settings are not synced).
+    if !model.hosts.is_empty() && !e.is_own() {
         kv(ui, cx, &cx.tr.t("codex_settings.detail.remote"), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;

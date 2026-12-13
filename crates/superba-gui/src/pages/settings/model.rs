@@ -538,6 +538,16 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Id prefix of Superba's own settings
+    /// ([`superba_core::settings::OwnSetting`]: no config.toml key).
+    pub const OWN_ID_PREFIX: &'static str = "superba:";
+
+    /// One of Superba's own settings: stored with the profile, never written
+    /// into `config.toml`.
+    pub fn is_own(&self) -> bool {
+        self.id.starts_with(Self::OWN_ID_PREFIX)
+    }
+
     /// Read-only here because another page owns the key.
     pub fn reserved(&self) -> bool {
         self.owner.is_some()

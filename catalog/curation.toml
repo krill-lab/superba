@@ -12,9 +12,11 @@
 #   English fallback.
 # [[platform]]: config paths (prefixes) that only apply on some operating systems.
 # [common]: the settings page's "Common" list, in display order (dotted config
-#   paths; `features.<key>` for feature toggles). Entries a consumer's Codex does
-#   not know are hidden from the list. Keys Superba manages elsewhere (model,
-#   speed tiers, provider) do not belong here.
+#   paths; `features.<key>` for feature toggles; `superba.<...>` for Superba's
+#   own settings, which have no config.toml key: superba-core
+#   `settings::OwnSetting`). Entries a consumer's Codex does not know are hidden
+#   from the list. Keys Superba manages elsewhere (model, speed tiers, provider)
+#   do not belong here.
 
 format = 1
 
@@ -268,6 +270,8 @@ paths = [
     "background_terminal_max_timeout",
     "features.goals",
     "goals.max_goal_token_budget",
+    "superba.persistent_turn_budget.hours",
+    "superba.persistent_turn_budget.renew",
     "features.memories",
     "features.hooks",
     "features.prevent_idle_sleep",

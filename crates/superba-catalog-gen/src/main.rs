@@ -496,7 +496,9 @@ fn check(cat: &Path, git: Option<&Path>, require_signature: bool) -> Result<()> 
     }
 }
 
-/// `[common]` paths of `curation.toml` that no catalog version knows.
+/// `[common]` paths of `curation.toml` that no catalog version knows (and
+/// that are not one of Superba's own settings,
+/// [`superba_core::settings::OwnSetting`]).
 fn common_problems(cat: &Path) -> Result<Vec<String>> {
     let text = std::fs::read_to_string(cat.join(superba_catalog::format::CURATION_PATH))?;
     let curation = superba_catalog::Curation::parse(&text).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -509,6 +511,14 @@ fn common_problems(cat: &Path) -> Result<Vec<String>> {
     for path in curation.common() {
         if !seen.insert(path.as_str()) {
             problems.push(format!("curation.toml: [common] lists `{path}` twice"));
+            continue;
+        }
+        if superba_core::settings::is_own_setting_path(path) {
+            if superba_core::settings::OwnSetting::from_path(path).is_none() {
+                problems.push(format!(
+                    "curation.toml: [common] path `{path}` is no setting of Superba's own"
+                ));
+            }
             continue;
         }
         let known = versions

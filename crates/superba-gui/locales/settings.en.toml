@@ -62,6 +62,7 @@ official = "Superba writes no Codex settings for the official login"
 
 [codex_settings.value]
 codex_decides = "set by Codex"
+model_budget = "the model's own budget"
 off = "off"
 on = "on"
 unset = "not set"
@@ -75,6 +76,8 @@ under_development = "Under development"
 
 [codex_settings.badge]
 legacy = "Legacy key"
+own = "Superba setting"
+own_hint = "Stored with the provider and used when Superba writes the model catalog; never written into config.toml."
 
 [codex_settings.detail]
 add = "Add"

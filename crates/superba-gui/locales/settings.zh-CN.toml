@@ -61,6 +61,7 @@ official = "官方登录时 Superba 不写入 Codex 设置"
 
 [codex_settings.value]
 codex_decides = "由 Codex 决定"
+model_budget = "模型自带的预算"
 off = "关"
 on = "开"
 unset = "未设置"
@@ -74,6 +75,8 @@ under_development = "开发中"
 
 [codex_settings.badge]
 legacy = "旧版键名"
+own = "Superba 设置"
+own_hint = "随供应商保存，在 Superba 写入模型目录时使用；不写入 config.toml。"
 
 [codex_settings.detail]
 add = "添加"

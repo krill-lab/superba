@@ -1,8 +1,8 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 41,
-  "generated": "2026-12-11",
+  "serial": 42,
+  "generated": "2026-12-13",
   "repo": "openai/codex",
   "latest": "0.177.1",
   "versions": [
@@ -394,8 +394,8 @@
   "files": [
     {
       "path": "curation.toml",
-      "sha256": "caa791d7ad75e2db664eb3df5b5392cff20630113aceb077edf6d572e83ec1c1",
-      "size": 7283
+      "sha256": "ca62aeff851a77e95e0ce7e00c758ac90399777fdb26643da5001222befba5e7",
+      "size": 7491
     },
     {
       "path": "dist/codex-0.155.0.json",
