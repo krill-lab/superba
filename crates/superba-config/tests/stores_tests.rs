@@ -45,6 +45,7 @@ fn user_set() -> ProfileSet {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: ProfileId::new("my-profile"),
         name: "我的 API profile".into(),
         builtin: None,

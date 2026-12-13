@@ -340,6 +340,7 @@ fn krill_profile(line: LineId, auth: AuthMode) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: "krill".into(),
         name: "Krill".into(),
         builtin: None,

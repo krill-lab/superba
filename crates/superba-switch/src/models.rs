@@ -404,6 +404,7 @@ pub fn spec_from_entry(entry: &serde_json::Value) -> Option<ModelSpec> {
             .get("input_modalities")
             .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
             .unwrap_or_default(),
+        persistent_turn_budget: superba_core::PersistentTurnBudget::from_codex_entry(entry),
         raw: Some(entry.clone()),
         lists: Vec::new(),
         slug,

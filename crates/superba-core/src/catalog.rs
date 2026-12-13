@@ -226,6 +226,7 @@ pub fn builtin_profiles() -> Vec<Profile> {
             compaction: Default::default(),
             anthropic: None,
             model_source: None,
+            persistent_limit: Default::default(),
         },
         Profile {
             id: ProfileId::new(PROFILE_OFFICIAL),
@@ -245,6 +246,7 @@ pub fn builtin_profiles() -> Vec<Profile> {
             compaction: Default::default(),
             anthropic: None,
             model_source: None,
+            persistent_limit: Default::default(),
         },
     ]
 }

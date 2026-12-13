@@ -30,6 +30,7 @@ fn compatible_pair(id: &str) -> (Site, Profile) {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: id.into(),
         name: "Example API".into(),
         builtin: None,

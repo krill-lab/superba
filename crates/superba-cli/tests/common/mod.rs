@@ -278,6 +278,7 @@ pub fn profile(id: &str, site: &str) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: ProfileId::new(id),
         name: format!("Profile {id}"),
         builtin: None,

@@ -487,6 +487,12 @@ fn check_path(path: &str) -> Result<()> {
             "{path:?} is not a dotted path of bare TOML keys"
         )));
     }
+    if super::is_own_setting_path(path) {
+        return Err(Error::invalid(format!(
+            "{path} is one of Superba's own settings: it is stored with the profile and never \
+             written into config.toml"
+        )));
+    }
     if let Some(owner) = reserved_owner(path) {
         let hint = match owner {
             ReservedOwner::ModelDefaults => {

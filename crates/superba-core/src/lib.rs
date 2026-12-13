@@ -39,6 +39,8 @@
 //!   [`requests`] (the router's request log and prices), [`versions`] (Codex and
 //!   app versions, the Codex store, pinning, [`VersionStore`]), [`feeds`] (signed
 //!   data feeds, [`FeedSource`]); remote host sync types live in [`remote`].
+//! - [`persistent`]: persistent mode's time budget (the catalog field and the
+//!   profile's limit on it).
 //! - [`tools`]: coding-agent tools Superba installs, updates and removes
 //!   (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy).
 //! - [`i18n`], [`time`], [`error`]: infrastructure.
@@ -73,6 +75,7 @@ pub mod notify;
 pub mod origin;
 pub mod ownership;
 pub mod paths;
+pub mod persistent;
 pub mod plan;
 pub mod process;
 pub mod profile;
@@ -139,6 +142,7 @@ pub use notify::{
 pub use origin::{CodexPath, Origin};
 pub use ownership::*;
 pub use paths::{CodexHome, DataDir, EnvSource, LocalContext, MapEnv, ProcessEnv};
+pub use persistent::*;
 pub use plan::*;
 pub use profile::*;
 pub use prompts::{

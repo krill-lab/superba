@@ -340,6 +340,10 @@ pub struct ModelSpec {
     /// Input modalities (`text`, `image`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub input_modalities: Vec<String>,
+    /// Persistent mode's time budget (`model_messages.persistent_turn_budget`,
+    /// [`crate::persistent`]). Older Superba builds ignore the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persistent_turn_budget: Option<crate::PersistentTurnBudget>,
     /// The Codex-native catalog entry this spec was read from, unchanged
     /// (unknown fields preserved).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,6 +378,7 @@ impl Default for ModelSpec {
             service_tiers: Vec::new(),
             default_service_tier: None,
             input_modalities: Vec::new(),
+            persistent_turn_budget: None,
             raw: None,
             lists: Vec::new(),
         }
@@ -493,6 +498,7 @@ impl ModelSpec {
             service_tiers,
             default_service_tier: text("default_service_tier"),
             input_modalities,
+            persistent_turn_budget: crate::PersistentTurnBudget::from_codex_entry(entry),
             raw: Some(entry.clone()),
             lists: Vec::new(),
             slug,

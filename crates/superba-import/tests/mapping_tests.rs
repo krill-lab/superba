@@ -346,6 +346,7 @@ fn krill(id: &str, name: &str, line: Option<&str>) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
     }
 }
 

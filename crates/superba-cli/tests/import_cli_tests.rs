@@ -67,6 +67,7 @@ impl World {
             compaction: Default::default(),
             anthropic: None,
             model_source: None,
+            persistent_limit: Default::default(),
         });
         set.custom_sites.push(site);
         std::fs::write(

@@ -51,6 +51,7 @@ impl World {
             compaction: Default::default(),
             anthropic: None,
             model_source: None,
+            persistent_limit: Default::default(),
         });
         std::fs::write(
             w.data().join("profiles.json"),

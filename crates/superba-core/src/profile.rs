@@ -90,6 +90,11 @@ pub struct Profile {
     /// default: the list its base URL serves).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_source: Option<crate::models::ModelSource>,
+    /// The limit on persistent mode's time budget (the settings page's
+    /// "持续模式时间上限", Superba's own setting): applied to the model catalog
+    /// files Superba writes for the profile ([`crate::persistent`]).
+    #[serde(default, skip_serializing_if = "crate::PersistentLimit::is_default")]
+    pub persistent_limit: crate::PersistentLimit,
 }
 
 impl Profile {

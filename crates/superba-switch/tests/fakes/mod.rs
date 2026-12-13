@@ -704,6 +704,7 @@ pub fn krill_profile(id: &str, line: Option<&str>, auth: AuthMode) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: ProfileId::new(id),
         name: id.into(),
         builtin: None,

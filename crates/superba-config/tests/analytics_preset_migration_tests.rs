@@ -45,6 +45,7 @@ fn profile(id: &str, site: &str, analytics: Option<bool>) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
     }
 }
 

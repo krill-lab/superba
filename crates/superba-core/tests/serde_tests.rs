@@ -21,6 +21,7 @@ fn profile_round_trip_preserves_optional_model_url_and_key_reference() {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: "work".into(),
         name: "Work profile".into(),
         builtin: None,
@@ -76,6 +77,73 @@ fn minimal_profile_deserialization_supplies_documented_defaults() {
     assert_eq!(profile.auth_mode, AuthMode::ApiKey);
     assert!(profile.backup_lines.is_empty());
     assert!(profile.codex_settings.is_empty());
+}
+
+#[test]
+fn the_persistent_time_limit_round_trips_and_is_left_out_when_unset() {
+    let mut profile: Profile = serde_json::from_value(json!({
+        "id":"work", "name":"Work", "site_id":"krill", "auth_mode":"apikey"
+    }))
+    .unwrap();
+    assert!(profile.persistent_limit.is_default());
+    assert!(
+        serde_json::to_value(&profile)
+            .unwrap()
+            .get("persistent_limit")
+            .is_none()
+    );
+    profile.persistent_limit = PersistentLimit {
+        hours: Some(48),
+        renew: Some(false),
+    };
+    let encoded = json_round_trip!(Profile, profile.clone());
+    assert_eq!(
+        encoded["persistent_limit"],
+        json!({"hours": 48, "renew": false})
+    );
+    // Only the hours: renewal stays on (upstream's behaviour).
+    let only_hours: Profile = serde_json::from_value(json!({
+        "id":"work", "name":"Work", "site_id":"krill", "auth_mode":"apikey",
+        "persistent_limit": {"hours": 6}
+    }))
+    .unwrap();
+    assert_eq!(only_hours.persistent_limit.hours, Some(6));
+    assert!(only_hours.persistent_limit.renews());
+}
+
+#[test]
+fn a_model_specs_time_budget_round_trips_and_older_specs_still_parse() {
+    let budget = PersistentTurnBudget {
+        instructions: "Use your 24-hour time budget fully.".into(),
+        deadline_template: "The task deadline is {{ deadline }}.".into(),
+        budget_seconds: 86_400,
+        refresh_interval_seconds: Some(43_200),
+        source: Some("openai/codex rust-v0.177.2: codex-rs/models-manager/models.json".into()),
+    };
+    let spec = ModelSpec {
+        persistent_turn_budget: Some(budget.clone()),
+        ..ModelSpec::new("gpt-6.3-astra")
+    };
+    let encoded = json_round_trip!(ModelSpec, spec);
+    assert_eq!(encoded["persistent_turn_budget"]["budget_seconds"], 86_400);
+    // Codex gets the four upstream fields, never Superba's provenance.
+    assert_eq!(
+        budget.to_codex_value(),
+        json!({
+            "instructions": "Use your 24-hour time budget fully.",
+            "deadline_template": "The task deadline is {{ deadline }}.",
+            "budget_seconds": 86_400,
+            "refresh_interval_seconds": 43_200
+        })
+    );
+    let old: ModelSpec = serde_json::from_value(json!({"slug": "gpt-6.2-sol"})).unwrap();
+    assert_eq!(old.persistent_turn_budget, None);
+    assert!(
+        serde_json::to_value(&old)
+            .unwrap()
+            .get("persistent_turn_budget")
+            .is_none()
+    );
 }
 
 #[test]

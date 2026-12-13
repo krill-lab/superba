@@ -167,6 +167,7 @@ async fn profile_compaction_shows_the_effective_value_and_the_choice_is_saved() 
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
     });
     std::fs::write(
         w.data().join("profiles.json"),

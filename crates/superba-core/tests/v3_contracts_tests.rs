@@ -88,6 +88,7 @@ fn astra() -> ModelSpec {
         ],
         default_service_tier: Some("priority".into()),
         input_modalities: vec!["text".into(), "image".into()],
+        persistent_turn_budget: None,
         raw: Some(json!({"slug":"gpt-6-astra","zeta_unknown":{"kept":true},"alpha":1})),
         lists: Vec::new(),
     }

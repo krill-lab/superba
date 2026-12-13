@@ -625,6 +625,7 @@ fn new_key_profile(site: &Site, id: ProfileId, name: String) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
     }
 }
 

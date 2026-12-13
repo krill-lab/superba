@@ -318,6 +318,7 @@ pub fn prepare(
                 compaction: Default::default(),
                 anthropic: None,
                 model_source: None,
+                persistent_limit: Default::default(),
                 id: ProfileId::new(id.as_str()),
                 name: name.to_owned(),
                 builtin: None,

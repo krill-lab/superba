@@ -44,6 +44,7 @@ fn existing() -> (Site, Profile) {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: ProfileId::new("saved-profile"),
         name: "Saved Profile".into(),
         builtin: None,

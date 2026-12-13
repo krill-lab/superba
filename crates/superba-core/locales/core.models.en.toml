@@ -31,3 +31,13 @@ duplicate = "{model} is listed more than once; the first entry is used"
 model_added = "{model} (the default model) is not in the list; it was added"
 tier_not_offered = "No listed model offers {tier}; Codex runs Standard"
 tier_not_offered_by_model = "{model} does not offer {tier}; it runs Standard"
+persistent_limit = "Persistent mode time limit applied to {models}"
+persistent_not_read = "Codex {version} does not read persistent mode's time budget (it needs 0.177.0-alpha.4 or later): the time limit has no effect"
+
+[own_setting.persistent_hours]
+name = "Persistent mode time limit"
+description = "Hours of persistent mode's time budget per turn (reasoning effort `persistent`), 1 to 720; unset = the model's own budget (24 hours for GPT-6.3 Astra). Codex only tells the model the deadline; it does not stop the turn when the deadline passes. Takes effect only for providers whose model catalog Superba writes (API-key providers), with Codex 0.177.0-alpha.4 or later. Currently only GPT-6.3 Astra has a time budget."
+
+[own_setting.persistent_renew]
+name = "Renew at the deadline"
+description = "On (the default, as upstream): once half the time limit has passed, the model's next request moves the deadline to a full time limit from then, so a long task keeps getting more time. Off: the deadline stays at the turn's start plus the time limit, a fixed upper limit. Either way Codex does not stop the turn at the deadline. Applies only to models with a time budget (currently GPT-6.3 Astra)."

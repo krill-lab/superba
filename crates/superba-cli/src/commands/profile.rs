@@ -90,6 +90,7 @@ async fn add(args: &ProfileAddArgs, rt: &Runtime, out: &mut Output) -> Result {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id,
         name: args.name.clone().unwrap_or_else(|| args.id.clone()),
         builtin: None,

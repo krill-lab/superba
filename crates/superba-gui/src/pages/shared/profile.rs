@@ -12,6 +12,7 @@ pub fn new_profile(site: &Site, name: String) -> Profile {
         compaction: Default::default(),
         anthropic: None,
         model_source: None,
+        persistent_limit: Default::default(),
         id: ProfileId::new(site.id.as_str()),
         name,
         builtin: None,

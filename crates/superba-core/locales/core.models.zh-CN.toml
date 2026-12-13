@@ -30,3 +30,13 @@ duplicate = "{model} 在列表中出现多次，使用第一项"
 model_added = "默认模型 {model} 不在列表中，已自动加入"
 tier_not_offered = "列表中没有模型提供 {tier}，Codex 按标准档运行"
 tier_not_offered_by_model = "{model} 不提供 {tier}，按标准档运行"
+persistent_limit = "持续模式时间上限已用于 {models}"
+persistent_not_read = "Codex {version} 不读取持续模式的时间预算（需要 0.177.0-alpha.4 或更新版本），时间上限不起作用"
+
+[own_setting.persistent_hours]
+name = "持续模式时间上限"
+description = "持续模式（推理强度 `persistent`）每轮的时间预算，单位小时，可填 1 到 720；不填时用模型自带的预算（GPT-6.3 Astra 为 24 小时）。Codex 只把截止时间告诉模型，过了截止时间也不会停止这一轮。只对 Superba 写模型目录的供应商（API key 供应商）生效，且需要 Codex 0.177.0-alpha.4 或更新版本。目前只有 GPT-6.3 Astra 有时间预算。"
+
+[own_setting.persistent_renew]
+name = "到时间后续期"
+description = "打开（默认，与官方相同）：用掉一半时间后，模型的下一次请求把截止时间改为从那时起再加一个完整的时间上限，长任务会不断得到新的时间。关闭：截止时间固定为本轮开始时间加时间上限，是固定的上限。两种情况下 Codex 到截止时间都不会停止这一轮。只对有时间预算的模型生效（目前只有 GPT-6.3 Astra）。"
