@@ -5,7 +5,7 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.11] - 2026-12-15
 
 ### Added
 - ChatGPT in Simplified Chinese with an API key. The app shows its translations only when its feature flags (Statsig, `ab.chatgpt.com`) say so; where that service cannot be reached, as from mainland China, an API-key session stays English, and Settings › General › App language does nothing. The app opened by Superba with an API key now turns its translations on and shows the language chosen in Superba › Settings › General › ChatGPT language with API keys (API Key 下的 ChatGPT 界面语言), also `spb app language auto|zh-CN|en|app`: Auto (the default) is Simplified Chinese when Superba itself is in Chinese (like the stats line) and otherwise the app's own choice (its App language setting, else the system language); 简体中文 and English choose; Off leaves the app alone. The app's own App language setting, when not on auto-detect, wins. Menus, settings and dialogs follow, the Linux menu bar included. Nothing is written into the app's settings.
