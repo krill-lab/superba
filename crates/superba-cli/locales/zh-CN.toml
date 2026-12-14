@@ -292,6 +292,9 @@ app_download_source = "Windows：安装包来源，official（OpenAI 官方服�
 app_path = "Superba 找不到 ChatGPT 桌面 app 时它的安装位置（「设置」→「通用」→「ChatGPT app 位置」）：查看，或检查后保存一个文件夹"
 app_path_dir = "app 的安装文件夹（包含 ChatGPT.exe 和 resources 的那个），或它的程序文件"
 app_path_clear = "忘掉这个位置：重新在默认位置查找 app"
+app_language = "API Key 下 ChatGPT 的界面语言（「设置」→「通用」）：查看，或选择 auto、zh-CN、en 或 app"
+app_language_value = "auto（Superba 为中文时显示简体中文，否则由 app 自行选择）、zh-CN、en，或 app（交给 app 决定）"
+app_features = "功能开关服务没有返回数据时，API Key 下 ChatGPT 的浏览器操控（Browser 插件）、Chrome 控制、电脑操控和推理档位设置（「设置」→「通用」）：查看，或开启、关闭"
 feeds_group = "Superba 的签名列表（模型、价格、版本）"
 feeds_status = "查看正在使用的列表及上次检查时间"
 feeds_refresh = "立即检查镜像上是否有更新的列表"
@@ -902,6 +905,20 @@ source = "来源"
 router = "路由"
 rollout = "会话记录"
 imported = "{tool} 导入"
+
+[cli.app_language]
+auto = "API Key 下 ChatGPT 的界面语言：自动（Superba 为中文时显示简体中文，否则由 ChatGPT 自行选择）。"
+zh = "API Key 下 ChatGPT 的界面语言：简体中文。"
+en = "API Key 下 ChatGPT 的界面语言：English。"
+app = "API Key 下 ChatGPT 的界面语言：交给 ChatGPT 决定（只有功能开关服务开启翻译时才显示其他语言）。"
+bad = "不是有效的语言选项：{value}（auto、zh-CN、en 或 app）"
+
+[cli.app_features]
+on = "API Key 下 ChatGPT 的浏览器和电脑操控：开（功能开关服务没有返回数据时，窗口把这些开关视为开启）。"
+off = "API Key 下 ChatGPT 的浏览器和电脑操控：关（使用 ChatGPT 自己的开关）。"
+
+[cli.app_patches]
+next_launch = "已保存。下次由 Superba 打开 ChatGPT 时生效（安全模式下不可用）。"
 
 [cli.app_path]
 location = "ChatGPT app 位置"

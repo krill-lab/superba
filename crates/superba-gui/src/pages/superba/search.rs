@@ -9,6 +9,8 @@ pub const ROWS: &[(SuperbaSection, &str)] = &[
     (SuperbaSection::General, "settings.safe_mode.title"),
     (SuperbaSection::General, "settings.speed_menu.title"),
     (SuperbaSection::General, "settings.predictions.title"),
+    (SuperbaSection::General, "settings.app_language.title"),
+    (SuperbaSection::General, "settings.app_features.title"),
     (SuperbaSection::General, "settings.open_on_start.title"),
     (SuperbaSection::General, "settings.auto_probe.title"),
     (SuperbaSection::General, "prefs.app_location.title"),
@@ -203,6 +205,7 @@ pub(crate) fn row(
             "settings.safe_mode.title"
                 | "settings.speed_menu.title"
                 | "settings.predictions.title"
+                | "settings.app_features.title"
                 | "settings.open_on_start.title"
                 | "settings.auto_probe.title"
                 | "tray.prefs.start.title"

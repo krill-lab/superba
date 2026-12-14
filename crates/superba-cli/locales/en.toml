@@ -292,6 +292,9 @@ app_download_source = "Windows: where the package comes from: official (OpenAI's
 app_path = "Where the ChatGPT desktop app is installed when Superba does not find it (Settings → General → ChatGPT app location): show it, or check and save a folder"
 app_path_dir = "The app's install folder (the one with ChatGPT.exe and resources), or its program file"
 app_path_clear = "Forget the location: find the app in its default locations again"
+app_language = "ChatGPT's interface language with an API key (Settings → General): show it, or choose auto, zh-CN, en or app"
+app_language_value = "auto (Simplified Chinese when Superba is in Chinese, else the app's own pick), zh-CN, en, or app (left to the app)"
+app_features = "ChatGPT's browser use (Browser plugin), Chrome control, Computer Use and reasoning-level settings with an API key while its feature-flag service sends nothing (Settings → General): show, or turn on or off"
 feeds_group = "Superba's signed lists (models, prices, versions)"
 feeds_status = "Show which list is in use and when it was checked"
 feeds_refresh = "Check the mirrors for a newer list now"
@@ -902,6 +905,20 @@ source = "Source"
 router = "router"
 rollout = "session file"
 imported = "{tool} import"
+
+[cli.app_language]
+auto = "ChatGPT language with an API key: auto (Simplified Chinese while Superba is in Chinese, else ChatGPT's own pick)."
+zh = "ChatGPT language with an API key: Simplified Chinese."
+en = "ChatGPT language with an API key: English."
+app = "ChatGPT language with an API key: left to ChatGPT (its translations show only when its feature-flag service turns them on)."
+bad = "Not a language choice: {value} (auto, zh-CN, en or app)"
+
+[cli.app_features]
+on = "ChatGPT browser and Computer Use with an API key: on (while its feature-flag service sends nothing, the window reads those flags as on)."
+off = "ChatGPT browser and Computer Use with an API key: off (ChatGPT's own flags)."
+
+[cli.app_patches]
+next_launch = "Saved. Takes effect the next time Superba opens ChatGPT (not in safe mode)."
 
 [cli.app_path]
 location = "ChatGPT app location"

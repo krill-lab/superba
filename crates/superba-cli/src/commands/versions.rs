@@ -364,6 +364,8 @@ pub(super) async fn app(command: &AppCommand, rt: &Runtime, out: &mut Output) ->
             Ok(exit::OK)
         }
         AppCommand::Path { path, clear } => app_path(path.as_deref(), *clear, rt, out).await,
+        AppCommand::Language { language } => app_language(language.as_deref(), rt, out).await,
+        AppCommand::Features { state } => app_features(*state, rt, out).await,
     }
 }
 
@@ -412,6 +414,58 @@ async fn app_path(
     out.line(check.text(&path))?;
     out.line(text("cli.app_path.saved"))?;
     out.value(&serde_json::json!({ "app_location": path, "check": check }))?;
+    Ok(exit::OK)
+}
+
+/// `spb app language [auto|zh-CN|en|app]`: ChatGPT's language with an API key
+/// (Settings → General, [`superba_core::Settings::app_language`]); without a
+/// value, the current choice.
+async fn app_language(value: Option<&str>, rt: &Runtime, out: &mut Output) -> Result {
+    let mut settings = rt.service.profile_set().await?.settings;
+    if let Some(value) = value {
+        let Some(choice) = superba_core::AppLanguage::parse(value) else {
+            return Err(usage(out, text("cli.app_language.bad").arg("value", value)));
+        };
+        if settings.app_language != choice {
+            settings.app_language = choice;
+            rt.service.save_settings(settings.clone()).await?;
+        }
+    }
+    let choice = settings.app_language;
+    out.line(text(match choice {
+        superba_core::AppLanguage::Auto => "cli.app_language.auto",
+        superba_core::AppLanguage::ZhCn => "cli.app_language.zh",
+        superba_core::AppLanguage::En => "cli.app_language.en",
+        superba_core::AppLanguage::App => "cli.app_language.app",
+    }))?;
+    if value.is_some() {
+        out.line(text("cli.app_patches.next_launch"))?;
+    }
+    out.value(&serde_json::json!({ "app_language": choice.code() }))?;
+    Ok(exit::OK)
+}
+
+/// `spb app features [on|off]`: the app's browser and Computer Use flags with
+/// an API key while its feature-flag service sends nothing (Settings →
+/// General, [`superba_core::Settings::app_features`]); without a state, the
+/// current one.
+async fn app_features(state: Option<crate::OnOff>, rt: &Runtime, out: &mut Output) -> Result {
+    let mut settings = rt.service.profile_set().await?.settings;
+    if let Some(state) = state
+        && settings.app_features != state.is_on()
+    {
+        settings.app_features = state.is_on();
+        rt.service.save_settings(settings.clone()).await?;
+    }
+    out.line(text(if settings.app_features {
+        "cli.app_features.on"
+    } else {
+        "cli.app_features.off"
+    }))?;
+    if state.is_some() {
+        out.line(text("cli.app_patches.next_launch"))?;
+    }
+    out.value(&serde_json::json!({ "app_features": settings.app_features }))?;
     Ok(exit::OK)
 }
 

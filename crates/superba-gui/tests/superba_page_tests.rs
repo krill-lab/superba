@@ -466,6 +466,86 @@ fn preference_edits_still_emit_an_immediate_save() {
 }
 
 #[test]
+fn the_app_language_is_chosen_in_general_and_saved_at_once() {
+    for locale in [Locale::En, Locale::ZhCn] {
+        let tr = Tr::new(locale);
+        let mut h = router_harness::Harness::new([960.0, 640.0], locale, service(), true);
+        let mut pages = PageStates::default();
+        let mut settings = Settings::default();
+        assert_eq!(settings.app_language, superba_core::AppLanguage::Auto);
+        let page = Page::Superba(SuperbaSection::General);
+        let title = tr.t("settings.app_language.title");
+        let f = h.until_scrolled(
+            |ui, cx, out| pages.show(page, ui, cx, &mut settings, out),
+            |f| {
+                f.find(&title).is_some()
+                    && f.find("简体中文").is_some_and(|r| {
+                        r.min.y > f.rect.min.y + 80.0 && r.max.y < f.rect.max.y - 80.0
+                    })
+            },
+        );
+        // Let the scroll come to rest before clicking.
+        let mut f = f;
+        loop {
+            let next = h.frames(4, |ui, cx, out| {
+                pages.show(page, ui, cx, &mut settings, out)
+            });
+            let settled = next.find("简体中文") == f.find("简体中文");
+            f = next;
+            if settled {
+                break;
+            }
+        }
+        h.click_text(&f, "简体中文");
+        let f = h.until(
+            |ui, cx, out| pages.show(page, ui, cx, &mut settings, out),
+            |f| {
+                f.actions
+                    .iter()
+                    .any(|a| matches!(a, superba_gui::pages::Action::SaveSettings))
+            },
+        );
+        assert_eq!(
+            settings.app_language,
+            superba_core::AppLanguage::ZhCn,
+            "{locale:?}"
+        );
+        // "Off" of this row (the countdown has one too).
+        let row = f.find("简体中文").unwrap();
+        let off = f
+            .texts
+            .iter()
+            .find(|(t, r)| {
+                *t == tr.t("settings.app_language.app")
+                    && (r.center().y - row.center().y).abs() < 4.0
+            })
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("no Off in the row: {}", f.all_text()));
+        h.click_at(off.center());
+        h.frames(4, |ui, cx, out| {
+            pages.show(page, ui, cx, &mut settings, out)
+        });
+        assert_eq!(
+            settings.app_language,
+            superba_core::AppLanguage::App,
+            "{locale:?}"
+        );
+        // Safe mode: no debugging port, so the row cannot be changed.
+        settings.safe_mode = true;
+        let f = h.settle(|ui, cx, out| pages.show(page, ui, cx, &mut settings, out));
+        h.click_text(&f, "简体中文");
+        h.frames(4, |ui, cx, out| {
+            pages.show(page, ui, cx, &mut settings, out)
+        });
+        assert_eq!(
+            settings.app_language,
+            superba_core::AppLanguage::App,
+            "{locale:?}"
+        );
+    }
+}
+
+#[test]
 fn tabs_do_not_repeat_page_titles_and_settings_keep_compact_anchor_titles() {
     let data = router_harness::data_from(&service());
     for locale in [Locale::En, Locale::ZhCn] {

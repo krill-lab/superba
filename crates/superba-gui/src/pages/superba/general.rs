@@ -7,7 +7,7 @@ use crate::design::widgets::{Button, Card, Segmented, Text, Toggle};
 use crate::runtime::{ReadTask, task};
 use egui::{RichText, Ui};
 use superba_core::paths::display_path;
-use superba_core::{AppLocationCheck, CloseAction, Locale, Settings};
+use superba_core::{AppLanguage, AppLocationCheck, CloseAction, Locale, Settings};
 
 /// Settings → General → ChatGPT app location: the typed or picked folder, the
 /// check of the saved one or of the one being chosen.
@@ -390,6 +390,40 @@ pub fn show(
                     Toggle::new(
                         &mut settings.app_predictions,
                         cx.tr.t("settings.predictions.title"),
+                    )
+                    .enabled(!settings.safe_mode),
+                );
+            },
+        );
+        row(
+            ui,
+            cx,
+            &cx.tr.t("settings.app_language.title"),
+            &cx.tr.t("settings.app_language.desc"),
+            false,
+            |ui| {
+                ui.add_enabled_ui(!settings.safe_mode, |ui| {
+                    Segmented::new("app_language", &mut settings.app_language)
+                        .option(AppLanguage::Auto, cx.tr.t("settings.app_language.auto"))
+                        .option(AppLanguage::ZhCn, cx.tr.t("settings.app_language.zh"))
+                        .option(AppLanguage::En, cx.tr.t("settings.app_language.en"))
+                        .option(AppLanguage::App, cx.tr.t("settings.app_language.app"))
+                        .small()
+                        .show(ui);
+                });
+            },
+        );
+        row(
+            ui,
+            cx,
+            &cx.tr.t("settings.app_features.title"),
+            &cx.tr.t("settings.app_features.desc"),
+            false,
+            |ui| {
+                ui.add(
+                    Toggle::new(
+                        &mut settings.app_features,
+                        cx.tr.t("settings.app_features.title"),
                     )
                     .enabled(!settings.safe_mode),
                 );

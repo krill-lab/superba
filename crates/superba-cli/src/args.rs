@@ -1264,6 +1264,16 @@ pub enum AppCommand {
         #[arg(long, help = english("cli.help.app_path_clear"))]
         clear: bool,
     },
+    #[command(about = english("cli.help.app_language"))]
+    Language {
+        #[arg(value_name = "LANGUAGE", help = english("cli.help.app_language_value"))]
+        language: Option<String>,
+    },
+    #[command(about = english("cli.help.app_features"))]
+    Features {
+        #[arg(value_enum, help = english("cli.help.on_off"))]
+        state: Option<OnOff>,
+    },
 }
 
 /// `spb app download --source`: where the Windows package comes from.
