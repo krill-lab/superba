@@ -1574,6 +1574,70 @@ loop in API-key sessions on app 26.1123.
   window is replaced once the account is confirmed). From 26.1201 the query does
   not loop with either sign-in (on 26.1209 neither makes any attempt).
 
+**The app's language and its browser features** (`PatchSet::Language`,
+`PatchSet::Features`, plan version 6) are two more sets for the same window. Both
+are about the app's Statsig client (`ab.chatgpt.com`): reachable, it gives an
+API-key user (`custom.auth_method = "apikey"`, anonymous) the translations layer
+`72216192` = `{enable_i18n: true, locale_source: "IDE"}` and the five gates in
+`plan::FEATURE_GATES` as on. Unreachable (blocked, as from mainland China), every
+gate reads off with reason `NoValues` and the layer is empty, so the window stays
+English whatever the app's own App language setting or the system says. Settings ›
+Browser and Settings › Computer use › Google Chrome then read "Disabled by your
+organization or unavailable in your region", General has no reasoning levels, and
+the main process never gets the window's feature list (`setFeatures`), so none of
+the bundled plugins is installed and the model has no browser use (Linux
+26.1209.41427 with the host blocked through a PAC file; the in-app browser pane
+itself is not gated and still opens pages).
+
+- *Translations* (`GateKind::Language`, the messages provider, module `HHvo` in
+  26.1123 and 26.1209). The provider reads `enable_i18n` from the layer and loads
+  messages only when it is on; the locale is the app's `localeOverride` (its App
+  language setting, `[desktop] localeOverride` in `config.toml`), else the IDE or
+  system locale. One rule rewrites both:
+  `t=(M?.get("enable_i18n",!1)||globalThis.__superbaSpeedMenu?.i18n?.()===!0)` and
+  `(0,g.sd)(N=N||(globalThis.__superbaSpeedMenu?.locale?.()??N))`. The match must
+  sit in the provider's own destructuring (`{children, localeOverride,
+  initialMessages}` and the `{data}` of the locale query), and both reads are found
+  through the layer id.
+- *The client* (`GateKind::StatsigClient`, module `JPHG` in 26.1123, `L5D4` in
+  26.1209). The factory `function f(e,t,n,r){return new c.StatsigClient(e,t,n)}`
+  that the provider passes to `useStatsigInternalClientFactoryAsync` is wrapped:
+  `(s=>globalThis.__superbaSpeedMenu?.statsig?.(s)??s)(new c.StatsigClient(e,t,n))`.
+  The language needs it (the page reads the sign-in method from the client's user),
+  so the plan refuses the language without it (`NEEDS`).
+- *The gates* are found by their quoted ids in any chunk (`Plan::feature_gates`,
+  only the ids present are filled): browser use in the in-app browser `410262010`
+  (the Browser plugin; its availability reads `statsig-disabled` without it), browser
+  use's Tinysky option `1892382740`, Chrome control `410065390` (the window also
+  sends `setFeatures` only once it is known, which is what installs the bundled
+  plugins), Computer Use `1506311413` and the reasoning levels and persistent mode in
+  Settings › General `3693343337`. The script puts an
+  override adapter in front of the client's own (`getGateOverride`; a `Proxy` keeps
+  the app's other override methods). The app's own override answers first. A listed
+  gate becomes `{value: true, reason: "Superba:Recognized"}` (the app's checks want
+  a `:Recognized` reason) only while its reason is `NoValues` and its value is not
+  already true, and only for a user whose `auth_method` is `apikey`/`apiKey`.
+  Values the service sent, from the network or the cache, stand. Experiments and
+  dynamic configs are not touched.
+
+`Settings::app_language` (`AppLanguage`: `auto` default, `zh-CN`, `en`, `app`)
+becomes `LaunchOptions::language` (`LaunchLanguage`) through
+`AppLanguage::for_launch(stats_locale)`: auto with Superba in Chinese is
+`Locale(zh-CN)` (as the stats line follows Superba's language), auto otherwise is
+`Detect` (translations on, the app picks the language), `app` is `Unchanged` (no
+patch). `Settings::app_features` (default on) becomes `LaunchOptions::features`.
+`PatchSets::of_launch` takes both and gives a personal-access-token launch nothing.
+The script's options carry `language: {locale}` and `features: [ids]` only when
+the plan patches the module they need. The script checks the sign-in method at
+every call, so a ChatGPT sign-in in the same window keeps the app's own flags and
+language. Computer Use stays unavailable on Linux whatever the gate says: the
+renderer reports `unsupported-platform` and the main process enables the computer
+surface only on `darwin`/`win32`. The bundled plugins also need a Codex home that is
+not reached through a symlink: Codex canonicalizes the marketplace path the app
+passes and compares it with the uncanonical home, so a symlinked home (the e2e
+harness's `/tmp/sbe2e-<n>`) refuses `openai-bundled` with or without Superba. Nothing is written into the app's settings or
+state; the app's own App language row keeps working (its choice wins).
+
 ## 9. Security
 
 - CDP binds to loopback only, uses `--remote-allow-origins=http://127.0.0.1:<port>`

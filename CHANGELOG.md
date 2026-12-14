@@ -5,6 +5,13 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Added
+- ChatGPT in Simplified Chinese with an API key. The app shows its translations only when its feature flags (Statsig, `ab.chatgpt.com`) say so; where that service cannot be reached, as from mainland China, an API-key session stays English, and Settings › General › App language does nothing. The app opened by Superba with an API key now turns its translations on and shows the language chosen in Superba › Settings › General › ChatGPT language with API keys (API Key 下的 ChatGPT 界面语言), also `spb app language auto|zh-CN|en|app`: Auto (the default) is Simplified Chinese when Superba itself is in Chinese (like the stats line) and otherwise the app's own choice (its App language setting, else the system language); 简体中文 and English choose; Off leaves the app alone. The app's own App language setting, when not on auto-detect, wins. Menus, settings and dialogs follow, the Linux menu bar included. Nothing is written into the app's settings.
+- ChatGPT's browser features with an API key (ChatGPT browser and Computer Use with API keys, API Key 下的 ChatGPT 浏览器和电脑操控, `spb app features on|off`, default on). When the app's feature flags cannot be loaded, Settings › Browser and Settings › Computer use › Google Chrome say "Disabled by your organization or unavailable in your region", Computer Use is off, Settings › General has no reasoning levels or persistent mode, and the app installs none of its bundled plugins, so the model cannot use the in-app browser (the pane itself still opens pages). The app opened by Superba with an API key now reads those five flags as on while the service sent no values, which is what the service sends an API-key user when it can be reached; any value it did send stands. Checked on Linux with app 26.1209.41427 and the service blocked: the Browser plugin installed itself and a model turn drove the in-app browser to a local page and read the heading its script wrote. Computer Use is offered by the app on macOS and Windows only and was not tried there; Chrome control needs the app's Chrome extension and was not tried.
+- Both are patched into the app's window like the speed menu: found in the app's code when Superba plans the build (plans checked on app 26.1123 and 26.1209.41427), left out on builds where the code differs, never for a ChatGPT sign-in or a personal access token, and off in safe mode.
+
 ## [0.1.2-alpha.10] - 2026-12-13
 
 ### Added
