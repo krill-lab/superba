@@ -1,6 +1,7 @@
 // Superba page patches (the speed menu with API keys, forced composer
-// predictions, the durable guard): runs at the start of every document of the
-// desktop app's window (Page.addScriptToEvaluateOnNewDocument), before the
+// predictions, the durable guard, the app's language and its browser and
+// Computer Use flags with API keys): runs at the start of every document of
+// the desktop app's window (Page.addScriptToEvaluateOnNewDocument), before the
 // renderer bundle.
 // Superba fills in the placeholders for one app build and the patch sets the
 // launch wants.
@@ -15,9 +16,10 @@
 // when another chunk registers the same module again. Anything else is stored
 // unchanged, as a plain assignment would. The patched copies differ from the
 // originals only in calling `allow` below at the four speed-tier checks, and
-// `gate` for predictions and `services` and `client` for the features that
+// `gate` for predictions, `services` and `client` for the features that
 // use the desktop services and app-server request client (predictions, the
-// durable guard).
+// durable guard), `i18n` and `locale` in the provider of the app's messages
+// and `statsig` where the app creates its Statsig client.
 (() => {
   "use strict";
   const options = __SUPERBA_OPTIONS__;
@@ -39,8 +41,52 @@
     predictions: { services: 0, clients: 0, original: 0, requested: 0, suggested: 0, abstained: 0, failed: 0, last: null },
     // The durable guard (see `languagesService`).
     durable: { services: 0, answered: 0, passed: 0 },
+    // The app's translations and language (see `i18n`, `locale`).
+    language: { forced: 0, locale: null },
+    // The Statsig clients seen and the gates read as on (see `statsig`).
+    statsig: { clients: 0, filled: {} },
   };
   const clients = new Map();
+
+  // The app's Statsig client (the latest one created). Its user carries the
+  // window's sign-in method (`custom.auth_method`, `apikey` for an API key),
+  // the same the flags are evaluated for.
+  let statsigClient = null;
+  const apiKeyUser = (user) => {
+    const method = user?.custom?.auth_method;
+    return method === "apikey" || method === "apiKey";
+  };
+  const apiKeySignIn = () => {
+    try { return apiKeyUser(statsigClient?.getContext?.()?.user); } catch { return false; }
+  };
+  // The flags read as on while the client has no values from the service.
+  const fillGates = new Set(Array.isArray(options.features) ? options.features : []);
+  const fillAdapter = (previous) => {
+    const fill = (gate, user) => {
+      if (gate == null || !fillGates.has(gate.name)) return null;
+      // Only while the service sent nothing (neither now nor cached): a
+      // value it sent, on or off, stands.
+      if (gate.details?.reason !== "NoValues" || gate.value === true) return null;
+      if (!apiKeyUser(user)) return null;
+      state.statsig.filled[gate.name] = (state.statsig.filled[gate.name] ?? 0) + 1;
+      // A recognized value, as the app's checks require (`:Recognized`).
+      return { ...gate, value: true, details: { ...gate.details, reason: "Superba:Recognized" } };
+    };
+    const own = {
+      getGateOverride(gate, user, opts) {
+        let theirs = null;
+        try { theirs = previous?.getGateOverride?.(gate, user, opts) ?? null; } catch { /* theirs failed */ }
+        if (theirs != null) return theirs;
+        try { return fill(gate, user); } catch { return null; }
+      },
+    };
+    if (previous == null) return own;
+    return new Proxy(previous, {
+      get(t, key, receiver) {
+        return key === "getGateOverride" ? own.getGateOverride : Reflect.get(t, key, receiver);
+      },
+    });
+  };
   const api = Object.freeze({
     state,
     // The local host signed in with an API key gets the speed tier like a
@@ -57,6 +103,35 @@
       const ok = id === "4290031608";
       if (ok) state.forced += 1;
       return ok;
+    },
+    // The app's translations (the Statsig layer's `enable_i18n`) read as on
+    // in an API-key session when the launch chose a language.
+    i18n() {
+      const ok = options.language != null && apiKeySignIn();
+      if (ok) state.language.forced += 1;
+      return ok;
+    },
+    // The language the launch chose, shown in an API-key session while the
+    // app's own "App language" setting is on auto-detect (`undefined`: the
+    // app picks).
+    locale() {
+      const locale = options.language?.locale;
+      if (typeof locale !== "string" || !apiKeySignIn()) return undefined;
+      state.language.locale = locale;
+      return locale;
+    },
+    // The app's Statsig client as the app creates it: remembered for the
+    // sign-in method; with the features set, an override in front of the
+    // app's own (if any) reads the listed gates as on while the service has
+    // sent no values for an API-key user.
+    statsig(c) {
+      try {
+        if (c == null || typeof c.getFeatureGate !== "function") return c;
+        statsigClient = c;
+        state.statsig.clients += 1;
+        if (fillGates.size > 0) c.overrideAdapter = fillAdapter(c.overrideAdapter);
+      } catch { /* never break the app */ }
+      return c;
     },
     // The renderer's app-server request client of a host (one per host; the
     // latest one that can send wins). Its message dispatcher is

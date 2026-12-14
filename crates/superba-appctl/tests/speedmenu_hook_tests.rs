@@ -102,6 +102,7 @@ fn script(sets: PatchSets) -> String {
         modules: Vec::new(),
         skipped: Default::default(),
         durable_languages_loop: true,
+        feature_gates: Vec::new(),
     };
     document_script(&plan, sets)
 }
@@ -237,6 +238,7 @@ fn without_the_guard_the_services_are_the_apps() {
         modules: Vec::new(),
         skipped: Default::default(),
         durable_languages_loop: false,
+        feature_gates: Vec::new(),
     };
     for script in [
         script(PatchSets::for_launch(true, true, true)),
@@ -311,4 +313,232 @@ fn the_guard_and_the_predictions_share_the_services() {
     assert_eq!(v["results"]["durable"], json!([]), "{v}");
     assert_eq!(v["state"]["predictions"]["services"], json!(1));
     assert_eq!(v["state"]["durable"]["services"], json!(1));
+}
+
+/// The language and features hooks against a stubbed Statsig client: its
+/// `getFeatureGate` asks `overrideAdapter` as the SDK does (reason
+/// `NoValues` without values from the service). `mode` picks the user's
+/// sign-in method (`apikey` by default), the values (`values`: the service
+/// sent some; `cached`: it answered without these gates) and an override
+/// adapter of the app's own (`their-adapter`).
+const STATSIG_HARNESS: &str = r#"
+import fs from "node:fs";
+const [mode, file] = process.argv.slice(2);
+const has = (flag) => mode.split(",").includes(flag);
+globalThis.location = { href: "app://-/index.html" };
+(0, eval)(fs.readFileSync(file, "utf8"));
+const hook = globalThis.__superbaSpeedMenu;
+const method = has("chatgpt") ? "chatgpt" : has("pat") ? "personalAccessToken" : has("no-method") ? undefined : "apikey";
+class StatsigClient {
+  constructor(user, values) {
+    this._user = user;
+    this.values = values;
+    this.overrideAdapter = has("their-adapter")
+      ? {
+          getGateOverride: (g) => (g.name === "1" ? { ...g, value: true, details: { reason: "LocalOverride" } } : null),
+          getLayerOverride: () => "theirs",
+        }
+      : null;
+  }
+  getContext() { return { user: JSON.parse(JSON.stringify(this._user)) }; }
+  getFeatureGate(name, options) {
+    const v = this.values;
+    const reason = v == null ? "NoValues" : name in v ? "Network:Recognized" : "Network:Unrecognized";
+    const gate = { name, value: v?.[name] === true, ruleID: "", details: { reason } };
+    return this.overrideAdapter?.getGateOverride?.(gate, this._user, options) ?? gate;
+  }
+}
+const out = {};
+out.before = [hook.i18n(), hook.locale() ?? null];
+const user = { userID: "u", custom: method === undefined ? {} : { auth_method: method } };
+const values = has("values") ? { "410262010": false, "1506311413": true } : has("cached") ? {} : null;
+const client = new StatsigClient(user, values);
+const returned = hook.statsig(client);
+out.same = returned === client;
+const gates = ["410262010", "1892382740", "410065390", "1506311413", "3693343337", "4290031608", "1"];
+out.gates = Object.fromEntries(gates.map((g) => {
+  const r = returned.getFeatureGate(g, { disableExposureLog: true });
+  return [g, [r.value, r.details.reason]];
+}));
+out.after = [hook.i18n(), hook.locale() ?? null];
+out.adapter = returned.overrideAdapter == null ? null : typeof returned.overrideAdapter.getGateOverride;
+out.layer = returned.overrideAdapter?.getLayerOverride?.() ?? null;
+out.state = { language: hook.state.language, statsig: hook.state.statsig };
+console.log(JSON.stringify(out));
+"#;
+
+/// The script for a renderer whose provider and Statsig factory are planned
+/// (placeholder factories; the stub window never registers them).
+fn statsig_script(language: superba_core::LaunchLanguage, features: bool) -> String {
+    use superba_appctl::speedmenu::{GateKind, PatchedModule};
+    let module = |id: &str, gate: GateKind| PatchedModule {
+        key: id.into(),
+        id: id.into(),
+        original_len: 1,
+        original_fnv: 1,
+        source: format!("{id}(e,t,n){{}}"),
+        gates: vec![gate],
+    };
+    let plan = Plan {
+        version: PLAN_VERSION,
+        modules: vec![
+            module("HHvo", GateKind::Language),
+            module("L5D4", GateKind::StatsigClient),
+        ],
+        skipped: Default::default(),
+        durable_languages_loop: false,
+        feature_gates: [
+            "410262010",
+            "1892382740",
+            "410065390",
+            "1506311413",
+            "3693343337",
+        ]
+        .map(String::from)
+        .to_vec(),
+    };
+    let options = superba_core::LaunchOptions {
+        language,
+        features,
+        ..Default::default()
+    };
+    document_script(&plan, PatchSets::of_launch(&options, false))
+}
+
+fn run_statsig(dir: &Path, script: &str, mode: &str) -> Value {
+    let harness = dir.join("statsig.mjs");
+    std::fs::write(&harness, STATSIG_HARNESS).unwrap();
+    let file = dir.join("hook.js");
+    std::fs::write(&file, script).unwrap();
+    let out = Command::new("node")
+        .arg(&harness)
+        .arg(mode)
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{mode}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{mode}: {e}: {}", String::from_utf8_lossy(&out.stdout)))
+}
+
+const FILLED: &str = "Superba:Recognized";
+
+#[test]
+fn an_api_key_session_without_values_gets_the_listed_gates_and_the_language() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let zh = superba_core::LaunchLanguage::Locale(superba_core::Locale::ZhCn);
+    let v = run_statsig(dir.path(), &statsig_script(zh, true), "apikey");
+    // Nothing before the app's client exists.
+    assert_eq!(v["before"], json!([false, null]), "{v}");
+    assert_eq!(v["same"], json!(true));
+    for gate in [
+        "410262010",
+        "1892382740",
+        "410065390",
+        "1506311413",
+        "3693343337",
+    ] {
+        assert_eq!(v["gates"][gate], json!([true, FILLED]), "{gate}: {v}");
+    }
+    // Gates not listed keep the client's answer.
+    assert_eq!(v["gates"]["4290031608"], json!([false, "NoValues"]), "{v}");
+    assert_eq!(v["gates"]["1"], json!([false, "NoValues"]), "{v}");
+    assert_eq!(v["after"], json!([true, "zh-CN"]), "{v}");
+    assert_eq!(v["state"]["statsig"]["clients"], json!(1));
+    assert_eq!(v["state"]["statsig"]["filled"]["410262010"], json!(1));
+    assert_eq!(v["state"]["language"]["locale"], json!("zh-CN"));
+    // English, and the app's own pick.
+    let en = superba_core::LaunchLanguage::Locale(superba_core::Locale::En);
+    let v = run_statsig(dir.path(), &statsig_script(en, true), "apikey");
+    assert_eq!(v["after"], json!([true, "en-US"]), "{v}");
+    let detect = superba_core::LaunchLanguage::Detect;
+    let v = run_statsig(dir.path(), &statsig_script(detect, true), "apikey");
+    assert_eq!(v["after"], json!([true, null]), "{v}");
+}
+
+#[test]
+fn values_the_service_sent_stand() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let detect = superba_core::LaunchLanguage::Detect;
+    let v = run_statsig(dir.path(), &statsig_script(detect, true), "apikey,values");
+    // Off and on as sent; gates it does not know stay off.
+    assert_eq!(
+        v["gates"]["410262010"],
+        json!([false, "Network:Recognized"]),
+        "{v}"
+    );
+    assert_eq!(
+        v["gates"]["1506311413"],
+        json!([true, "Network:Recognized"]),
+        "{v}"
+    );
+    assert_eq!(
+        v["gates"]["410065390"],
+        json!([false, "Network:Unrecognized"]),
+        "{v}"
+    );
+    let v = run_statsig(dir.path(), &statsig_script(detect, true), "apikey,cached");
+    assert_eq!(
+        v["gates"]["410262010"],
+        json!([false, "Network:Unrecognized"]),
+        "{v}"
+    );
+    assert_eq!(v["state"]["statsig"]["filled"], json!({}), "{v}");
+    // The app's own override comes first; the rest of its adapter is kept.
+    let v = run_statsig(
+        dir.path(),
+        &statsig_script(detect, true),
+        "apikey,their-adapter",
+    );
+    assert_eq!(v["gates"]["1"], json!([true, "LocalOverride"]), "{v}");
+    assert_eq!(v["gates"]["410262010"], json!([true, FILLED]), "{v}");
+    assert_eq!(v["layer"], json!("theirs"), "{v}");
+}
+
+#[test]
+fn other_sign_ins_and_settings_keep_the_apps_flags_and_language() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let zh = superba_core::LaunchLanguage::Locale(superba_core::Locale::ZhCn);
+    // The official sign-in, a personal access token and a user without a
+    // sign-in method yet.
+    for mode in ["chatgpt", "pat", "no-method"] {
+        let v = run_statsig(dir.path(), &statsig_script(zh, true), mode);
+        assert_eq!(
+            v["gates"]["410262010"],
+            json!([false, "NoValues"]),
+            "{mode}: {v}"
+        );
+        assert_eq!(v["after"], json!([false, null]), "{mode}: {v}");
+        assert_eq!(v["state"]["statsig"]["filled"], json!({}), "{mode}: {v}");
+    }
+    // The language without the features: no override on the client.
+    let v = run_statsig(dir.path(), &statsig_script(zh, false), "apikey");
+    assert_eq!(v["adapter"], json!(null), "{v}");
+    assert_eq!(v["gates"]["410262010"], json!([false, "NoValues"]), "{v}");
+    assert_eq!(v["after"], json!([true, "zh-CN"]), "{v}");
+    // The features without the language.
+    let unchanged = superba_core::LaunchLanguage::Unchanged;
+    let v = run_statsig(dir.path(), &statsig_script(unchanged, true), "apikey");
+    assert_eq!(v["after"], json!([false, null]), "{v}");
+    assert_eq!(v["gates"]["410262010"], json!([true, FILLED]), "{v}");
+    // Neither (the hook still exists for the other sets).
+    let v = run_statsig(dir.path(), &statsig_script(unchanged, false), "apikey");
+    assert_eq!(v["adapter"], json!(null), "{v}");
+    assert_eq!(v["after"], json!([false, null]), "{v}");
 }

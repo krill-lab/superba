@@ -1,7 +1,8 @@
 //! Find the gates Superba patches in the app's renderer bundle and build
 //! patched copies of the module factories that hold them: the four speed-tier
-//! gates ([`PatchSet::SpeedMenu`]) and the Statsig gate of composer
-//! predictions ([`PatchSet::Predictions`]).
+//! gates ([`PatchSet::SpeedMenu`]), the Statsig gate of composer
+//! predictions ([`PatchSet::Predictions`]), the app's translations
+//! ([`PatchSet::Language`]) and its Statsig client ([`PatchSet::Features`]).
 //!
 //! The renderer (app 26.1103+) is an Rspack build. Chunks under
 //! `webview/assets/` export `__webpack_modules__`, with factories written as
@@ -66,6 +67,34 @@
 //! renderer still has the old query ([`Plan::durable_languages_loop`]). Only
 //! then does the guard patch the two hooks. In an API-key session, the hook
 //! answers that query itself for `durable` (see `hook.js`).
+//!
+//! The app's translations and its browser and Computer Use features hang on
+//! Statsig too (verified on app 26.1123 and 26.1209). The renderer fetches its
+//! values from `ab.chatgpt.com` in an API-key session (a ChatGPT sign-in gets
+//! them from chatgpt.com after the sign-in). Where that host is unreachable,
+//! as on many networks in mainland China, every flag reads as off. The app
+//! then loads no translation, whatever its "App language" setting says.
+//! Browser use in the in-app browser, Chrome control and Computer Use read as
+//! "disabled by your organization or unavailable in your region", and the
+//! reasoning-level settings are missing (the in-app browser pane itself is not
+//! gated). It never tells its main process which features are on, so the
+//! bundled plugins (the Browser plugin among them) are not installed either.
+//! With the service reachable, an API-key sign-in gets all of them.
+//!
+//! [`GateKind::Language`] patches the provider of the app's messages (one
+//! function): the layer parameter `enable_i18n` also reads as on when
+//! `i18n()` says so, and an empty `localeOverride` (the app's own setting,
+//! "Auto detect") takes `locale()`, the language the launch chose. Both
+//! answer only in an API-key session (see `hook.js`). The app's own language
+//! setting, when set, still wins. [`GateKind::StatsigClient`] passes the
+//! renderer's Statsig client, where the app creates it, to `statsig()`. That
+//! hook reads the session's sign-in method from the client's user (both sets
+//! need it). For [`PatchSet::Features`] it also adds an override that
+//! reads [`FEATURE_GATES`] as on while the client has no values from the
+//! service (`NoValues`) and the user signed in with an API key. Statsig
+//! reports such a value as recognized, as the app's checks require. A value
+//! the service sent is never changed. The plan records which of those gates
+//! the build checks ([`Plan::feature_gates`]).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -73,13 +102,14 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
+use superba_core::LaunchLanguage;
 
 use super::asar::Archive;
 use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 5;
+pub const PLAN_VERSION: u32 = 6;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -95,6 +125,38 @@ const CHUNK_ANCHORS: &[&str] = &[
     SERVICES_ANCHOR,
     CLIENT_ANCHOR,
     LANGUAGES_ANCHOR,
+    TRANSLATIONS_ANCHOR,
+    STATSIG_ANCHOR,
+];
+
+/// The Statsig layer (hashed name) whose `enable_i18n` turns the app's
+/// translations on, as the messages provider reads it.
+const TRANSLATIONS_ANCHOR: &str = "(\"72216192\");";
+
+/// Where the app creates its Statsig client.
+const STATSIG_ANCHOR: &str = ".StatsigClient(";
+
+/// The Statsig gates (hashed names) [`PatchSet::Features`] reads as on while
+/// the app's Statsig client has no values. With the service reachable, an
+/// API-key sign-in gets each of them (checked 2026-12 on app 26.1209).
+pub const FEATURE_GATES: &[(&str, &str)] = &[
+    // Browser use in the in-app browser: the agent's control of it through
+    // the bundled Browser plugin (Settings > Browser; "statsig-disabled"
+    // without it). The pane itself is not gated.
+    ("410262010", "browser use"),
+    // Browser use's Tinysky option (`BROWSER_USE_TINYSKY_ENABLED` of the
+    // plugin's `node_repl` runtime).
+    ("1892382740", "browser use tinysky"),
+    // Browser use in Chrome (Settings > Computer use > Google Chrome, the
+    // extension). The app also sends its feature list to its main process
+    // only once this gate is known; without that list it installs no
+    // bundled plugin.
+    ("410065390", "Chrome control"),
+    // Computer Use (macOS and Windows; the app has none on Linux).
+    ("1506311413", "computer use"),
+    // Settings > General > Available reasoning levels and Persistent mode
+    // (the levels Codex's `model/list` reports).
+    ("3693343337", "reasoning levels"),
 ];
 
 /// The key of the renderer's query for the languages configured on a host
@@ -130,6 +192,14 @@ fn force_gate() -> String {
     format!("globalThis.__superbaSpeedMenu?.gate?.(\"{PREDICTION_GATE}\")===!0")
 }
 
+/// The page policy call of the translations flag (`true` in an API-key
+/// session when the launch chose a language, see `hook.js`).
+const FORCE_I18N: &str = "globalThis.__superbaSpeedMenu?.i18n?.()===!0";
+
+/// The page policy call of the language the launch chose (`undefined` when
+/// it chose none or the session is not an API-key one, see `hook.js`).
+const CHOSEN_LOCALE: &str = "globalThis.__superbaSpeedMenu?.locale?.()";
+
 /// One of the patched gates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -157,6 +227,12 @@ pub enum GateKind {
     /// hook can send local requests (prediction samples, the guard's check
     /// of the local sign-in).
     PredictionClient,
+    /// The provider of the app's messages: the translations flag and the
+    /// language shown while the app's own setting is on auto-detect.
+    Language,
+    /// The app's Statsig client, where the app creates it (the sign-in
+    /// method for both sets, the feature-gate override).
+    StatsigClient,
 }
 
 /// A group of gates turned on together by one setting.
@@ -167,6 +243,11 @@ pub enum PatchSet {
     SpeedMenu,
     /// Forced composer predictions (each check on its own).
     Predictions,
+    /// The app's translations and the chosen language with an API key
+    /// (needs [`GateKind::StatsigClient`] too).
+    Language,
+    /// The app's browser and Computer Use flags while Statsig has no values.
+    Features,
 }
 
 /// Which patch sets a launch wants.
@@ -180,6 +261,11 @@ pub struct PatchSets {
     /// renderer's language query for the `durable` host itself, on app builds
     /// whose renderer loops on it ([`Plan::durable_languages_loop`]).
     pub durable_guard: bool,
+    /// [`PatchSet::Language`]: any choice but
+    /// [`LaunchLanguage::Unchanged`].
+    pub language: LaunchLanguage,
+    /// [`PatchSet::Features`].
+    pub features: bool,
 }
 
 impl PatchSets {
@@ -197,7 +283,24 @@ impl PatchSets {
             speed_menu: speed_menu && wanted,
             predictions: predictions && wanted,
             durable_guard: wanted,
+            ..Self::default()
         }
+    }
+
+    /// The sets of a launch with `options`: [`Self::for_launch`], and the
+    /// language and features the launch asks for (none with a personal
+    /// access token either).
+    pub fn of_launch(options: &superba_core::LaunchOptions, personal_access_token: bool) -> Self {
+        let mut sets = Self::for_launch(
+            options.speed_menu,
+            options.predictions,
+            personal_access_token,
+        );
+        if !personal_access_token {
+            sets.language = options.language;
+            sets.features = options.features;
+        }
+        sets
     }
 
     /// Whether `set` is wanted.
@@ -205,12 +308,18 @@ impl PatchSets {
         match set {
             PatchSet::SpeedMenu => self.speed_menu,
             PatchSet::Predictions => self.predictions,
+            PatchSet::Language => !self.language.is_unchanged(),
+            PatchSet::Features => self.features,
         }
     }
 
     /// Any set is wanted.
     pub fn any(self) -> bool {
-        self.speed_menu || self.predictions || self.durable_guard
+        self.speed_menu
+            || self.predictions
+            || self.durable_guard
+            || self.has(PatchSet::Language)
+            || self.features
     }
 }
 
@@ -231,17 +340,44 @@ impl GateKind {
         GateKind::PredictionClient,
     ];
 
+    /// Every gate, in the order reasons are reported.
+    pub const ALL: [GateKind; 11] = [
+        GateKind::UiAccess,
+        GateKind::Requirements,
+        GateKind::QueueDefault,
+        GateKind::QueueExplicit,
+        GateKind::PredictionSettings,
+        GateKind::PredictionLive,
+        GateKind::PredictionComposer,
+        GateKind::PredictionServices,
+        GateKind::PredictionClient,
+        GateKind::Language,
+        GateKind::StatsigClient,
+    ];
+
     /// Gates that are only patched together (the service needs the client and
     /// the other way round).
     const PAIRED: [(GateKind, GateKind); 1] =
         [(GateKind::PredictionServices, GateKind::PredictionClient)];
 
+    /// Gates that need another one: the language asks the Statsig client for
+    /// the sign-in method.
+    const NEEDS: [(GateKind, GateKind); 1] = [(GateKind::Language, GateKind::StatsigClient)];
+
     /// The set the gate belongs to.
     pub fn set(self) -> PatchSet {
-        if Self::SPEED_MENU.contains(&self) {
-            PatchSet::SpeedMenu
-        } else {
-            PatchSet::Predictions
+        match self {
+            GateKind::UiAccess
+            | GateKind::Requirements
+            | GateKind::QueueDefault
+            | GateKind::QueueExplicit => PatchSet::SpeedMenu,
+            GateKind::PredictionSettings
+            | GateKind::PredictionLive
+            | GateKind::PredictionComposer
+            | GateKind::PredictionServices
+            | GateKind::PredictionClient => PatchSet::Predictions,
+            GateKind::Language => PatchSet::Language,
+            GateKind::StatsigClient => PatchSet::Features,
         }
     }
 
@@ -299,6 +435,10 @@ pub struct Plan {
     /// services and client hooks.
     #[serde(default)]
     pub durable_languages_loop: bool,
+    /// The [`FEATURE_GATES`] this build checks (as `"id")` in a renderer
+    /// chunk), in that order.
+    #[serde(default)]
+    pub feature_gates: Vec<String>,
 }
 
 impl Plan {
@@ -322,6 +462,12 @@ impl Plan {
                     gate,
                     GateKind::PredictionServices | GateKind::PredictionClient
                 )
+            || gate == GateKind::StatsigClient && sets.has(PatchSet::Language)
+    }
+
+    /// Whether the plan patches `gate`.
+    pub fn patches(&self, gate: GateKind) -> bool {
+        self.modules.iter().any(|m| m.gates.contains(&gate))
     }
 
     /// The plan restricted to `sets`, or why it has nothing for them.
@@ -329,7 +475,7 @@ impl Plan {
         let modules: Vec<PatchedModule> = self
             .modules
             .iter()
-            .filter(|m| m.gates.first().is_some_and(|gate| self.wants(sets, *gate)))
+            .filter(|m| m.gates.iter().any(|gate| self.wants(sets, *gate)))
             .cloned()
             .collect();
         let skipped: BTreeMap<PatchSet, String> = self
@@ -354,6 +500,7 @@ impl Plan {
             modules,
             skipped,
             durable_languages_loop: self.durable_languages_loop,
+            feature_gates: self.feature_gates.clone(),
         })
     }
 
@@ -643,6 +790,44 @@ fn has_languages_loop(text: &str) -> bool {
     })
 }
 
+/// The provider of the app's messages (app 26.1123 to 26.1209): it reads the
+/// layer's `enable_i18n` (default off) and picks the language from its
+/// `localeOverride` prop (the app's own setting) first, then the layer's
+/// `locale_source`. The `gate` capture runs from the flag to the check
+/// whether the override is English.
+static TRANSLATIONS: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"(?P<layer>ID)=\(0,ID\.ID\)\("72216192"\);(?P<memo>ID)\[0\]!==(?P<layer2>ID)\?\((?P<t>ID)="#,
+        r#"(?P<gate>(?P<flag>(?P<layer3>ID)\?\.get\("enable_i18n",!1\)),(?P<memo2>ID)\[0\]=(?P<layer4>ID),(?P<memo3>ID)\[1\]=(?P<t2>ID)\):(?P<t3>ID)=(?P<memo4>ID)\[1\];"#,
+        r#"let (?P<on>ID)=(?P<t4>ID),(?P<src>ID)=(?P<layer5>ID)\?\.get\("locale_source","IDE"\),"#,
+        r#"(?P<ide>ID)=(?P<info>ID)\?\.ideLocale,(?P<sys>ID)=(?P<info2>ID)\?\.systemLocale,"#,
+        r#"(?P<eng>ID)=\(0,ID\.ID\)\((?P<ovr>ID)\));(?P<label>ID):\{if\((?P<ovr2>ID)\)\{(?P<n>ID)=(?P<ovr3>ID);break (?P<label2>ID)\}"#,
+    ))
+});
+
+/// The factory the app creates its Statsig client with (app 26.1123 to
+/// 26.1209): `function f(e,t,n,r){return new c.StatsigClient(e,t,n)}`.
+static STATSIG_CLIENT: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"function (?P<f>ID)\((?P<a>ID),(?P<b>ID),(?P<c>ID),ID\)\{"#,
+        r#"return (?P<gate>new ID\.StatsigClient\((?P<a2>ID),(?P<b2>ID),(?P<c2>ID)\))\}"#,
+    ))
+});
+
+/// The provider's props are bound in the `let` statement the match is part
+/// of (`let ...,{children:R,localeOverride:N,initialMessages:k}=e,...`), so
+/// the override may be assigned, and the locale info is the query's data.
+fn translations_context(c: &Captures<'_>, window: &str, at: usize) -> bool {
+    let head = &window[at.saturating_sub(700)..at];
+    let props = Regex::new(&format!(
+        r"let [^;]*\{{children:{ID},localeOverride:{},initialMessages:{ID}\}}={ID},[^;]*\{{data:{}\}}=\(0,{ID}\.{ID}\)\({ID}\.{ID}\),\z",
+        regex::escape(&c["ovr"]),
+        regex::escape(&c["info"]),
+    ))
+    .expect("valid");
+    props.is_match(head)
+}
+
 static IMPORT_CALL: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[^A-Za-z0-9_$.])import\s*\("));
 
 /// Every identifier `x` in `text` written as `x<suffix>` equals `want`.
@@ -884,6 +1069,68 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                 ))
             },
         },
+        Rule {
+            kind: GateKind::Language,
+            anchor: TRANSLATIONS_ANCHOR,
+            before: 800,
+            after: 600,
+            regex: &TRANSLATIONS,
+            accept: |c, window, at| {
+                let same = |k: &str, others: &[&str]| others.iter().all(|o| c[k] == c[*o]);
+                same("layer", &["layer2", "layer3", "layer4", "layer5"])
+                    && same("memo", &["memo2", "memo3", "memo4"])
+                    && same("t", &["t2", "t3", "t4"])
+                    && same("info", &["info2"])
+                    && same("ovr", &["ovr2", "ovr3"])
+                    && same("label", &["label2"])
+                    && distinct(&[
+                        &c["layer"],
+                        &c["memo"],
+                        &c["t"],
+                        &c["on"],
+                        &c["src"],
+                        &c["ide"],
+                        &c["sys"],
+                        &c["eng"],
+                        &c["ovr"],
+                        &c["n"],
+                        &c["info"],
+                    ])
+                    && translations_context(c, window, at)
+            },
+            replace: |c, window, _| {
+                let (gate, flag, ovr) = (c.name("gate")?, c.name("flag")?, c.name("ovr")?);
+                let o = ovr.as_str();
+                Some(format!(
+                    "({}||{FORCE_I18N}){}{o}={o}||({CHOSEN_LOCALE}??{o}){}",
+                    flag.as_str(),
+                    &window[flag.end()..ovr.start()],
+                    &window[ovr.end()..gate.end()],
+                ))
+            },
+        },
+        Rule {
+            kind: GateKind::StatsigClient,
+            anchor: STATSIG_ANCHOR,
+            before: 40_000,
+            after: 40,
+            regex: &STATSIG_CLIENT,
+            accept: |c, window, at| {
+                let head = &window[..at];
+                c["a"] == c["a2"]
+                    && c["b"] == c["b2"]
+                    && c["c"] == c["c2"]
+                    && distinct(&[&c["a"], &c["b"], &c["c"]])
+                    && head.contains(".useStatsigInternalClientFactoryAsync)(")
+                    && head.contains(&format!("return {}(", &c["f"]))
+            },
+            replace: |c, _, _| {
+                Some(format!(
+                    "(s=>globalThis.__superbaSpeedMenu?.statsig?.(s)??s)({})",
+                    &c["gate"]
+                ))
+            },
+        },
     ]
 });
 
@@ -1008,7 +1255,13 @@ pub fn plan_from_chunks<'a>(
     // id -> variants (factory, hits), distinct sources only.
     let mut found: BTreeMap<String, Vec<(Factory<'a>, Vec<Hit>)>> = BTreeMap::new();
     let mut durable_languages_loop = false;
+    let mut feature_gates: Vec<&str> = Vec::new();
     for (path, text) in chunks {
+        for (id, _) in FEATURE_GATES {
+            if !feature_gates.contains(id) && text.contains(&format!("\"{id}\")")) {
+                feature_gates.push(id);
+            }
+        }
         if !CHUNK_ANCHORS.iter().any(|a| text.contains(a)) {
             continue;
         }
@@ -1098,20 +1351,19 @@ pub fn plan_from_chunks<'a>(
             }
         }
     }
-    for kind in GateKind::SPEED_MENU
-        .into_iter()
-        .chain(GateKind::PREDICTIONS)
-    {
+    for kind in GateKind::ALL {
         let n = modules_of.get(&kind).map_or(0, Vec::len);
         if n != 1 && !problems.contains_key(&kind) {
             problems.insert(kind, format!("{}: {n} matches", kind.name()));
         }
     }
-    for (a, b) in GateKind::PAIRED {
-        for (x, y) in [(a, b), (b, a)] {
-            if problems.contains_key(&x) && !problems.contains_key(&y) {
-                problems.insert(y, format!("{}: needs {}", y.name(), x.name()));
-            }
+    let pairs = GateKind::PAIRED
+        .into_iter()
+        .flat_map(|(a, b)| [(a, b), (b, a)])
+        .chain(GateKind::NEEDS.into_iter().map(|(a, b)| (b, a)));
+    for (x, y) in pairs {
+        if problems.contains_key(&x) && !problems.contains_key(&y) {
+            problems.insert(y, format!("{}: needs {}", y.name(), x.name()));
         }
     }
     let joined = |kinds: &[GateKind]| {
@@ -1138,10 +1390,22 @@ pub fn plan_from_chunks<'a>(
     patched.extend(
         GateKind::PREDICTIONS
             .into_iter()
+            .chain([GateKind::Language, GateKind::StatsigClient])
             .filter(|k| !problems.contains_key(k)),
     );
     if !predictions.is_empty() {
         skipped.insert(PatchSet::Predictions, predictions);
+    }
+    let language = joined(&[GateKind::Language]);
+    if !language.is_empty() {
+        skipped.insert(PatchSet::Language, language);
+    }
+    let mut features = joined(&[GateKind::StatsigClient]);
+    if features.is_empty() && feature_gates.is_empty() {
+        features = "feature gates: 0 matches".to_owned();
+    }
+    if !features.is_empty() {
+        skipped.insert(PatchSet::Features, features);
     }
     let mut modules = Vec::new();
     for (id, variants) in found {
@@ -1176,6 +1440,12 @@ pub fn plan_from_chunks<'a>(
         modules,
         skipped,
         durable_languages_loop,
+        feature_gates: FEATURE_GATES
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| feature_gates.contains(id))
+            .map(str::to_owned)
+            .collect(),
     })
 }
 
@@ -1193,8 +1463,14 @@ pub fn plan_for_asar(asar: &Path) -> superba_core::Result<std::result::Result<Pl
         })
         .cloned()
         .collect();
+    let gate_args: Vec<String> = FEATURE_GATES
+        .iter()
+        .map(|(id, _)| format!("\"{id}\")"))
+        .collect();
     let finders: Vec<memchr::memmem::Finder<'_>> = CHUNK_ANCHORS
         .iter()
+        .copied()
+        .chain(gate_args.iter().map(String::as_str))
         .map(|a| memchr::memmem::Finder::new(a.as_bytes()))
         .collect();
     let mut buf = Vec::new();
@@ -1224,9 +1500,11 @@ mod tests {
     const REQ: &str = r#"cD34(e,t,n){n.d(t,{},{e:async function(e,t,n,u){try{let m=await async function(q,w){let z=await (0,l.s)(q,w);if("chatgpt"!==z&&"personalAccessToken"!==z&&"amazonBedrock"!==z)return null;let i=await (0,o.Wr)(q,w,{priority:"critical"});return q.query.setData(o.b9,{authMethod:z,hostId:w},i),(0,r.W6)(i)}(e,t);return m}catch(e){return null}}})}"#;
     const QUEUE: &str = r#"eF56(e,t,n){this.x=function(e,{runtime:t},n,r){let i=null;return{async readServiceTier(r){for(;null!=i;)await i.catch(()=>void 0);return n(),f(e.requestClient,e.logger,r,async()=>{if("local"===e.getHostId()&&await t.isUsingCopilotInference())return!1;let k=await e.getAccount({priority:"critical"});return k.account?.type==="chatgpt"||k.account?.type==="amazonBedrock"})},async writeServiceTier(t,a){return 1}}},this.y={prepare:function(e,{settings:t,storage:n,filesystem:r,runtime:i},a,s,o){return async(l,u)=>{let d=u.submissionOptions,c=u.context.workPermissions,h=d?.executionHostId??e.getHostId();let[E,I]=await Promise.all([(async()=>{if(null==d)return a(null);if(null==d.serviceTier)return null;let{account:z}=await e.getAccount({priority:"critical"});return z?.type==="chatgpt"||z?.type==="amazonBedrock"?d.serviceTier:null})(),1]);return E}}}}"#;
 
-    /// The reasons of a bundle without any prediction check.
+    /// The reasons of a bundle without any prediction check, messages
+    /// provider or Statsig client.
     const NO_PREDICTIONS: &str = "prediction_settings: 0 matches, prediction_live: 0 matches, \
-         prediction_composer: 0 matches, prediction_services: 0 matches, prediction_client: 0 matches";
+         prediction_composer: 0 matches, prediction_services: 0 matches, prediction_client: 0 matches, \
+         language: 0 matches, statsig_client: 0 matches";
 
     fn chunk(modules: &[&str]) -> String {
         format!(
@@ -1574,7 +1852,12 @@ mod tests {
             ("c.js", c.as_str()),
         ])
         .unwrap();
-        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        assert!(
+            !plan.skipped.contains_key(&PatchSet::SpeedMenu)
+                && !plan.skipped.contains_key(&PatchSet::Predictions),
+            "{:?}",
+            plan.skipped
+        );
         let m = by_id(&plan);
         assert_eq!(
             m.keys().copied().collect::<Vec<_>>(),
@@ -1753,6 +2036,7 @@ mod tests {
                     speed_menu,
                     predictions,
                     durable_guard: true,
+                    ..PatchSets::default()
                 }
             );
             assert!(sets.any());
@@ -1944,6 +2228,19 @@ mod tests {
     // gate, then the availability query defined before it.
     const SETTINGS_1209: &str = r#"SrY2(e,t,s){s.d(t,{e:()=>f});var a=s("fo2r"),i=s("SPnB"),r=s("GaA7"),o=s("OWtl"),d=s("OMIV"),c=s("jBHQ"),g=s("Kwur");let h={section:"general-settings",id:"general-show-predictions"},m=(0,a.RD)(o.u,({get:e,scope:t})=>{let s=e(i.chatGptAuthenticatedAccountId$),a=e(i.o8);return{queryKey:["cumberbatch-availability",s,a],queryFn:async({signal:e})=>null!=r.appServices.cumberbatch?r.appServices.cumberbatch.isEnabledByRemoteConfig():null!=s&&null!=a&&(await t.queryClient.fetchQuery({queryKey:["cloud-composer-prediction-config",s,a],queryFn:()=>g.Request.safeGet("/wham/predictions/config",{signal:e})})).is_enabled,staleTime:0,retry:!1}}),f=(0,a.i1)(o.u,(e,{get:t})=>{if(!t("search"===e?c.P:d.JW,"4290031608"))return null;let{data:s,isError:a}=t(m);return!0!==s||a?null:h})}"#;
 
+    // The provider of the app's messages of app 26.1209 (`HHvo`, whole).
+    const I18N_1209: &str = r#"HHvo:(function(e,t,n){var r=n("alUj"),i=n("niyd"),a=n("iRMi"),s=n("fo2r"),o=n("meUz"),l=n("AApV");n("X1mr");var u=n("yGJW"),d=n("OWtl"),c=n("RxZZ"),p=n("hZax"),h=n("WFY2"),f=n("yC2B"),m=n("BhpD"),g=n("W0tK"),_=n("GrLh");let v="en-US";function y(e){try{return Intl.getCanonicalLocales(e)[0]??e}catch{return v}}function I(e){let t,n=(0,i.c)(3),{children:a}=e,s=(0,c.iK)(o.Szl.localeOverride);return n[0]!==a||n[1]!==s?(t=(0,r.jsx)(E,{localeOverride:s,children:a}),n[0]=a,n[1]=s,n[2]=t):t=n[2],t}function E(e){let t,n,o,c,I,E,A,T,C,S,b,w,P,O=(0,i.c)(30),{children:R,localeOverride:N,initialMessages:k}=e,D=(0,s.gh)(d.u),{data:x}=(0,s.Ul)(m.v),M=(0,p.Ou)("72216192");O[0]!==M?(t=M?.get("enable_i18n",!1),O[0]=M,O[1]=t):t=O[1];let L=t,U=M?.get("locale_source","IDE"),G=x?.ideLocale,F=x?.systemLocale,H=(0,g.sd)(N);e:{if(N){n=N;break e}if("SYSTEM"===U){n=F;break e}if("FIRST_AVAILABLE"===U){if(void 0!==G&&!(0,g.sd)(G)){n=G;break e}if(void 0!==F&&!(0,g.sd)(F)){n=F;break e}n=void 0;break e}n=G}let j=n;O[2]!==j?(o=y((0,g.bW)(j)??v),O[2]=j,O[3]=o):o=O[3];let B=o;n:{if(H){c=void 0;break n}try{let e;O[4]!==j?(e=(0,g.UK)(j),O[4]=j,O[5]=e):e=O[5],c=e}catch{h.v.error("Failed to resolve preferred locale"),c=void 0}}let q=c;O[6]!==q?.locale||O[7]!==B?(I=()=>y(q?.locale??B),O[6]=q?.locale,O[7]=B,O[8]=I):I=O[8],q?.locale,O[9]!==I?(E=I(),O[9]=I,O[10]=E):E=O[10];let Y=E;O[11]!==Y?(A=(0,f.b)(Y),O[11]=Y,O[12]=A):A=O[12];let W=A;O[13]!==Y||O[14]!==W?(T=()=>{document.documentElement.lang=Y,document.documentElement.dir=W},C=[Y,W],O[13]=Y,O[14]=W,O[15]=T,O[16]=C):(T=O[15],C=O[16]),(0,l.useEffect)(T,C);let[K,$]=(0,l.useState)(k??null);O[17]!==q||O[18]!==L||O[19]!==Y||O[20]!==D?(S=()=>{let e=!1;return L&&(async()=>{if(q)try{let t=await (0,g.d5)(q);e||($({locale:Y,messages:t}),(0,u.yy)(D,a.CodexI18nLocaleResolved,{resolvedLocale:Y,bestMatchLocale:q.locale}))}catch{h.v.error("Failed to load locale messages",{safe:{locale:q.locale},sensitive:{}}),e||$(null)}})(),()=>{e=!0}},b=[q,L,Y,D],O[17]=q,O[18]=L,O[19]=Y,O[20]=D,O[21]=S,O[22]=b):(S=O[21],b=O[22]),(0,l.useEffect)(S,b);r:{let e;if(!L){w=void 0;break r}O[23]!==K||O[24]!==Y?(e=null!=K&&y(K.locale)===Y?K.messages:void 0,O[23]=K,O[24]=Y,O[25]=e):e=O[25],w=e}let V=w;return O[26]!==R||O[27]!==V||O[28]!==Y?(P=(0,r.jsx)(_.t,{locale:Y,messages:V,children:R}),O[26]=R,O[27]=V,O[28]=Y,O[29]=P):P=O[29],P}n.d(t,{},{M:function(e){let t,n=(0,i.c)(2),{children:a}=e;return n[0]!==a?(t=(0,r.jsx)(I,{children:a}),n[0]=a,n[1]=t):t=n[1],t}})})"#;
+    // The same module of app 26.1123 (whole).
+    const I18N_1123: &str = r#"HHvo:(function(e,t,n){var r=n("ABep"),i=n("QosV"),a=n("iRMi"),s=n("Q840"),o=n("DBCl"),l=n("zd8w");n("X1mr");var u=n("yGJW"),d=n("OWtl"),c=n("RxZZ"),p=n("hZax"),h=n("WFY2"),f=n("yC2B"),m=n("BhpD"),g=n("W0tK"),_=n("GrLh");function v(e){try{return Intl.getCanonicalLocales(e)[0]??e}catch{return e}}function y(e){let t,n=(0,i.c)(3),{children:a}=e,s=(0,c.iK)(o.Szl.localeOverride);return n[0]!==a||n[1]!==s?(t=(0,r.jsx)(I,{localeOverride:s,children:a}),n[0]=a,n[1]=s,n[2]=t):t=n[2],t}function I(e){let t,n,o,c,y,I,E,C,A,T,b,S,O,w=(0,i.c)(30),{children:P,localeOverride:R,initialMessages:k}=e,N=(0,s.gh)(d.u),{data:x}=(0,s.Ul)(m.v),D=(0,p.Ou)("72216192");w[0]!==D?(t=D?.get("enable_i18n",!1),w[0]=D,w[1]=t):t=w[1];let M=t,L=D?.get("locale_source","IDE"),U=x?.ideLocale,G=x?.systemLocale,F=(0,g.sd)(R);e:{if(R){n=R;break e}if("SYSTEM"===L){n=G;break e}if("FIRST_AVAILABLE"===L){if(void 0!==U&&!(0,g.sd)(U)){n=U;break e}if(void 0!==G&&!(0,g.sd)(G)){n=G;break e}n=void 0;break e}n=U}let j=n;w[2]!==j?(o=v((0,g.bW)(j)??"en-US"),w[2]=j,w[3]=o):o=w[3];let H=o;n:{if(F){c=void 0;break n}try{let e;w[4]!==j?(e=(0,g.UK)(j),w[4]=j,w[5]=e):e=w[5],c=e}catch{h.v.error("Failed to resolve preferred locale"),c=void 0}}let B=c;w[6]!==B?.locale||w[7]!==H?(y=()=>v(B?.locale??H),w[6]=B?.locale,w[7]=H,w[8]=y):y=w[8],B?.locale,w[9]!==y?(I=y(),w[9]=y,w[10]=I):I=w[10];let q=I;w[11]!==q?(E=(0,f.b)(q),w[11]=q,w[12]=E):E=w[12];let Y=E;w[13]!==q||w[14]!==Y?(C=()=>{document.documentElement.lang=q,document.documentElement.dir=Y},A=[q,Y],w[13]=q,w[14]=Y,w[15]=C,w[16]=A):(C=w[15],A=w[16]),(0,l.useEffect)(C,A);let[W,$]=(0,l.useState)(k??null);w[17]!==B||w[18]!==M||w[19]!==q||w[20]!==N?(T=()=>{let e=!1;return M&&(async()=>{if(B)try{let t=await (0,g.d5)(B);e||($({locale:q,messages:t}),(0,u.yy)(N,a.CodexI18nLocaleResolved,{resolvedLocale:q,bestMatchLocale:B.locale}))}catch{h.v.error("Failed to load locale messages",{safe:{locale:B.locale},sensitive:{}}),e||$(null)}})(),()=>{e=!0}},b=[B,M,q,N],w[17]=B,w[18]=M,w[19]=q,w[20]=N,w[21]=T,w[22]=b):(T=w[21],b=w[22]),(0,l.useEffect)(T,b);r:{let e;if(!M){S=void 0;break r}w[23]!==W||w[24]!==q?(e=null!=W&&v(W.locale)===q?W.messages:void 0,w[23]=W,w[24]=q,w[25]=e):e=w[25],S=e}let K=S;return w[26]!==P||w[27]!==K||w[28]!==q?(O=(0,r.jsx)(_.t,{locale:q,messages:K,children:P}),w[26]=P,w[27]=K,w[28]=q,w[29]=O):O=w[29],O}n.d(t,{},{M:function(e){let t,n=(0,i.c)(2),{children:a}=e;return n[0]!==a?(t=(0,r.jsx)(y,{children:a}),n[0]=a,n[1]=t):t=n[1],t}})})"#;
+    // The module creating the app's Statsig client in app 26.1209 (`L5D4`,
+    // 91 kB), cut down to the factory, its call and the hook that takes it.
+    const STATSIG_1209: &str = r#"L5D4:(function(e,t,n){var c=n("lUMJ");function rZ(e){let r,i,m=(0,s.c)(40);m[24]!==_||m[25]!==G?(r=e=>{let{sdkKey:t,initialUser:n}=e,r=rv(_);if(!r.disableStorage){let e=new nk(t,n,()=>(0,M.ir)(G));r.dataAdapter=e,r.storageProvider=e.storage}return r_(t,n,r,_)},m[24]=_,m[25]=G,m[26]=r):r=m[26],m[27]!==k||m[28]!==q?(i={sdkKey:k,initialUser:q,statsigOptions:null},m[27]=k,m[28]=q,m[29]=i):i=m[29];let{client:Y,isLoading:W}=(0,c.useStatsigInternalClientFactoryAsync)(r,i);return Y}function rg(){}function r_(e,t,n,r){return new c.StatsigClient(e,t,n)}n.d(t,{},{Z:rZ})})"#;
+    // App 26.1123's copy (`n0`, the options come with the user).
+    const STATSIG_1123: &str = r#"L5D4:(function(e,t,n){var d=n("fJrI");function n2(e){let r,a,f=(0,s.c)(40);f[24]!==L?(r=e=>{let{sdkKey:t,initialUser:n,statsigOptions:r}=e;return n0(t,n,r,L)},f[24]=L,f[25]=r):r=f[25],f[28]!==R||f[30]!==H?(a={sdkKey:R,initialUser:H,statsigOptions:i},f[28]=R,f[30]=H,f[31]=a):a=f[31];let{client:B,isLoading:q}=(0,d.useStatsigInternalClientFactoryAsync)(r,a);return B}function nJ(){}function n0(e,t,n,r){return new d.StatsigClient(e,t,n)}n.d(t,{},{Z:n2})})"#;
+    // Two checks of feature gates (browser use, Computer Use), cut down from
+    // app 26.1209.
+    const BROWSER_1209: &str = r#"yrds(e,t,n){n.d(t,{},{I:function(e){let t=(0,d.Zj)("410262010"),n=(0,h.Zj)("1506311413");return t&&n}})}"#;
+
     /// The settings row as another chunk of 26.1201 minifies it.
     fn settings_1201() -> String {
         SETTINGS_1209
@@ -1972,6 +2269,182 @@ mod tests {
             "if(!(null==s||null!=n.automationKind",
             "if(!(null==s||\"failed\"===n.status||null!=n.automationKind",
         )
+    }
+
+    /// The two places the language rule changes in the provider.
+    fn patched_provider(layer: &str, memo: &str, eng: &str, ovr: &str) -> [String; 2] {
+        [
+            format!(
+                "(0,p.Ou)(\"72216192\");{memo}[0]!=={layer}?(t=({layer}?.get(\"enable_i18n\",!1)||globalThis.__superbaSpeedMenu?.i18n?.()===!0),{memo}[0]={layer},{memo}[1]=t):t={memo}[1];"
+            ),
+            format!(
+                "?.systemLocale,{eng}=(0,g.sd)({ovr}={ovr}||(globalThis.__superbaSpeedMenu?.locale?.()??{ovr}));e:{{if({ovr}){{n={ovr};break e}}"
+            ),
+        ]
+    }
+
+    #[test]
+    fn plans_the_translations_and_the_statsig_client() {
+        for (build, provider, statsig, layer, memo, eng, ovr, factory) in [
+            ("1209", I18N_1209, STATSIG_1209, "M", "O", "H", "N", "r_"),
+            ("1123", I18N_1123, STATSIG_1123, "D", "w", "F", "R", "n0"),
+        ] {
+            let text = chunk(&[provider, statsig]);
+            let plan = plan_from_chunks([("webview/assets/async/1.js", text.as_str())]).unwrap();
+            assert!(
+                !plan.skipped.contains_key(&PatchSet::Language),
+                "{build}: {:?}",
+                plan.skipped
+            );
+            // No feature gate in these chunks.
+            assert_eq!(
+                plan.skipped[&PatchSet::Features],
+                "feature gates: 0 matches",
+                "{build}"
+            );
+            let m = by_id(&plan);
+            assert_eq!(m.keys().copied().collect::<Vec<_>>(), ["HHvo", "L5D4"]);
+            assert_eq!(m["HHvo"].gates, [GateKind::Language]);
+            assert_eq!(m["L5D4"].gates, [GateKind::StatsigClient]);
+            let p = &m["HHvo"].source;
+            for part in patched_provider(layer, memo, eng, ovr) {
+                assert!(p.contains(&part), "{build}: {part}");
+            }
+            // Apart from the two changes the copy is the original module.
+            let unpatched = p
+                .replace("||globalThis.__superbaSpeedMenu?.i18n?.()===!0)", "")
+                .replace(&format!("t=({layer}?.get("), &format!("t={layer}?.get("))
+                .replace(
+                    &format!("{ovr}={ovr}||(globalThis.__superbaSpeedMenu?.locale?.()??{ovr})"),
+                    ovr,
+                );
+            assert_eq!(unpatched, provider, "{build}");
+            let function = &provider["HHvo:(".len()..provider.len() - 1];
+            assert_eq!(m["HHvo"].original_fnv, fnv1a_utf16(function));
+            assert!(m["L5D4"].source.contains(&format!(
+                "function {factory}(e,t,n,r){{return (s=>globalThis.__superbaSpeedMenu?.statsig?.(s)??s)(new {}.StatsigClient(e,t,n))}}",
+                if build == "1209" { "c" } else { "d" }
+            )), "{build}: {}", m["L5D4"].source);
+        }
+    }
+
+    #[test]
+    fn feature_gates_are_found_in_any_chunk() {
+        let text = chunk(&[I18N_1209, STATSIG_1209]);
+        // A chunk with nothing to patch, holding gate checks only.
+        let gates = r#"export const __webpack_modules__={a1(e,t,n){let r=(0,u.Zj)("410065390"),i=(0,O._U)(U.Ye,"410065390"),s=(0,x.Zj)("3693343337"),o=(0,x.Zj)("999")}};"#;
+        let plan = plan_from_chunks([("a.js", text.as_str()), ("b.js", gates)]).unwrap();
+        assert!(
+            !plan.skipped.contains_key(&PatchSet::Features),
+            "{:?}",
+            plan.skipped
+        );
+        // In the order of `FEATURE_GATES`.
+        assert_eq!(plan.feature_gates, ["410065390", "3693343337"]);
+        // A gate id in other text is not a check.
+        let other = r#"export const __webpack_modules__={a1(e,t,n){let r="410065390",i={id:"1506311413"}}};"#;
+        let plan = plan_from_chunks([("a.js", text.as_str()), ("b.js", other)]).unwrap();
+        assert!(plan.feature_gates.is_empty());
+    }
+
+    #[test]
+    fn the_language_needs_the_statsig_client() {
+        let text = chunk(&[UI, REQ, QUEUE, I18N_1209]);
+        let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+        assert_eq!(
+            plan.skipped[&PatchSet::Language],
+            "language: needs statsig_client"
+        );
+        assert_eq!(
+            plan.skipped[&PatchSet::Features],
+            "statsig_client: 0 matches"
+        );
+        assert!(!by_id(&plan).contains_key("HHvo"));
+        // The client alone is planned (the features need nothing else).
+        let text = chunk(&[UI, REQ, QUEUE, STATSIG_1209]);
+        let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+        assert!(by_id(&plan).contains_key("L5D4"));
+        assert_eq!(plan.skipped[&PatchSet::Language], "language: 0 matches");
+    }
+
+    #[test]
+    fn other_provider_and_factory_shapes_are_refused() {
+        let refused = |provider: &str, statsig: &str| {
+            let text = chunk(&[UI, REQ, QUEUE, provider, statsig]);
+            let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+            let m = by_id(&plan);
+            (m.contains_key("HHvo"), m.contains_key("L5D4"))
+        };
+        assert_eq!(refused(I18N_1209, STATSIG_1209), (true, true));
+        for odd in [
+            // The props bound with `const`: the override cannot be assigned.
+            I18N_1209.replace(
+                "let t,n,o,c,I,E,A,T,C,S,b,w,P,O=",
+                "const t,n,o,c,I,E,A,T,C,S,b,w,P,O=",
+            ),
+            // Another prop than the app's setting.
+            I18N_1209.replace("localeOverride:N", "locale:N"),
+            // The flag on by default (no reason to force it).
+            I18N_1209.replace("get(\"enable_i18n\",!1)", "get(\"enable_i18n\",!0)"),
+            // Another layer.
+            I18N_1209.replace("(\"72216192\")", "(\"72216193\")"),
+            // The override is not the first choice.
+            I18N_1209.replace("e:{if(N){n=N;break e}", "e:{if(G){n=N;break e}"),
+            // Another variable checked for English.
+            I18N_1209.replace("H=(0,g.sd)(N);", "H=(0,g.sd)(G);"),
+            // The locale info read from elsewhere.
+            I18N_1209.replace("{data:x}=(0,s.Ul)(m.v)", "x=(0,s.Ul)(m.v)"),
+        ] {
+            assert_eq!(refused(&odd, STATSIG_1209), (false, true), "{odd}");
+        }
+        for odd in [
+            // The arguments passed on in another order.
+            STATSIG_1209.replace("new c.StatsigClient(e,t,n)", "new c.StatsigClient(t,e,n)"),
+            // A factory nobody passes to the Statsig hook.
+            STATSIG_1209.replace(
+                "useStatsigInternalClientFactoryAsync)(r,i)",
+                "useOther)(r,i)",
+            ),
+            // A factory that is not the one the app calls.
+            STATSIG_1209.replace("return r_(t,n,r,_)}", "return rq(t,n,r,_)}"),
+        ] {
+            assert_eq!(refused(I18N_1209, &odd), (false, false), "{odd}");
+        }
+    }
+
+    #[test]
+    fn the_language_and_features_select_their_modules() {
+        let text = chunk(&[UI, REQ, QUEUE, I18N_1209, STATSIG_1209, BROWSER_1209]);
+        let plan = plan_from_chunks([("a.js", text.as_str())]).unwrap();
+        let ids = |sets: PatchSets| -> Vec<String> {
+            plan.select(sets)
+                .map(|p| p.modules.into_iter().map(|m| m.id).collect())
+                .unwrap_or_default()
+        };
+        let language = PatchSets {
+            language: LaunchLanguage::Detect,
+            ..PatchSets::default()
+        };
+        assert_eq!(ids(language), ["HHvo", "L5D4"]);
+        let features = PatchSets {
+            features: true,
+            ..PatchSets::default()
+        };
+        assert_eq!(ids(features), ["L5D4"]);
+        assert!(ids(PatchSets::default()).is_empty());
+        let selected = plan.select(features).unwrap();
+        assert_eq!(selected.feature_gates, ["410262010", "1506311413"]);
+        // A personal access token: neither.
+        let options = superba_core::LaunchOptions {
+            language: LaunchLanguage::Locale(superba_core::Locale::ZhCn),
+            features: true,
+            ..Default::default()
+        };
+        let pat = PatchSets::of_launch(&options, true);
+        assert!(!pat.has(PatchSet::Language) && !pat.features && !pat.any());
+        let key = PatchSets::of_launch(&options, false);
+        assert!(key.has(PatchSet::Language) && key.features && key.durable_guard);
+        assert!(!key.speed_menu && !key.predictions);
     }
 
     #[test]
@@ -2017,11 +2490,13 @@ mod tests {
         let main = chunk(&[&queue, &live_1209(), &client_1209(), START_1209]);
         let ui = chunk(&[&UI.replace("aB12", "ipV4"), SETTINGS_1209]);
         let more = chunk(&[REQ_1209, COMPOSER_1106, &settings_1201()]);
+        let statsig = chunk(&[I18N_1209, STATSIG_1209, BROWSER_1209]);
         let plan = plan_from_chunks([
             ("webview/assets/348410.f9b642d3b6.js", ENTRY_1209),
             ("webview/assets/async/448563.js", main.as_str()),
             ("webview/assets/async/118736.js", ui.as_str()),
             ("webview/assets/async/333098.js", more.as_str()),
+            ("webview/assets/async/448564.js", statsig.as_str()),
         ])
         .unwrap();
         assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
@@ -2029,10 +2504,11 @@ mod tests {
         assert_eq!(
             m.keys().copied().collect::<Vec<_>>(),
             [
-                "Euaq", "G4w3", "JWXt", "SrY2", "dlg1", "ipV4", "mTGU", "x2vX"
+                "Euaq", "G4w3", "HHvo", "JWXt", "L5D4", "SrY2", "dlg1", "ipV4", "mTGU", "x2vX"
             ],
             "nothing of the entry chunk"
         );
+        assert_eq!(plan.feature_gates, ["410262010", "1506311413"]);
         assert!(m["G4w3"].source.contains(r#"if("chatgpt"!==t&&"personalAccessToken"!==t&&"amazonBedrock"!==t&&!(globalThis.__superbaSpeedMenu?.allow?.(r,t)===!0))return null;"#), "{}", m["G4w3"].source);
         assert_eq!(
             m["Euaq"].gates,

@@ -27,6 +27,12 @@
 //! [`Plan::durable_languages_loop`]), the same hooks also carry the durable
 //! guard ([`PatchSets::durable_guard`]): in an API-key session the window
 //! answers that query itself. It changes no app state.
+//!
+//! With an API-key sign-in the same script also turns the app's translations
+//! on with the language the user chose ([`PatchSet::Language`]). Where the
+//! app's feature-flag service sent nothing, it reads its browser and Computer
+//! Use flags as on ([`PatchSet::Features`]). Neither is written anywhere: the
+//! app's own language setting and every flag value the service sends stand.
 
 pub mod asar;
 pub mod attach;
@@ -280,9 +286,20 @@ pub fn document_script(plan: &Plan, sets: PatchSets) -> String {
         "promptVersion": PREDICTION_PROMPT_VERSION,
         "effort": PREDICTION_EFFORT,
     });
+    // The language: `null` (left to the app), or the locale to show while the
+    // app's own setting is on auto-detect (`null`: the app picks).
+    let language = (sets.has(PatchSet::Language) && plan.patches(GateKind::Language))
+        .then(|| serde_json::json!({"locale": sets.language.app_locale()}));
+    let features: &[String] = if sets.features && plan.patches(GateKind::StatsigClient) {
+        &plan.feature_gates
+    } else {
+        &[]
+    };
     let options = serde_json::json!({
         "predictions": sets.predictions,
         "durableGuard": plan.durable_guard(sets),
+        "language": language,
+        "features": features,
     });
     // The placeholders come in this order in the template; each is replaced
     // before the app's own code (the factories) is inserted.
@@ -310,6 +327,7 @@ mod tests {
             }],
             skipped: Default::default(),
             durable_languages_loop: false,
+            feature_gates: Vec::new(),
         }
     }
 
@@ -322,6 +340,7 @@ mod tests {
         assert!(s.contains(r#""predictions":false"#), "{s}");
         let looping = Plan {
             durable_languages_loop: true,
+            feature_gates: Vec::new(),
             ..sample_plan()
         };
         let s = document_script(&looping, sets);
@@ -339,6 +358,57 @@ mod tests {
         );
         assert!(s.contains("const factories = [{aB12(e,t){t.x=1}}];"), "{s}");
         assert!(!s.contains("__SUPERBA_"));
+    }
+
+    #[test]
+    fn the_script_carries_the_language_and_feature_gates_it_can_apply() {
+        let module = |id: &str, gate: GateKind| PatchedModule {
+            key: id.into(),
+            id: id.into(),
+            original_len: 1,
+            original_fnv: 1,
+            source: format!("{id}(e){{}}"),
+            gates: vec![gate],
+        };
+        let plan = Plan {
+            modules: vec![
+                module("HHvo", GateKind::Language),
+                module("L5D4", GateKind::StatsigClient),
+            ],
+            feature_gates: vec!["410262010".into(), "1506311413".into()],
+            ..sample_plan()
+        };
+        let options = |language, features| superba_core::LaunchOptions {
+            language,
+            features,
+            ..Default::default()
+        };
+        let zh = superba_core::LaunchLanguage::Locale(superba_core::Locale::ZhCn);
+        let s = document_script(&plan, PatchSets::of_launch(&options(zh, true), false));
+        assert!(
+            s.contains(r#""language":{"locale":"zh-CN"},"features":["410262010","1506311413"]"#),
+            "{s}"
+        );
+        let detect = superba_core::LaunchLanguage::Detect;
+        let s = document_script(&plan, PatchSets::of_launch(&options(detect, false), false));
+        assert!(
+            s.contains(r#""language":{"locale":null},"features":[]"#),
+            "{s}"
+        );
+        // Unchanged, a personal access token, or no provider in the plan.
+        let unchanged = superba_core::LaunchLanguage::Unchanged;
+        let s = document_script(
+            &plan,
+            PatchSets::of_launch(&options(unchanged, false), false),
+        );
+        assert!(s.contains(r#""language":null,"features":[]"#), "{s}");
+        let s = document_script(&plan, PatchSets::of_launch(&options(zh, true), true));
+        assert!(s.contains(r#""language":null,"features":[]"#), "{s}");
+        let s = document_script(
+            &sample_plan(),
+            PatchSets::of_launch(&options(zh, true), false),
+        );
+        assert!(s.contains(r#""language":null,"features":[]"#), "{s}");
     }
 
     #[test]
@@ -380,7 +450,8 @@ mod tests {
             first.as_ref().unwrap_err().reason,
             "ui_access: 0 matches, requirements: 0 matches, queue_default: 0 matches, queue_explicit: 0 matches, \
              prediction_settings: 0 matches, prediction_live: 0 matches, prediction_composer: 0 matches, \
-             prediction_services: 0 matches, prediction_client: 0 matches"
+             prediction_services: 0 matches, prediction_client: 0 matches, \
+             language: 0 matches, statsig_client: 0 matches"
         );
         let files: Vec<_> = std::fs::read_dir(cache.join(CACHE_DIR))
             .unwrap()

@@ -5,7 +5,8 @@
 //!   cargo test -p superba-appctl --test speedmenu_real_app -- --ignored --nocapture
 //! ```
 //!
-//! The plan must patch every gate and prediction check; with
+//! The plan must patch every gate, prediction check, the messages provider
+//! and the Statsig client; with
 //! `SUPERBA_TEST_ALLOW_SKIPPED=1` a set the build lacks is only reported.
 //! `SUPERBA_TEST_EXPECT_LANGUAGES_LOOP=1` (or `0`) checks whether the
 //! renderer has the language loop of the durable guard (26.1123: 1, 26.1201
@@ -49,12 +50,15 @@ fn plans_the_real_bundle() {
             m.source.len()
         );
     }
+    eprintln!("feature_gates={:?}", plan.feature_gates);
     let script = superba_appctl::speedmenu::document_script(
         &plan,
         plan::PatchSets {
             speed_menu: true,
             predictions: true,
             durable_guard: true,
+            language: superba_core::LaunchLanguage::Locale(superba_core::Locale::ZhCn),
+            features: true,
         },
     );
     eprintln!(
