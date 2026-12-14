@@ -1820,6 +1820,20 @@ impl Switcher {
         reported.unwrap_or_else(|| ui_locale(settings, self.deps.ctx.env.as_ref()))
     }
 
+    /// The app's language a launch asks for
+    /// ([`superba_core::Settings::app_language`]): `Auto` is Simplified
+    /// Chinese when Superba's own interface runs in Chinese (the language
+    /// [`Self::stats_locale`] resolves, as for the router's stats line), else
+    /// the app's own pick.
+    pub(crate) fn app_launch_language(
+        &self,
+        settings: &superba_core::Settings,
+    ) -> superba_core::LaunchLanguage {
+        settings
+            .app_language
+            .for_launch(self.stats_locale(settings))
+    }
+
     /// Remember the UI language; when it changes the language of the line a
     /// configured router writes (the line is on with the default template),
     /// push the newly resolved template (a reload, never a Codex restart).

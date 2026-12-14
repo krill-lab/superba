@@ -290,6 +290,50 @@ pub struct LaunchOptions {
     /// still decides whether a prediction runs.
     #[serde(default)]
     pub predictions: bool,
+    /// The app's display language with an API-key sign-in: the same script
+    /// turns the app's translations on and, while the app's own language
+    /// setting is on auto-detect, shows the chosen one (needs CDP; see
+    /// `superba_appctl::speedmenu::plan`).
+    #[serde(default, skip_serializing_if = "LaunchLanguage::is_unchanged")]
+    pub language: LaunchLanguage,
+    /// With an API-key sign-in, the same script reads the app's browser and
+    /// Computer Use flags as on while its feature-flag service has sent no
+    /// values (needs CDP; see `superba_appctl::speedmenu::plan`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub features: bool,
+}
+
+/// The app's display language a launch asks for
+/// ([`LaunchOptions::language`], from [`crate::AppLanguage::for_launch`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaunchLanguage {
+    /// Superba leaves the language to the app.
+    #[default]
+    Unchanged,
+    /// The app's translations on; the app picks the language (its own
+    /// setting, else the system's).
+    Detect,
+    /// The app's translations on; this language unless the app's own setting
+    /// names one.
+    Locale(crate::Locale),
+}
+
+impl LaunchLanguage {
+    /// `true` for [`LaunchLanguage::Unchanged`].
+    pub fn is_unchanged(&self) -> bool {
+        *self == LaunchLanguage::Unchanged
+    }
+
+    /// The BCP 47 tag the app's locale files use for the chosen language
+    /// (`zh-CN`, `en-US`), if one is chosen.
+    pub fn app_locale(self) -> Option<&'static str> {
+        match self {
+            LaunchLanguage::Locale(crate::Locale::ZhCn) => Some("zh-CN"),
+            LaunchLanguage::Locale(crate::Locale::En) => Some("en-US"),
+            LaunchLanguage::Unchanged | LaunchLanguage::Detect => None,
+        }
+    }
 }
 
 /// Result of probing the restart bridge.

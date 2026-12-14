@@ -1650,6 +1650,8 @@ impl Run<'_> {
             ready_timeout_ms: 0,
             speed_menu: self.pc.app_speed_menu,
             predictions: self.pc.app_predictions,
+            language: self.pc.app_language,
+            features: self.pc.app_features,
         };
         // The app's Codex: a pin plan's new pin (not when reopening after a
         // cancel), else the configured one.

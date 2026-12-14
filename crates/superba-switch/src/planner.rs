@@ -59,6 +59,13 @@ pub(crate) struct PlanContext {
     /// Launch the app with forced composer predictions
     /// ([`superba_core::Settings::app_predictions`]).
     pub app_predictions: bool,
+    /// The app's language a launch asks for
+    /// ([`superba_core::Settings::app_language`], resolved by
+    /// [`Switcher::app_launch_language`]).
+    pub app_language: superba_core::LaunchLanguage,
+    /// Launch the app with its browser and Computer Use flags filled in
+    /// ([`superba_core::Settings::app_features`]).
+    pub app_features: bool,
     pub restart_app: bool,
     pub rollback_migration: Option<String>,
     pub rollback_remote: Option<TargetId>,
@@ -132,6 +139,8 @@ impl PlanContext {
             safe_mode,
             app_speed_menu: false,
             app_predictions: false,
+            app_language: superba_core::LaunchLanguage::Unchanged,
+            app_features: false,
             restart_app: false,
             rollback_migration: None,
             rollback_remote: None,
@@ -1337,6 +1346,8 @@ impl Switcher {
                 safe_mode: set.settings.safe_mode,
                 app_speed_menu: set.settings.app_speed_menu,
                 app_predictions: set.settings.app_predictions,
+                app_language: self.app_launch_language(&set.settings),
+                app_features: set.settings.app_features,
                 restart_app: dest.restart_app,
                 rollback_migration: dest.rollback_migration,
                 rollback_remote: dest.rollback_remote,

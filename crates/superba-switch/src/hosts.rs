@@ -920,6 +920,8 @@ impl Switcher {
         let mut pc = crate::planner::PlanContext::bare(home, set.settings.safe_mode);
         pc.app_speed_menu = set.settings.app_speed_menu;
         pc.app_predictions = set.settings.app_predictions;
+        pc.app_language = self.app_launch_language(&set.settings);
+        pc.app_features = set.settings.app_features;
         pc.session = session;
         pc.hosts = vec![host];
         pc.host_sync = record.map(|r| (target_id, r));

@@ -645,6 +645,76 @@ fn the_app_speed_menu_is_on_unless_turned_off() {
 }
 
 #[test]
+fn the_app_language_is_auto_and_the_features_on_unless_changed() {
+    use superba_core::{AppLanguage, LaunchLanguage, Locale};
+    let default = serde_json::to_value(Settings::default()).unwrap();
+    assert!(default.get("app_language").is_none());
+    assert!(default.get("app_features").is_none());
+    let old: Settings = serde_json::from_value(json!({"countdown_secs": 3})).unwrap();
+    assert_eq!(old.app_language, AppLanguage::Auto);
+    assert!(old.app_features);
+    for (choice, code) in [
+        (AppLanguage::ZhCn, "zh-CN"),
+        (AppLanguage::En, "en"),
+        (AppLanguage::App, "app"),
+    ] {
+        let set = Settings {
+            app_language: choice,
+            app_features: false,
+            ..Settings::default()
+        };
+        let value = serde_json::to_value(&set).unwrap();
+        assert_eq!(value["app_language"], code);
+        assert_eq!(value["app_features"], false);
+        assert_eq!(serde_json::from_value::<Settings>(value).unwrap(), set);
+        assert_eq!(choice.code(), code);
+        assert_eq!(AppLanguage::parse(code), Some(choice));
+    }
+    assert_eq!(AppLanguage::parse(" ZH_cn "), Some(AppLanguage::ZhCn));
+    assert_eq!(AppLanguage::parse("zh"), Some(AppLanguage::ZhCn));
+    assert_eq!(AppLanguage::parse("AUTO"), Some(AppLanguage::Auto));
+    assert_eq!(AppLanguage::parse("ja"), None);
+    // What a launch asks for, with Superba's own language.
+    assert_eq!(
+        AppLanguage::Auto.for_launch(Locale::ZhCn),
+        LaunchLanguage::Locale(Locale::ZhCn)
+    );
+    assert_eq!(
+        AppLanguage::Auto.for_launch(Locale::En),
+        LaunchLanguage::Detect
+    );
+    assert_eq!(
+        AppLanguage::En.for_launch(Locale::ZhCn),
+        LaunchLanguage::Locale(Locale::En)
+    );
+    assert_eq!(
+        AppLanguage::App.for_launch(Locale::ZhCn),
+        LaunchLanguage::Unchanged
+    );
+    assert_eq!(
+        LaunchLanguage::Locale(Locale::ZhCn).app_locale(),
+        Some("zh-CN")
+    );
+    assert_eq!(
+        LaunchLanguage::Locale(Locale::En).app_locale(),
+        Some("en-US")
+    );
+    assert_eq!(LaunchLanguage::Detect.app_locale(), None);
+    // Launch options of an older peer have neither.
+    let launch: superba_core::LaunchOptions = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(launch.language, LaunchLanguage::Unchanged);
+    assert!(!launch.features);
+    let value = serde_json::to_value(superba_core::LaunchOptions {
+        language: LaunchLanguage::Locale(Locale::ZhCn),
+        features: true,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(value["language"], json!({"locale": "zh-CN"}));
+    assert_eq!(value["features"], true);
+}
+
+#[test]
 fn empty_settings_deserialize_to_defaults_and_partial_settings_preserve_other_defaults() {
     let settings: Settings = serde_json::from_str("{}").unwrap();
     // A file without the bug 137 marker has not been migrated yet, while a new

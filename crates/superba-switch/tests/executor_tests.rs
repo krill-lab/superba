@@ -776,6 +776,17 @@ async fn full_restart_quits_writes_and_relaunches_through_superba() {
     let launch = w.app.launches.lock().unwrap()[0].clone();
     assert_eq!(launch.cdp, superba_core::CdpMode::Auto);
     assert!(launch.predictions, "the setting is on by default");
+    assert!(launch.features, "the setting is on by default");
+    // Auto: the app shows Chinese when Superba runs in Chinese, else it picks.
+    assert!(
+        matches!(
+            launch.language,
+            superba_core::LaunchLanguage::Detect
+                | superba_core::LaunchLanguage::Locale(superba_core::Locale::ZhCn)
+        ),
+        "{:?}",
+        launch.language
+    );
     assert_eq!(
         ev.phases(),
         vec![

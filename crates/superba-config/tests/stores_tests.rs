@@ -113,6 +113,8 @@ fn user_set() -> ProfileSet {
         open_app_on_start: true,
         app_speed_menu: false,
         app_predictions: false,
+        app_language: superba_core::AppLanguage::ZhCn,
+        app_features: false,
         notify: Default::default(),
         analytics_preset_dropped: true,
         analytics_reapply: None,

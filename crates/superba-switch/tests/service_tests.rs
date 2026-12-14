@@ -318,6 +318,44 @@ async fn open_app_launches_with_cdp_and_the_auth_address() {
     sw.open_app().await.unwrap();
     let launch = w.app.launches.lock().unwrap().last().cloned().unwrap();
     assert!(!launch.predictions);
+    // The features are on by default; the language follows Superba's own
+    // (Chinese: shown in Chinese; English: the app picks), or the setting.
+    use superba_core::{AppLanguage, LaunchLanguage, Locale};
+    for (choice, ui, want) in [
+        (
+            AppLanguage::Auto,
+            Locale::ZhCn,
+            LaunchLanguage::Locale(Locale::ZhCn),
+        ),
+        (AppLanguage::Auto, Locale::En, LaunchLanguage::Detect),
+        (
+            AppLanguage::ZhCn,
+            Locale::En,
+            LaunchLanguage::Locale(Locale::ZhCn),
+        ),
+        (
+            AppLanguage::En,
+            Locale::ZhCn,
+            LaunchLanguage::Locale(Locale::En),
+        ),
+        (AppLanguage::App, Locale::ZhCn, LaunchLanguage::Unchanged),
+    ] {
+        w.set_session(None);
+        {
+            let settings = &mut w.profiles.set.lock().unwrap().settings;
+            settings.app_language = choice;
+            settings.locale = Some(ui);
+        }
+        sw.open_app().await.unwrap();
+        let launch = w.app.launches.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(launch.language, want, "{choice:?} with {ui:?}");
+        assert!(launch.features);
+    }
+    w.set_session(None);
+    w.profiles.set.lock().unwrap().settings.app_features = false;
+    sw.open_app().await.unwrap();
+    let launch = w.app.launches.lock().unwrap().last().cloned().unwrap();
+    assert!(!launch.features);
     // Safe mode disables CDP.
     w.set_session(None);
     w.config.state.lock().unwrap().active = Some(ActiveState {

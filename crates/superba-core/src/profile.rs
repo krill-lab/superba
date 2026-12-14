@@ -376,6 +376,26 @@ pub struct Settings {
     /// sign-in (mixed login in router mode included). On by default.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub app_predictions: bool,
+    /// ChatGPT's display language with an API key. The app shows its
+    /// translations only when its feature-flag service (Statsig, unreachable
+    /// on many networks in mainland China) turns them on. When Superba starts
+    /// the app (debugging port, so not in safe mode) with an API-key sign-in,
+    /// the window turns them on anyway. While the app's own "App language"
+    /// setting is on auto-detect, it then shows this language. Auto by
+    /// default.
+    #[serde(default, skip_serializing_if = "AppLanguage::is_auto")]
+    pub app_language: AppLanguage,
+    /// Bring back the app's browser features when its feature-flag service
+    /// sends nothing. These are browser use in the in-app browser (the
+    /// Browser plugin), Chrome control, Computer Use (macOS and Windows) and
+    /// the reasoning-level settings; without them the app also installs none
+    /// of its bundled plugins. The app gives them to API-key sign-ins when
+    /// the service is reachable. When Superba starts the
+    /// app (debugging port, so not in safe mode) with an API-key sign-in, the
+    /// window reads those flags as on, but only while the service has sent no
+    /// values. A value it sends always stands. On by default.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub app_features: bool,
     /// Notifications to a phone or chat (GH#12). Off by default; secrets of the
     /// channels live in the key store.
     #[serde(skip_serializing_if = "crate::NotifySettings::is_default")]
@@ -503,12 +523,86 @@ impl Default for Settings {
             open_app_on_start: false,
             app_speed_menu: true,
             app_predictions: true,
+            app_language: AppLanguage::Auto,
+            app_features: true,
             notify: crate::NotifySettings::default(),
             analytics_preset_dropped: true,
             analytics_reapply: None,
             pat_migration: None,
             features_preset_dropped: true,
             features_cleanup: Vec::new(),
+        }
+    }
+}
+
+/// ChatGPT's display language with an API key ([`Settings::app_language`]).
+/// The app's own "App language" setting (Settings > General), when the user
+/// picked a language there, always wins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AppLanguage {
+    /// Simplified Chinese when Superba's own interface is in Chinese, else
+    /// the app's own pick (the system language). Superba-made text in the app
+    /// follows Superba's language as well (the router's stats line).
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// Simplified Chinese.
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    /// English.
+    #[serde(rename = "en")]
+    En,
+    /// Left to the app: Superba does not turn its translations on.
+    #[serde(rename = "app")]
+    App,
+}
+
+impl AppLanguage {
+    /// Every choice, in display order.
+    pub const ALL: [AppLanguage; 4] = [
+        AppLanguage::Auto,
+        AppLanguage::ZhCn,
+        AppLanguage::En,
+        AppLanguage::App,
+    ];
+
+    /// `true` for [`AppLanguage::Auto`] (the default, not written).
+    pub fn is_auto(&self) -> bool {
+        *self == AppLanguage::Auto
+    }
+
+    /// The name used in the settings file and by `spb app language`.
+    pub fn code(self) -> &'static str {
+        match self {
+            AppLanguage::Auto => "auto",
+            AppLanguage::ZhCn => "zh-CN",
+            AppLanguage::En => "en",
+            AppLanguage::App => "app",
+        }
+    }
+
+    /// Parse [`Self::code`] (case-insensitive; `zh` and `zh_CN` too).
+    pub fn parse(s: &str) -> Option<AppLanguage> {
+        match s.trim().to_ascii_lowercase().replace('_', "-").as_str() {
+            "auto" => Some(AppLanguage::Auto),
+            "zh-cn" | "zh" => Some(AppLanguage::ZhCn),
+            "en" => Some(AppLanguage::En),
+            "app" => Some(AppLanguage::App),
+            _ => None,
+        }
+    }
+
+    /// What a launch asks the window for, with Superba's own interface
+    /// language `superba` (for [`AppLanguage::Auto`]).
+    pub fn for_launch(self, superba: Locale) -> crate::LaunchLanguage {
+        match self {
+            AppLanguage::Auto if superba == Locale::ZhCn => {
+                crate::LaunchLanguage::Locale(Locale::ZhCn)
+            }
+            AppLanguage::Auto => crate::LaunchLanguage::Detect,
+            AppLanguage::ZhCn => crate::LaunchLanguage::Locale(Locale::ZhCn),
+            AppLanguage::En => crate::LaunchLanguage::Locale(Locale::En),
+            AppLanguage::App => crate::LaunchLanguage::Unchanged,
         }
     }
 }

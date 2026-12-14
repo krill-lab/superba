@@ -508,6 +508,8 @@ impl Switcher {
                 env_remove,
                 speed_menu: set.settings.app_speed_menu,
                 predictions: set.settings.app_predictions,
+                language: self.app_launch_language(&set.settings),
+                features: set.settings.app_features,
                 ..LaunchOptions::default()
             })
             .await;
