@@ -10,9 +10,9 @@
 //! Superba changes nothing on disk. When it launches the app it attaches to
 //! the window over the loopback debugging port before the first document runs
 //! ([`attach`]) and registers a document-start script ([`document_script`]).
-//! That script swaps four module factories of the renderer bundle for copies
-//! whose speed-tier checks also accept the local host signed in with an API
-//! key ([`plan`]). Which factories, and the copies, are computed once per app
+//! That script swaps the module factories of the renderer bundle that hold
+//! the speed-tier checks for copies whose checks also accept the local host
+//! signed in with an API key ([`plan`]). Which factories, and the copies, are computed once per app
 //! build from its `app.asar` and cached ([`cached_plan`]).
 //!
 //! When anything does not match (a new app build changed the checks, a module

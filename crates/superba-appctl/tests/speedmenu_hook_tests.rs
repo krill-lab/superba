@@ -542,3 +542,206 @@ fn other_sign_ins_and_settings_keep_the_apps_flags_and_language() {
     assert_eq!(v["adapter"], json!(null), "{v}");
     assert_eq!(v["after"], json!([false, null]), "{v}");
 }
+
+/// Modules of the 26.1212 renderer as they ship (`tests/fixtures/`).
+macro_rules! r1212 {
+    ($file:literal) => {
+        include_str!(concat!("fixtures/renderer-26.1212/", $file)).trim_end()
+    };
+}
+
+/// The patched 26.1212 modules in a stubbed window: the runtime assigns the
+/// shipped factories to its table (`table[id] = factory`), as the entry
+/// chunk does, and runs them with stubbed imports. `mode` is the sign-in
+/// method of every host. The composer hook (`ipV4.B`), the speed
+/// remembered per model (`laKk.r`) and the start-up that stores the app
+/// services (`ay3C.K`) report what they gave.
+const HARNESS_1212: &str = r#"
+import fs from "node:fs";
+const [mode, file, shippedFile] = process.argv.slice(2);
+globalThis.location = { href: "app://-/index.html", origin: "app://-" };
+globalThis.window = globalThis;
+const posted = [];
+globalThis.postMessage = (m) => { posted.push(m.type); };
+(0, eval)(fs.readFileSync(file, "utf8"));
+const hook = globalThis.__superbaSpeedMenu;
+const shipped = (0, eval)("({" + fs.readFileSync(shippedFile, "utf8") + "})");
+const table = {};
+for (const id of Object.keys(shipped)) table[id] = shipped[id];
+const signIn = { local: mode, "remote-ssh-config:box": mode };
+const requirements = { fast: true, ultrafast: false };
+const sentinel = Symbol.for("react.memo_cache_sentinel");
+const filtered = [];
+let stored = null;
+const appServices = {
+  cumberbatch: { isEnabledByRemoteConfig: async () => false, requestUserMessagePrediction: async () => null },
+  lsp: { configuredLanguageIds: async () => [] },
+};
+const stubs = {
+  k0sT: { c: (n) => new Array(n).fill(sentinel) },
+  fo2r: { y: () => "local", _: () => ({ data: requirements, isPending: false, isLoadingError: false, error: null, refetch() {} }) },
+  eWgO: { W: (x) => x, D: (model, tier) => tier, u: (tier, req) => req?.[tier] === true },
+  Biv6: { D: "default-host" },
+  h6fL: { t: (host) => ({ authMethod: signIn[host] ?? null, isLoading: false }) },
+  B81s: { b: "requirements" },
+  Wuyk: { k: () => false },
+  RqCy: { T: (scope, family) => ({ family }) },
+  N2rm: { i: "local" },
+  V40u: { K: () => null },
+  w0gB: { b: "account", B: () => null },
+  CWeU: { t: "t", h: "h", E: "E" },
+  OWtl: { u: "scope" },
+  kpIY: { T: () => ({}), E() {} },
+  l2g8: { x: (v) => v },
+  ZG9f: { a: () => ({ telemetry: Promise.resolve(null), onRpcBroken() {}, services: Promise.resolve(appServices) }) },
+  oDTV: { M: (s, family) => { filtered.push(family); return s; } },
+  x0tJ: { V() {} },
+  GaA7: { setAppHost() {}, setAppServices(s) { stored = s; } },
+};
+const cache = {};
+const req = (id) => {
+  if (cache[id]) return cache[id].exports;
+  if (!Object.prototype.hasOwnProperty.call(table, id)) return stubs[id] ?? {};
+  const module = (cache[id] = { id, exports: {} });
+  table[id].call(module.exports, module, module.exports, req);
+  return module.exports;
+};
+req.d = (exports, getters, values) => {
+  for (const [k, g] of Object.entries(getters ?? {})) Object.defineProperty(exports, k, { get: g, enumerable: true });
+  for (const [k, v] of Object.entries(values ?? {})) Object.defineProperty(exports, k, { value: v, enumerable: true });
+};
+req.r = () => {};
+const families = new Map();
+const scope = {
+  get(token, arg) {
+    if (token?.family) {
+      const key = JSON.stringify(arg);
+      if (!families.has(key)) families.set(key, token.family(arg));
+      return families.get(key);
+    }
+    return token === "requirements" ? { isLoading: false, data: requirements } : null;
+  },
+  query: { getOrFetch: async () => requirements },
+};
+const out = { swapped: Object.keys(shipped).filter((id) => table[id] !== shipped[id]), access: {}, speed: {} };
+for (const host of Object.keys(signIn)) {
+  out.access[host] = req("ipV4").B({ hostId: host }).serviceTierAccess;
+  const auth = { authMethod: signIn[host], isLoading: false, userId: "u1" };
+  out.speed[host] = req("laKk").r(scope, auth, host, null, { model: "gpt-x" }, { get: () => "fast" })?.tier ?? null;
+}
+await req("ay3C").K();
+out.services = {
+  swapped: stored !== appServices,
+  predictions: await stored.cumberbatch.isEnabledByRemoteConfig(),
+  sameLsp: stored.lsp === appServices.lsp,
+  filtered,
+  posted,
+};
+out.state = { patched: hook.state.patched, mismatched: hook.state.mismatched, predictions: hook.state.predictions.services };
+console.log(JSON.stringify(out));
+process.exit(0);
+"#;
+
+/// The script of a 26.1212 renderer planned from its modules (the speed
+/// menu and predictions), and the shipped factories the harness registers.
+fn script_1212() -> (String, String) {
+    use superba_appctl::speedmenu::plan::{GateKind, plan_from_chunks};
+    let chunk = |modules: &[&str]| {
+        format!(
+            "export const __rspack_esm_ids=[1];export const __webpack_modules__={{{}}};",
+            modules.join(",")
+        )
+    };
+    let main = chunk(&[r1212!("IVI3.cut.js"), r1212!("x2vX.cut.js")]);
+    let composer = chunk(&[r1212!("ipV4.js"), r1212!("laKk.js")]);
+    let start = chunk(&[r1212!("ay3C.js"), r1212!("G4w3.js")]);
+    let plan = plan_from_chunks([
+        ("webview/assets/async/785732.js", main.as_str()),
+        ("webview/assets/async/4635.js", composer.as_str()),
+        ("webview/assets/async/566582.js", start.as_str()),
+    ])
+    .unwrap();
+    for gate in [
+        GateKind::UiAccess,
+        GateKind::ModelSpeed,
+        GateKind::PredictionServices,
+    ] {
+        assert!(plan.patches(gate), "{gate:?}: {:?}", plan.skipped);
+    }
+    let sets = PatchSets::for_launch(true, true, false);
+    let shipped = [r1212!("ipV4.js"), r1212!("laKk.js"), r1212!("ay3C.js")].join(",");
+    (document_script(&plan, sets), shipped)
+}
+
+fn run_1212(dir: &Path, mode: &str) -> Value {
+    let (script, shipped) = script_1212();
+    let harness = dir.join("harness-1212.mjs");
+    std::fs::write(&harness, HARNESS_1212).unwrap();
+    let file = dir.join("hook.js");
+    std::fs::write(&file, script).unwrap();
+    let modules = dir.join("shipped.js");
+    std::fs::write(&modules, shipped).unwrap();
+    let out = Command::new("node")
+        .arg(&harness)
+        .arg(mode)
+        .arg(&file)
+        .arg(&modules)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{mode}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{mode}: {e}: {}", String::from_utf8_lossy(&out.stdout)))
+}
+
+#[test]
+fn the_1212_modules_run_patched() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    const LOCAL: &str = "local";
+    const REMOTE: &str = "remote-ssh-config:box";
+    for mode in ["apikey", "apiKey", "chatgpt"] {
+        let v = run_1212(dir.path(), mode);
+        // Every shipped factory was swapped for its patched copy.
+        assert_eq!(v["swapped"], json!(["ipV4", "laKk", "ay3C"]), "{mode}: {v}");
+        assert_eq!(
+            v["state"]["patched"],
+            json!({"ipV4": 1, "laKk": 1, "ay3C": 1}),
+            "{mode}: {v}"
+        );
+        assert_eq!(v["state"]["mismatched"], json!({}), "{mode}: {v}");
+        // The speed menu and the speed remembered for a model: the local
+        // host with an API key like a ChatGPT sign-in.
+        assert_eq!(
+            v["access"][LOCAL],
+            json!({"fast": true, "ultrafast": false}),
+            "{mode}: {v}"
+        );
+        assert_eq!(v["speed"][LOCAL], json!("fast"), "{mode}: {v}");
+        // The services the start-up stored: the app's, after its filter, with
+        // Superba's prediction service in front of `cumberbatch` only.
+        assert_eq!(
+            v["services"],
+            json!({"swapped": true, "predictions": true, "sameLsp": true, "filtered": ["public"], "posted": ["connect-app-host"]}),
+            "{mode}: {v}"
+        );
+        assert_eq!(v["state"]["predictions"], json!(1), "{mode}: {v}");
+    }
+    // A remote host keeps the app's own answer for an API key.
+    let v = run_1212(dir.path(), "apikey");
+    assert_eq!(v["access"][REMOTE], json!(null), "{v}");
+    assert_eq!(v["speed"][REMOTE], json!(null), "{v}");
+    let v = run_1212(dir.path(), "chatgpt");
+    assert_eq!(
+        v["access"][REMOTE],
+        json!({"fast": true, "ultrafast": false}),
+        "{v}"
+    );
+    assert_eq!(v["speed"][REMOTE], json!("fast"), "{v}");
+}

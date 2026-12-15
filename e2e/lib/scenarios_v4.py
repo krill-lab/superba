@@ -38,7 +38,7 @@ COMPOSER_JS = f"(() => {{ const e = {EDITOR}; return e ? e.innerText : null; }})
 FOCUS_JS = (f"(() => {{ const e = {EDITOR}; if (!e) return false; e.focus();"
             " return document.activeElement === e || e.contains(document.activeElement); })()")
 STATE_JS = "JSON.stringify(globalThis.__superbaSpeedMenu?.state ?? null)"
-# Prediction modules whose ids stay from app 26.1103 to 26.1209 (speedmenu plan
+# Prediction modules whose ids stay from app 26.1103 to 26.1212 (speedmenu plan
 # tests); the services swap is in the window's start-up module, whose id
 # changes, so it is checked by its count in the page state.
 PREDICTION_MODULES = ("dlg1", "x2vX")

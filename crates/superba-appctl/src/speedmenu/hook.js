@@ -15,9 +15,10 @@
 // matching patched copy instead, as an own accessor that keeps a patched copy
 // when another chunk registers the same module again. Anything else is stored
 // unchanged, as a plain assignment would. The patched copies differ from the
-// originals only in calling `allow` below at the four speed-tier checks, and
-// `gate` for predictions, `services` and `client` for the features that
-// use the desktop services and app-server request client (predictions, the
+// originals only in calling `allow` below at the speed-tier checks (the four
+// of the speed menu, and the speed remembered per model from app 26.1212 on),
+// `gate` for predictions, `services` and `client` for the features that use
+// the desktop services and app-server request client (predictions, the
 // durable guard), `i18n` and `locale` in the provider of the app's messages
 // and `statsig` where the app creates its Statsig client.
 (() => {

@@ -17,24 +17,29 @@
 //! assigned, so they cannot be swapped, and a gate in one of them is not
 //! patched (app 26.1209 moved the module of `setAppServices` there).
 //!
-//! The gates (verified on app 26.1106 to 26.1209) all compare the
+//! The gates (verified on app 26.1106 to 26.1212) all compare the
 //! sign-in method with a fixed list (`chatgpt`, `personalAccessToken`,
 //! `amazonBedrock`), so an API-key sign-in never gets the speed tier:
 //!
 //! | Gate | What it decides |
 //! |---|---|
-//! | [`GateKind::UiAccess`] | the composer hook that yields `serviceTierAccess` (the speed menu) |
+//! | [`GateKind::UiAccess`] | the composer hook that yields `serviceTierAccess` (the speed menu, and the Speed row in Settings > General since 26.1212); from 26.1212 on the check is a function of the hook's module, called once per sign-in method |
 //! | [`GateKind::Requirements`] | reading the service-tier requirements for a host |
 //! | [`GateKind::QueueDefault`] | `readServiceTier`: whether the configured tier applies to a turn (26.1120 adds the thread's model provider as an argument) |
 //! | [`GateKind::QueueExplicit`] | whether the tier chosen in the composer is sent with a turn |
+//! | [`GateKind::ModelSpeed`] | (26.1212 and later) whether a model's last speed comes back when the composer switches to it; patched with the four where the build has it |
+//!
+//! From 26.1212 on the bundle calls the exports of its own modules as
+//! `m.f(...)`, no longer `(0,m.f)(...)` (calls into CommonJS packages such
+//! as React keep that form), so the rules accept both ([`CALLEE`]).
 //!
 //! Each patch keeps the original condition and adds `|| allow(host, method)`,
 //! a call into the page policy Superba installs (local host and API-key
 //! sign-in only, see `hook.js`). The Copilot checks in front of the queue
 //! gates stay as they are. Each gate must match in exactly one module, and
-//! the four go together: when one is missing none is patched.
+//! the first four go together: when one is missing none is patched.
 //!
-//! Composer predictions ("cumberbatch", verified on app 26.1103 to 26.1209:
+//! Composer predictions ("cumberbatch", verified on app 26.1103 to 26.1212:
 //! after an assistant reply the composer suggests the next message, Tab
 //! accepts it) are behind the Statsig gate [`PREDICTION_GATE`] (a hashed
 //! name) in the renderer, then behind the app's main process, which asks
@@ -48,8 +53,11 @@
 //! PredictionSettings`], [`GateKind::PredictionLive`], [`GateKind::
 //! PredictionComposer`]) is patched on its own when it matches in exactly one
 //! module, as `(check||gate(id))`; the service swap where the window's
-//! start-up code stores `appServices` ([`GateKind::PredictionServices`]) and
-//! the client's registration ([`GateKind::PredictionClient`]) only together.
+//! start-up code stores `appServices` ([`GateKind::PredictionServices`]; from
+//! 26.1212 on in a module of its own, the services filtered to the main
+//! process's RPC version: `setAppServices(r.M(await t.services,"public"))`)
+//! and the client's registration ([`GateKind::PredictionClient`]) only
+//! together.
 //! The cloud-task variant of the gate (predictions computed by chatgpt.com for
 //! cloud threads) is left alone.
 //!
@@ -109,7 +117,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 6;
+pub const PLAN_VERSION: u32 = 7;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -121,8 +129,10 @@ const CHUNK_ANCHORS: &[&str] = &[
     "personalAccessToken",
     "writeServiceTier",
     "submissionOptions",
+    MODEL_SPEED_ANCHOR,
     PREDICTION_GATE_ARG,
     SERVICES_ANCHOR,
+    SERVICES_HOST_ANCHOR,
     CLIENT_ANCHOR,
     LANGUAGES_ANCHOR,
     TRANSLATIONS_ANCHOR,
@@ -165,10 +175,18 @@ const LANGUAGES_ANCHOR: &str = "\"lsp-configured-languages\"";
 
 /// Where the window's start-up code stores the app's services (`appServices`,
 /// a proxy of the main process's services): `(0,m.setAppServices)(await
-/// m.appHost.services)`, the only call (app 26.1111 to 26.1209). The setter's
-/// own module is in the entry chunk since app 26.1209, where it cannot be
-/// swapped.
+/// m.appHost.services)`, the only call (app 26.1111 to 26.1209; 26.1212:
+/// [`SERVICES_HOST_ANCHOR`]). The setter's own module is in the entry chunk
+/// since app 26.1209, where it cannot be swapped.
 const SERVICES_ANCHOR: &str = ".setAppServices)(await ";
+
+/// The same call in app 26.1212 and later, written without `(0,...)`:
+/// `l.setAppServices(r.M(await t.services,"public"))`.
+const SERVICES_HOST_ANCHOR: &str = ".setAppServices(";
+
+/// Where the speed remembered for a model is dropped for other sign-ins
+/// (app 26.1212, see [`GateKind::ModelSpeed`]).
+const MODEL_SPEED_ANCHOR: &str = "return{tier:null,owner:";
 
 /// The end of the renderer's app-server request client constructor.
 const CLIENT_ANCHOR: &str = ",this.getRequestRejection=";
@@ -212,6 +230,10 @@ pub enum GateKind {
     QueueDefault,
     /// The tier chosen in the composer for a turn.
     QueueExplicit,
+    /// The speed remembered per model, restored when the composer switches
+    /// models (app 26.1212 and later; patched with the four above where the
+    /// build has it).
+    ModelSpeed,
     /// The "Show predictions" row in Settings > General.
     PredictionSettings,
     /// The prediction requested after each finished local turn (two checks in
@@ -341,11 +363,12 @@ impl GateKind {
     ];
 
     /// Every gate, in the order reasons are reported.
-    pub const ALL: [GateKind; 11] = [
+    pub const ALL: [GateKind; 12] = [
         GateKind::UiAccess,
         GateKind::Requirements,
         GateKind::QueueDefault,
         GateKind::QueueExplicit,
+        GateKind::ModelSpeed,
         GateKind::PredictionSettings,
         GateKind::PredictionLive,
         GateKind::PredictionComposer,
@@ -370,7 +393,8 @@ impl GateKind {
             GateKind::UiAccess
             | GateKind::Requirements
             | GateKind::QueueDefault
-            | GateKind::QueueExplicit => PatchSet::SpeedMenu,
+            | GateKind::QueueExplicit
+            | GateKind::ModelSpeed => PatchSet::SpeedMenu,
             GateKind::PredictionSettings
             | GateKind::PredictionLive
             | GateKind::PredictionComposer
@@ -442,11 +466,6 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// The set of a module (all its gates are in one).
-    fn module_set(m: &PatchedModule) -> Option<PatchSet> {
-        m.gates.first().map(|g| g.set())
-    }
-
     /// Whether the durable guard runs with `sets`: the launch wants it and
     /// this renderer has the loop.
     pub fn durable_guard(&self, sets: PatchSets) -> bool {
@@ -504,8 +523,9 @@ impl Plan {
         })
     }
 
-    /// The modules whose patching means the window is ready: the speed menu's
-    /// (loaded at start), else the live prediction check's, else all.
+    /// The modules whose patching means the window is ready: those of the
+    /// four speed-menu gates (loaded at start; not the speed remembered per
+    /// model), else the live prediction check's, else all.
     pub fn settle_ids(&self) -> Vec<String> {
         let ids = |pred: &dyn Fn(&PatchedModule) -> bool| -> Vec<String> {
             let mut v: Vec<String> = self
@@ -517,7 +537,7 @@ impl Plan {
             v.dedup();
             v
         };
-        let speed = ids(&|m| Self::module_set(m) == Some(PatchSet::SpeedMenu));
+        let speed = ids(&|m| m.gates.iter().any(|g| GateKind::SPEED_MENU.contains(g)));
         if !speed.is_empty() {
             return speed;
         }
@@ -676,8 +696,25 @@ pub fn chunk_factories(text: &str) -> Option<Vec<Factory<'_>>> {
 /// An identifier in minified output.
 const ID: &str = r"[A-Za-z_$][A-Za-z0-9_$]*";
 
+/// A call's callee that is a module export: `(0,m.f)` up to app 26.1209,
+/// `m.f` from 26.1212 on (the bundler stopped wrapping calls of the
+/// renderer's own modules; calls into CommonJS packages keep `(0,m.f)`).
+const CALLEE: &str = r"(?:\(0,[A-Za-z_$][A-Za-z0-9_$]*\.[A-Za-z_$][A-Za-z0-9_$]*\)|[A-Za-z_$][A-Za-z0-9_$]*\.[A-Za-z_$][A-Za-z0-9_$]*)";
+
+/// What may precede a gate that starts with [`CALLEE`]: not part of an
+/// identifier or a member expression, so `m.f(...)` is never matched inside
+/// `x.m.f(...)`.
+const BEFORE_CALLEE: &str = r"[^A-Za-z0-9_$.]";
+
+/// `pattern` with `CALLEE`, `NOTMEMBER` and `ID` expanded.
 fn re(pattern: &str) -> Regex {
-    Regex::new(&pattern.replace("ID", ID)).expect("valid gate pattern")
+    Regex::new(
+        &pattern
+            .replace("CALLEE", CALLEE)
+            .replace("NOTMEMBER", BEFORE_CALLEE)
+            .replace("ID", ID),
+    )
+    .expect("valid gate pattern")
 }
 
 /// A rule: where to look (`anchor` with a window around it), what to match and
@@ -699,6 +736,49 @@ static UI_ACCESS: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
         r#"(?P<gate>(?P<p>ID)\?\.authMethod==="chatgpt"\|\|ID\?\.authMethod==="personalAccessToken"(?:\|\|ID\?\.authMethod==="[A-Za-z]\w*")*),"#,
         r#"(?P<m>ID)=(?P<p2>ID)\?\.authMethod\?\?null[;,][^{}]{0,300}?\{authMethod:(?P<m2>ID),hostId:(?P<h>ID)\}"#,
+    ))
+});
+
+/// The composer hook of app 26.1212: the sign-in check is a function of its
+/// module (`function s(e){return"chatgpt"===e||"personalAccessToken"===e||
+/// ...}`, see [`UI_ACCESS_CHECK`]), called once per sign-in method and
+/// memoized (`m[0]!==y?(l=s(y),m[0]=y,m[1]=l):l=m[1]`). The `gate` capture is
+/// where the hook takes that value (`E=l`), the host is the hook's own
+/// (`h=e?.hostId??p`).
+static UI_ACCESS_MEMO: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"(?P<h>ID)=ID\?\.hostId\?\?ID,(?P<v>ID)=CALLEE\((?P<h2>ID)\),(?P<y>ID)=(?P<v2>ID)\?\.authMethod;"#,
+        r#"(?P<c>ID)\[\d+\]!==(?P<y2>ID)\?\((?P<l>ID)=(?P<check>ID)\((?P<y3>ID)\),(?P<c2>ID)\[\d+\]=(?P<y4>ID),"#,
+        r#"(?P<c3>ID)\[(?P<slot>\d+)\]=(?P<l2>ID)\):(?P<l3>ID)=(?P<c4>ID)\[(?P<slot2>\d+)\];"#,
+        r#"let (?P<gate>(?P<e>ID)=(?P<l4>ID)),(?P<m>ID)=(?P<v3>ID)\?\.authMethod\?\?null[;,][^{}]{0,300}?\{authMethod:(?P<m2>ID),hostId:(?P<h3>ID)\}"#,
+    ))
+});
+
+/// The sign-in check [`UI_ACCESS_MEMO`] calls: `function s(e){return
+/// "chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e}`.
+static UI_ACCESS_CHECK: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"function (?P<f>ID)\((?P<x>ID)\)\{return(?P<list>"chatgpt"===ID\|\|"personalAccessToken"===ID(?:\|\|"[A-Za-z]\w*"===ID)*)\}"#,
+    )
+});
+
+/// Whether `check` is the sign-in check of [`UI_ACCESS_CHECK`], defined
+/// before `at`.
+fn ui_access_check_before(window: &str, at: usize, check: &str) -> bool {
+    UI_ACCESS_CHECK
+        .captures_iter(&window[..at])
+        .any(|c| &c["f"] == check && all_same_after(&c["list"], "===", &c["x"]))
+}
+
+/// The speed remembered for a model (app 26.1212, `composer-speed-by-model`):
+/// when the composer switches to a model, its last speed comes back only for
+/// the sign-ins of the UI access check (`if(null==f||!d.U(l.authMethod))
+/// return{tier:null,owner:a}`); an API key gets Standard. The host is the
+/// one the requirements are read for next (`{hostId:t,authMethod:...}`).
+static MODEL_SPEED: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"if\(null==ID\|\|!(?P<gate>CALLEE\((?P<a>ID)\.authMethod\))\)return\{tier:null,owner:ID\};"#,
+        r#"let ID=\{hostId:(?P<h>ID),authMethod:(?P<a2>ID)\.authMethod\}"#,
     ))
 });
 
@@ -727,7 +807,7 @@ static QUEUE_EXPLICIT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static PREDICTION_SETTINGS: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"(?P<gate>\(0,ID\.ID\)\("4290031608"\))"#));
+    LazyLock::new(|| re(r#"NOTMEMBER(?P<gate>CALLEE\("4290031608"\))"#));
 
 /// The "Show predictions" row of app 26.1201 and later: an atom that reads
 /// the gate, then the availability query (`cumberbatch-availability`, defined
@@ -740,12 +820,12 @@ static PREDICTION_SETTINGS_ATOM: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static PREDICTION_LIVE: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"(?P<gate>\(0,ID\.ID\)\(ID,"4290031608"\))"#));
+    LazyLock::new(|| re(r#"NOTMEMBER(?P<gate>CALLEE\(ID,"4290031608"\))"#));
 
 static PREDICTION_COMPOSER: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
         r#"\(\{get:(?P<g>ID)\}\)=>(?P<gate>(?P<g2>ID)\(ID\.ID,"4290031608"\))"#,
-        r#"&&\(0,ID\.ID\)\((?P<g3>ID),\(0,ID\.ID\)\(\)\.enabled\)&&null!=ID\.appServices\.cumberbatch\)"#,
+        r#"&&CALLEE\((?P<g3>ID),CALLEE\(\)\.enabled\)&&null!=ID\.appServices\.cumberbatch\)"#,
     ))
 });
 
@@ -753,6 +833,17 @@ static PREDICTION_SERVICES: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
         r#"\(0,(?P<m>ID)\.setAppHost\)\(\(0,ID\.ID\)\(ID\)\),"#,
         r#"\(0,(?P<m2>ID)\.setAppServices\)\((?P<gate>await (?P<m3>ID)\.appHost\.services)\)"#,
+    ))
+});
+
+/// The window's start-up of app 26.1212: `async function(e){let t=a(e);
+/// l.setAppHost(t),l.setAppServices(r.M(await t.services,"public"))}`, the
+/// services first restricted to what the main process's RPC version offers
+/// (the same object, returned); the `gate` capture is the whole argument.
+static PREDICTION_SERVICES_HOST: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"async function\(ID\)\{let (?P<t>ID)=ID\(ID\);(?P<m>ID)\.setAppHost\((?P<t2>ID)\),"#,
+        r#"(?P<m2>ID)\.setAppServices\((?P<gate>CALLEE\(await (?P<t3>ID)\.services,"[a-z]+"\))\)\}"#,
     ))
 });
 
@@ -790,23 +881,23 @@ fn has_languages_loop(text: &str) -> bool {
     })
 }
 
-/// The provider of the app's messages (app 26.1123 to 26.1209): it reads the
+/// The provider of the app's messages (app 26.1123 to 26.1212): it reads the
 /// layer's `enable_i18n` (default off) and picks the language from its
 /// `localeOverride` prop (the app's own setting) first, then the layer's
 /// `locale_source`. The `gate` capture runs from the flag to the check
 /// whether the override is English.
 static TRANSLATIONS: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
-        r#"(?P<layer>ID)=\(0,ID\.ID\)\("72216192"\);(?P<memo>ID)\[0\]!==(?P<layer2>ID)\?\((?P<t>ID)="#,
+        r#"(?P<layer>ID)=CALLEE\("72216192"\);(?P<memo>ID)\[0\]!==(?P<layer2>ID)\?\((?P<t>ID)="#,
         r#"(?P<gate>(?P<flag>(?P<layer3>ID)\?\.get\("enable_i18n",!1\)),(?P<memo2>ID)\[0\]=(?P<layer4>ID),(?P<memo3>ID)\[1\]=(?P<t2>ID)\):(?P<t3>ID)=(?P<memo4>ID)\[1\];"#,
         r#"let (?P<on>ID)=(?P<t4>ID),(?P<src>ID)=(?P<layer5>ID)\?\.get\("locale_source","IDE"\),"#,
         r#"(?P<ide>ID)=(?P<info>ID)\?\.ideLocale,(?P<sys>ID)=(?P<info2>ID)\?\.systemLocale,"#,
-        r#"(?P<eng>ID)=\(0,ID\.ID\)\((?P<ovr>ID)\));(?P<label>ID):\{if\((?P<ovr2>ID)\)\{(?P<n>ID)=(?P<ovr3>ID);break (?P<label2>ID)\}"#,
+        r#"(?P<eng>ID)=CALLEE\((?P<ovr>ID)\));(?P<label>ID):\{if\((?P<ovr2>ID)\)\{(?P<n>ID)=(?P<ovr3>ID);break (?P<label2>ID)\}"#,
     ))
 });
 
 /// The factory the app creates its Statsig client with (app 26.1123 to
-/// 26.1209): `function f(e,t,n,r){return new c.StatsigClient(e,t,n)}`.
+/// 26.1212): `function f(e,t,n,r){return new c.StatsigClient(e,t,n)}`.
 static STATSIG_CLIENT: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
         r#"function (?P<f>ID)\((?P<a>ID),(?P<b>ID),(?P<c>ID),ID\)\{"#,
@@ -820,7 +911,7 @@ static STATSIG_CLIENT: LazyLock<Regex> = LazyLock::new(|| {
 fn translations_context(c: &Captures<'_>, window: &str, at: usize) -> bool {
     let head = &window[at.saturating_sub(700)..at];
     let props = Regex::new(&format!(
-        r"let [^;]*\{{children:{ID},localeOverride:{},initialMessages:{ID}\}}={ID},[^;]*\{{data:{}\}}=\(0,{ID}\.{ID}\)\({ID}\.{ID}\),\z",
+        r"let [^;]*\{{children:{ID},localeOverride:{},initialMessages:{ID}\}}={ID},[^;]*\{{data:{}\}}={CALLEE}\({ID}\.{ID}\),\z",
         regex::escape(&c["ovr"]),
         regex::escape(&c["info"]),
     ))
@@ -873,11 +964,8 @@ fn declared_before(window: &str, at: usize, name: &str) -> bool {
 /// service (`isEnabledByRemoteConfig`).
 fn availability_query_before(window: &str, at: usize, query: &str) -> bool {
     let head = &window[..at];
-    let definition = Regex::new(&format!(
-        r"[,;{{]{}=\(0,{ID}\.{ID}\)\(",
-        regex::escape(query)
-    ))
-    .expect("valid");
+    let definition =
+        Regex::new(&format!(r"[,;{{]{}={CALLEE}\(", regex::escape(query))).expect("valid");
     let Some(def) = definition.find_iter(head).last() else {
         return false;
     };
@@ -913,6 +1001,61 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                     "({}||{})",
                     &c["gate"],
                     allow(&c["h"], &format!("{}?.authMethod", &c["p"]))
+                ))
+            },
+        },
+        Rule {
+            kind: GateKind::UiAccess,
+            anchor: "serviceTierAccess:",
+            before: 2500,
+            after: 0,
+            regex: &UI_ACCESS_MEMO,
+            accept: |c, window, at| {
+                let same = |k: &str, others: &[&str]| others.iter().all(|o| c[k] == c[*o]);
+                same("h", &["h2", "h3"])
+                    && same("v", &["v2", "v3"])
+                    && same("y", &["y2", "y3", "y4"])
+                    && same("l", &["l2", "l3", "l4"])
+                    && same("c", &["c2", "c3", "c4"])
+                    && same("slot", &["slot2"])
+                    && same("m", &["m2"])
+                    && distinct(&[
+                        &c["h"],
+                        &c["v"],
+                        &c["y"],
+                        &c["l"],
+                        &c["e"],
+                        &c["m"],
+                        &c["check"],
+                    ])
+                    && ui_access_check_before(window, at, &c["check"])
+                    && window[at..].contains("serviceTierAccess:")
+            },
+            replace: |c, _, _| {
+                Some(format!(
+                    "{}=({}||{})",
+                    &c["e"],
+                    &c["l"],
+                    allow(&c["h"], &c["y"])
+                ))
+            },
+        },
+        Rule {
+            kind: GateKind::ModelSpeed,
+            anchor: MODEL_SPEED_ANCHOR,
+            before: 600,
+            after: 80,
+            regex: &MODEL_SPEED,
+            accept: |c, window, at| {
+                c["a"] == c["a2"]
+                    && distinct(&[&c["a"], &c["h"]])
+                    && declared_before(window, at, &c["h"])
+            },
+            replace: |c, _, _| {
+                Some(format!(
+                    "({}||{})",
+                    &c["gate"],
+                    allow(&c["h"], &format!("{}.authMethod", &c["a"]))
                 ))
             },
         },
@@ -1050,6 +1193,27 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             },
         },
         Rule {
+            kind: GateKind::PredictionServices,
+            anchor: SERVICES_HOST_ANCHOR,
+            before: 1200,
+            after: 120,
+            regex: &PREDICTION_SERVICES_HOST,
+            accept: |c, window, at| {
+                let m = &c["m"];
+                m == &c["m2"]
+                    && c["t"] == c["t2"]
+                    && c["t"] == c["t3"]
+                    && distinct(&[m, &c["t"]])
+                    && declared_before(window, at, m)
+            },
+            replace: |c, _, _| {
+                Some(format!(
+                    "(s=>globalThis.__superbaSpeedMenu?.services?.(s)??s)({})",
+                    &c["gate"]
+                ))
+            },
+        },
+        Rule {
             kind: GateKind::PredictionClient,
             anchor: CLIENT_ANCHOR,
             before: 900,
@@ -1121,7 +1285,8 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                     && c["b"] == c["b2"]
                     && c["c"] == c["c2"]
                     && distinct(&[&c["a"], &c["b"], &c["c"]])
-                    && head.contains(".useStatsigInternalClientFactoryAsync)(")
+                    && (head.contains(".useStatsigInternalClientFactoryAsync)(")
+                        || head.contains(".useStatsigInternalClientFactoryAsync("))
                     && head.contains(&format!("return {}(", &c["f"]))
             },
             replace: |c, _, _| {
@@ -1383,6 +1548,11 @@ pub fn plan_from_chunks<'a>(
     let speed = joined(&GateKind::SPEED_MENU);
     if speed.is_empty() {
         patched.extend(GateKind::SPEED_MENU);
+        // The speed remembered per model (app 26.1212 and later) goes with
+        // the menu where the build has it, in one module.
+        if !problems.contains_key(&GateKind::ModelSpeed) {
+            patched.push(GateKind::ModelSpeed);
+        }
     } else {
         skipped.insert(PatchSet::SpeedMenu, speed);
     }
@@ -2541,6 +2711,238 @@ mod tests {
             script.contains("{mTGU:(function(e,t,n){let r,ew={};"),
             "{script}"
         );
+    }
+
+    /// A module of the 26.1212 renderer (Linux 26.1212.21740), as it ships
+    /// (`<id>.js`) or cut down to what the rules read (`<id>.cut.js`); see
+    /// `tests/fixtures/renderer-26.1212/`.
+    macro_rules! r1212 {
+        ($file:literal) => {
+            include_str!(concat!("../../tests/fixtures/renderer-26.1212/", $file)).trim_end()
+        };
+    }
+
+    /// The chunks of a 26.1212 renderer: the bundle calls its own modules'
+    /// exports as `m.f(...)`, no longer `(0,m.f)(...)`, the composer's sign-in
+    /// check is a function of its module, the start-up stores the services
+    /// filtered to the main process's RPC version, and the composer remembers
+    /// a speed per model.
+    fn chunks_1212() -> Vec<(&'static str, String)> {
+        vec![
+            ("webview/assets/348410.db75a7f5a0.js", ENTRY_1209.to_owned()),
+            (
+                "webview/assets/async/785732.js",
+                chunk(&[
+                    r1212!("HHvo.js"),
+                    r1212!("IVI3.cut.js"),
+                    r1212!("msrT.cut.js"),
+                    r1212!("jWtu.cut.js"),
+                    r1212!("x2vX.cut.js"),
+                ]),
+            ),
+            (
+                "webview/assets/async/4635.js",
+                chunk(&[r1212!("ipV4.js"), r1212!("laKk.js")]),
+            ),
+            (
+                "webview/assets/async/566582.js",
+                chunk(&[r1212!("ay3C.js")]),
+            ),
+            (
+                "webview/assets/async/508658.js",
+                chunk(&[r1212!("dlg1.js")]),
+            ),
+            (
+                "webview/assets/async/323384.js",
+                chunk(&[r1212!("SrY2.js"), r1212!("G4w3.js")]),
+            ),
+            (
+                "webview/assets/async/333098.js",
+                chunk(&[r1212!("SrY2.333098.js"), BROWSER_1209]),
+            ),
+        ]
+    }
+
+    fn plan_1212(chunks: &[(&'static str, String)]) -> std::result::Result<Plan, NoPlan> {
+        plan_from_chunks(chunks.iter().map(|(p, t)| (*p, t.as_str())))
+    }
+
+    #[test]
+    fn plans_the_1212_shapes() {
+        let plan = plan_1212(&chunks_1212()).unwrap();
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        let m = by_id(&plan);
+        assert_eq!(
+            m.keys().copied().collect::<Vec<_>>(),
+            [
+                "G4w3", "HHvo", "IVI3", "SrY2", "ay3C", "dlg1", "ipV4", "jWtu", "laKk", "msrT",
+                "x2vX"
+            ],
+            "nothing of the entry chunk"
+        );
+        // The composer's speed menu: the hook's own value of the check.
+        assert_eq!(m["ipV4"].gates, [GateKind::UiAccess]);
+        assert!(m["ipV4"].source.contains(
+            "y=v?.authMethod;m[0]!==y?(l=s(y),m[0]=y,m[1]=l):l=m[1];let E=(l||globalThis.__superbaSpeedMenu?.allow?.(h,y)===!0),M=v?.authMethod??null;"
+        ), "{}", m["ipV4"].source);
+        // The check itself (also used elsewhere) is not changed.
+        assert!(m["ipV4"].source.contains(
+            r#"function s(e){return"chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e}"#
+        ));
+        assert!(m["G4w3"].source.contains(r#"if("chatgpt"!==n&&"personalAccessToken"!==n&&"amazonBedrock"!==n&&!(globalThis.__superbaSpeedMenu?.allow?.(t,n)===!0))return null;"#), "{}", m["G4w3"].source);
+        assert_eq!(
+            m["IVI3"].gates,
+            [GateKind::QueueDefault, GateKind::QueueExplicit]
+        );
+        assert!(m["IVI3"].source.contains(r#"return n.account?.type==="chatgpt"||n.account?.type==="amazonBedrock"||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),n.account?.type)===!0},e.getThreadModelProvider(r))},async writeServiceTier("#), "{}", m["IVI3"].source);
+        assert!(m["IVI3"].source.contains(r#"return (t?.type==="chatgpt"||t?.type==="amazonBedrock"||h==="local"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{}", m["IVI3"].source);
+        // The speed remembered per model comes back for the API key too.
+        assert_eq!(m["laKk"].gates, [GateKind::ModelSpeed]);
+        assert!(m["laKk"].source.contains(
+            "let f=o.D(r,u);if(null==f||!(d.U(l.authMethod)||globalThis.__superbaSpeedMenu?.allow?.(t,l.authMethod)===!0))return{tier:null,owner:a};let c={hostId:t,authMethod:l.authMethod}"
+        ), "{}", m["laKk"].source);
+        // Predictions: the three checks in their `m.f(...)` form.
+        let settings: Vec<&PatchedModule> =
+            plan.modules.iter().filter(|m| m.id == "SrY2").collect();
+        assert_eq!(settings.len(), 2, "both copies");
+        assert!(settings[0].source.contains(&format!(
+            "f=a.i(l.u,(e,{{get:t}})=>{{if(!(t(\"search\"===e?c.P:d.J,\"4290031608\"){FORCED})return null;let{{data:s,isError:a}}=t(m);"
+        )), "{}", settings[0].source);
+        assert!(settings[1].source.contains(&format!(
+            "(e,{{get:t}})=>{{if(!(t(\"search\"===e?c.P:d.J,\"4290031608\"){FORCED})return null;let{{data:s,isError:i}}=t(m);"
+        )), "{}", settings[1].source);
+        assert!(m["dlg1"].source.contains(&format!(
+            "f=l.u(c.u,({{get:e}})=>(e(m.J,\"4290031608\"){FORCED}&&d.C(e,r.W().enabled)&&null!=s.appServices.cumberbatch)"
+        )), "{}", m["dlg1"].source);
+        assert_eq!(m["msrT"].source.matches(FORCED).count(), 2);
+        assert!(
+            m["msrT"].source.contains(&format!(
+                "l.qP(n.hostId))&&a()&&(tr.i(e,\"4290031608\"){FORCED})try"
+            )),
+            "{}",
+            m["msrT"].source
+        );
+        // The services where the start-up stores them, after the RPC filter.
+        let start = &m["ay3C"].source;
+        assert!(
+            start.starts_with("ay3C:(function(e,t,i){") && start.ends_with("return a(e)}})})"),
+            "{start}"
+        );
+        assert!(start.contains(
+            r#"K:async function(e){let t=a(e);l.setAppHost(t),l.setAppServices((s=>globalThis.__superbaSpeedMenu?.services?.(s)??s)(r.M(await t.services,"public")))}"#
+        ), "{start}");
+        assert!(
+            m["x2vX"].source.contains(
+                "this.getRequestRejection=i,globalThis.__superbaSpeedMenu?.client?.(this)}"
+            ),
+            "{}",
+            m["x2vX"].source
+        );
+        // The language and the Statsig client.
+        assert!(m["HHvo"].source.contains(
+            r#"D=p.O("72216192");O[0]!==D?(t=(D?.get("enable_i18n",!1)||globalThis.__superbaSpeedMenu?.i18n?.()===!0),O[0]=D,O[1]=t):t=O[1];"#
+        ), "{}", m["HHvo"].source);
+        assert!(
+            m["HHvo"].source.contains(
+                "H=_.s(N=N||(globalThis.__superbaSpeedMenu?.locale?.()??N));e:{if(N){n=N;break e}"
+            ),
+            "{}",
+            m["HHvo"].source
+        );
+        assert!(m["jWtu"].source.contains(
+            "function rv(e,t,n,r){return (s=>globalThis.__superbaSpeedMenu?.statsig?.(s)??s)(new c.StatsigClient(e,t,n))}"
+        ), "{}", m["jWtu"].source);
+        assert_eq!(plan.feature_gates, ["410262010", "1506311413"]);
+        // The window is ready once the four speed gates are in; the speed
+        // remembered per model is not waited for.
+        assert_eq!(plan.settle_ids(), ["G4w3", "IVI3", "ipV4"]);
+        let speed = plan
+            .select(PatchSets {
+                speed_menu: true,
+                ..PatchSets::default()
+            })
+            .unwrap();
+        assert_eq!(
+            by_id(&speed).keys().copied().collect::<Vec<_>>(),
+            ["G4w3", "IVI3", "ipV4", "laKk"]
+        );
+    }
+
+    #[test]
+    fn the_speed_remembered_per_model_goes_with_the_menu() {
+        // A second module with the same check: the menu is still patched,
+        // the remembered speed is not.
+        let mut chunks = chunks_1212();
+        chunks.push((
+            "webview/assets/async/1.js",
+            chunk(&[&r1212!("laKk.js").replacen("laKk", "zzz1", 1)]),
+        ));
+        let plan = plan_1212(&chunks).unwrap();
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        assert!(plan.patches(GateKind::UiAccess));
+        assert!(!plan.patches(GateKind::ModelSpeed));
+        // Without the menu (no UI access check), the remembered speed alone
+        // is not patched either.
+        let chunks: Vec<_> = chunks_1212()
+            .into_iter()
+            .map(|(p, t)| {
+                (
+                    p,
+                    t.replace(
+                        "function s(e){return\"chatgpt\"===e",
+                        "function s(e){return\"chatgpt\"==e",
+                    ),
+                )
+            })
+            .collect();
+        let plan = plan_1212(&chunks).unwrap();
+        assert_eq!(
+            plan.skipped.get(&PatchSet::SpeedMenu).map(String::as_str),
+            Some("ui_access: 0 matches")
+        );
+        assert!(!plan.patches(GateKind::ModelSpeed));
+        assert!(!plan.patches(GateKind::Requirements));
+        // Builds before 26.1212 have no such check: the menu is patched as
+        // before (see `plans_the_1209_shapes`).
+    }
+
+    #[test]
+    fn the_1212_shapes_need_their_context() {
+        let changed = |from: &str, to: &str| -> Plan {
+            let chunks: Vec<_> = chunks_1212()
+                .into_iter()
+                .map(|(p, t)| (p, t.replace(from, to)))
+                .collect();
+            plan_1212(&chunks).unwrap()
+        };
+        // A member call (`o.tr.i(...)`) is not the gate check.
+        let plan = changed("&&tr.i(e,\"4290031608\")", "&&o.tr.i(e,\"4290031608\")");
+        assert_eq!(
+            plan.skipped.get(&PatchSet::Predictions).map(String::as_str),
+            Some("module msrT: prediction_live matches 1 times"),
+        );
+        // The hook must read the module's own sign-in check.
+        let plan = changed("(l=s(y),m[0]=y", "(l=q(y),m[0]=y");
+        assert_eq!(
+            plan.skipped.get(&PatchSet::SpeedMenu).map(String::as_str),
+            Some("ui_access: 0 matches")
+        );
+        // ... with the host it reads the requirements for.
+        let plan = changed("t={authMethod:M,hostId:h}", "t={authMethod:M,hostId:p}");
+        assert!(!plan.patches(GateKind::UiAccess));
+        // The services stored must be those of the host just created.
+        let plan = changed("r.M(await t.services,", "r.M(await e.services,");
+        assert_eq!(
+            plan.skipped.get(&PatchSet::Predictions).map(String::as_str),
+            Some("prediction_services: 0 matches, prediction_client: needs prediction_services"),
+        );
+        // The remembered speed's host must be bound in its function.
+        let plan = changed(
+            "let c={hostId:t,authMethod:l.authMethod}",
+            "let c={hostId:zq,authMethod:l.authMethod}",
+        );
+        assert!(plan.patches(GateKind::UiAccess));
+        assert!(!plan.patches(GateKind::ModelSpeed));
     }
 
     #[test]
