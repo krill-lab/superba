@@ -5,6 +5,17 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Changed
+- Codex settings catalog up to the Codex 0.179.0-alpha.2 prerelease, and the Codex bundled in ChatGPT 26.1212 (0.178.0-alpha.5) stays in it (catalog serial 46, feeds serial 25). New are `tui.close_command_center_on_chat_switch` (closes the `/agents` sidebar once the chosen chat is shown) and the key binding `tui.keymap.global.hide_all_sidebars`; the feature `tui_multi_backend` (local and Cloud tasks side by side) is now stable and on by default, and its explanation says so. All 1259 settings and feature flags have current Chinese names and explanations, none missing or stale. The app builds feed lists ChatGPT 26.1209.32027 (macOS), 26.1209.41427 (Codex 0.177.4) and 26.1212.21740. There is no new stable Codex since 0.177.4; Codex 0.180.0-alpha.1, 0.179.0-alpha.1, 0.178.0-alpha.5.2 and 0.177.2 have no GitHub release and stay left out.
+
+### Fixed
+- ChatGPT 26.1212: the speed menu (Fast, the lightning bolt) with an API key is back, and with it forced message predictions and the app's translations (ChatGPT in Simplified Chinese), which the same app update had turned off. App 26.1212 writes the calls between its own modules differently, moved the sign-in check of the composer into a function of its own, and stores the window's services in another module, so Superba no longer recognized those places and left them unchanged. Superba now reads both the old and the new form; a build planned before is planned again at the next start of ChatGPT from Superba. The browser and Computer Use features, hot switches and quitting ChatGPT from Superba were not affected.
+- ChatGPT 26.1212 also remembers a speed per model and brings it back when you switch models in the composer, but only for ChatGPT sign-ins; with an API key it would have gone back to Standard. Superba makes it work with an API key too. The new Speed row in the app's Settings › General shows with an API key as well; the app's settings search does not find it yet.
+- Message predictions through the local router with ChatGPT 26.1212 (Codex 0.178.0-alpha.5) and a provider that refuses WebSocket connections: no suggestion appeared, because the router accepted the prediction's WebSocket connection and closed it at the first message, and Codex does not try a prediction again. Once every line of the router's members has refused WebSocket, the router now says so when Codex connects, and Codex uses HTTP at once.
+- Checked with app 26.1212.21740 and an API key on Linux: the composer offers Standard, Fast and Ultrafast, a new chat after `spb speed fast` is sent with Fast, a model's speed comes back after switching models, predictions show and Tab accepts them (directly and through the router), the window and its menu bar are in Chinese with the flag service blocked, and hot switches take about 8 seconds. The macOS package's window code was planned too and every check matched, but it was not run; the Windows package was not checked. 26.1209.41427 still matches every check.
+
 ## [0.1.2-alpha.11] - 2026-12-15
 
 ### Added

@@ -734,8 +734,12 @@ frames either way. `RouterStatus::totals` counts `deflate_websockets` and the
 request bytes before and after compression (`upload_bytes`,
 `upload_wire_bytes`). WebSocket handshakes skip lines that refused one (probe,
 or a 426 met at run time, remembered for 1 h) and stay on the session's member,
-otherwise the router answers 426 itself. HTTP/SSE turns are not upgraded to an
-upstream WebSocket: Codex already opens a WebSocket per session whenever the
+otherwise the router answers 426 itself. Under the merged catalog the router
+accepts the handshake before the first frame names the model
+(`superba_router::ws_catalog`); once every line refused, it answers that handshake
+with 426 too: Codex sends a turn again after a closed socket, but not the
+`thread/sample` of composer predictions (seen with 0.178.0-alpha.5). HTTP/SSE
+turns are not upgraded to an upstream WebSocket: Codex already opens a WebSocket per session whenever the
 router accepts the handshake, a per-request socket would carry the same full
 input plus a handshake, and the only gain (incremental `previous_response_id`
 input) would need a per-session transcript that matches Codex's own
@@ -1469,8 +1473,20 @@ around without touching the app's files (`superba_appctl::speedmenu`):
    from the same manager; from 26.1201 the requirements read is an exported function
    of its own module). Each must match in exactly one module, in every copy of
    it; a module ships in several chunks, minified differently in each, and every
-   copy becomes a variant. Plans last checked on app 26.1209.22210 (Linux) and
-   26.1209.21633 (macOS); the window run on 26.1123.92249. A patch keeps the original
+   copy becomes a variant. App 26.1212 (plan version 7) changed two things the rules
+   read: its bundler calls the exports of the app's own modules as `m.f(...)`, no
+   longer `(0,m.f)(...)` (calls into CommonJS packages such as React keep that
+   form), and the composer's sign-in check became a function of its module
+   (`function s(e){return"chatgpt"===e||"personalAccessToken"===e||...}`) that the
+   hook calls once per sign-in method and memoizes, so the UI-access rule now
+   patches where the hook takes the value (`let E=(l||allow(h,y))`). The rules
+   accept both call forms and both shapes. 26.1212 also remembers a speed per model
+   (`composer-speed-by-model`) and brings it back when the composer switches to that
+   model only for those sign-ins; a fifth gate (`GateKind::ModelSpeed`) does the same
+   for the API key, patched with the four where the build has it. The same access
+   decides the Speed row 26.1212 added to Settings › General. Plans last checked on
+   app 26.1212.21740 (Linux, macOS) and 26.1209.41427 (Linux); the window run on
+   both on Linux. A patch keeps the original
    condition and adds `|| globalThis.__superbaSpeedMenu.allow(host, method)`. The
    page policy is true only for host `local` with `apikey`/`apiKey`. Copilot checks
    stay in front. Anything unexpected means no plan, and the app runs unchanged.
@@ -1504,7 +1520,7 @@ same plan, script and attach as a second patch set (`speedmenu::PatchSet::Predic
 the cached plan holds both sets, a launch selects with `PatchSets`). The app's
 "predict the next message" (codename cumberbatch) is gated in the renderer by the
 hashed Statsig gate `4290031608`. Three checks are rewritten to `(check||gate(id))`,
-each on its own when it matches in exactly one module (app 26.1103 to 26.1209): the
+each on its own when it matches in exactly one module (app 26.1103 to 26.1212): the
 "Show predictions" Settings row (from 26.1201 an atom that reads the gate and then the
 `cumberbatch-availability` query), the request after each finished local turn (two
 checks in one function) and the composer's prediction atom. The cloud-task check is
@@ -1514,7 +1530,10 @@ asks `https://chatgpt.com/backend-api/wham/predictions/config` (the app's own AP
 base, not `chatgpt_base_url`) and runs `thread/sample`. So the script also swaps
 `appServices.cumberbatch` for a proxy, at the window's start-up call that stores the
 services (`(0,m.setAppServices)(await m.appHost.services)`, the only one; up to plan
-version 3 in the setter's module `GaA7`, which 26.1209 moved into the entry chunk). The
+version 3 in the setter's module `GaA7`, which 26.1209 moved into the entry chunk;
+26.1212 stores them in a module of their own after restricting them to what the main
+process's RPC version offers, `l.setAppServices(r.M(await t.services,"public"))`,
+which returns the same object). The
 proxy's `requestUserMessagePrediction` asks the main process first and, when it gives
 nothing, answers the composer's own request (`generationTrigger: "catch_up"`, which
 only runs while the composer shows predictions and the app's setting is on) itself:
@@ -1590,7 +1609,7 @@ the bundled plugins is installed and the model has no browser use (Linux
 itself is not gated and still opens pages).
 
 - *Translations* (`GateKind::Language`, the messages provider, module `HHvo` in
-  26.1123 and 26.1209). The provider reads `enable_i18n` from the layer and loads
+  26.1123, 26.1209 and 26.1212). The provider reads `enable_i18n` from the layer and loads
   messages only when it is on; the locale is the app's `localeOverride` (its App
   language setting, `[desktop] localeOverride` in `config.toml`), else the IDE or
   system locale. One rule rewrites both:
@@ -1600,7 +1619,7 @@ itself is not gated and still opens pages).
   initialMessages}` and the `{data}` of the locale query), and both reads are found
   through the layer id.
 - *The client* (`GateKind::StatsigClient`, module `JPHG` in 26.1123, `L5D4` in
-  26.1209). The factory `function f(e,t,n,r){return new c.StatsigClient(e,t,n)}`
+  26.1209, `jWtu` in 26.1212). The factory `function f(e,t,n,r){return new c.StatsigClient(e,t,n)}`
   that the provider passes to `useStatsigInternalClientFactoryAsync` is wrapped:
   `(s=>globalThis.__superbaSpeedMenu?.statsig?.(s)??s)(new c.StatsigClient(e,t,n))`.
   The language needs it (the page reads the sign-in method from the client's user),
