@@ -17,7 +17,7 @@
 //! assigned, so they cannot be swapped, and a gate in one of them is not
 //! patched (app 26.1209 moved the module of `setAppServices` there).
 //!
-//! The gates (verified on app 26.1106 to 26.1209) all compare the
+//! The gates (verified on app 26.1106 to 26.1212) all compare the
 //! sign-in method with a fixed list (`chatgpt`, `personalAccessToken`,
 //! `amazonBedrock`), so an API-key sign-in never gets the speed tier:
 //!
@@ -109,7 +109,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 6;
+pub const PLAN_VERSION: u32 = 7;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -702,6 +702,19 @@ static UI_ACCESS: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+/// App 26.1212 shares a method-only helper and caches its result by method.
+/// Apply the host policy when the hook reads that result, so a host change
+/// with the same sign-in method still rechecks the policy.
+static UI_ACCESS_MEMOIZED: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r#"function (?P<check>ID)\((?P<arg>ID)\)\{return(?P<methods>"chatgpt"===ID\|\|"personalAccessToken"===ID\|\|"amazonBedrock"===ID)\}"#,
+        r#"ID\.d\(ID,\{\},\{ID:function\(ID\)\{let [^;{}]{1,200},(?P<h>ID)=ID\?\.hostId\?\?ID,"#,
+        r#"(?P<p>ID)=ID\.ID\((?P<h2>ID)\),(?P<method>ID)=(?P<p2>ID)\?\.authMethod;"#,
+        r#"(?P<cache>(?P<memo>ID)\[0\][^;{}]{1,160});let ID=(?P<gate>ID),(?P<m>ID)=(?P<p3>ID)\?\.authMethod\?\?null;"#,
+        r#"[^;{}]{1,160}\{authMethod:(?P<m2>ID),hostId:(?P<h3>ID)\}"#,
+    ))
+});
+
 static REQUIREMENTS: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
         r#"async function(?: ID)?\((?P<s>ID),(?P<h>ID)\)\{let (?P<a>ID)=await [^;{}]{1,80};"#,
@@ -913,6 +926,37 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                     "({}||{})",
                     &c["gate"],
                     allow(&c["h"], &format!("{}?.authMethod", &c["p"]))
+                ))
+            },
+        },
+        Rule {
+            kind: GateKind::UiAccess,
+            anchor: "\"personalAccessToken\"===",
+            before: 200,
+            after: 1200,
+            regex: &UI_ACCESS_MEMOIZED,
+            accept: |c, window, at| {
+                let (check, method, memo, result) =
+                    (&c["check"], &c["method"], &c["memo"], &c["gate"]);
+                let expected_cache = format!(
+                    "{memo}[0]!=={method}?({result}={check}({method}),\
+                     {memo}[0]={method},{memo}[1]={result}):{result}={memo}[1]"
+                );
+                window[at..].contains("serviceTierAccess:")
+                    && c["cache"] == expected_cache
+                    && all_same_after(&c["methods"], "===", &c["arg"])
+                    && c["h"] == c["h2"]
+                    && c["h"] == c["h3"]
+                    && c["p"] == c["p2"]
+                    && c["p"] == c["p3"]
+                    && c["m"] == c["m2"]
+                    && distinct(&[check, method, memo, result, &c["h"], &c["p"], &c["m"]])
+            },
+            replace: |c, _, _| {
+                Some(format!(
+                    "({}||{})",
+                    &c["gate"],
+                    allow(&c["h"], &c["method"])
                 ))
             },
         },
@@ -1564,6 +1608,58 @@ mod tests {
         assert!(q.contains(r#"return (z?.type==="chatgpt"||z?.type==="amazonBedrock"||h==="local"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),z?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{q}");
         assert_eq!(by_id["aB12"].original_len, UI.encode_utf16().count());
         assert_eq!(by_id["aB12"].original_fnv, fnv1a_utf16(UI));
+    }
+
+    // App 26.1212 exports the method check separately. The hook memoizes it
+    // by method alone, then uses the result for the requirements and retry.
+    const UI_1212: &str = concat!(
+        r#"ipV4(e,t,n){function can(e){return"chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e}"#,
+        r#"n.d(t,{},{B:function(e){let t,n,g=(0,r.c)(5),p=l.y(o.D),hh=e?.hostId??p,v=i.t(hh),y=v?.authMethod;"#,
+        r#"g[0]!==y?(t=can(y),g[0]=y,g[1]=t):t=g[1];let ok=t,b=v?.authMethod??null;"#,
+        r#"g[2]!==hh||g[3]!==b?(n={authMethod:b,hostId:hh},g[2]=hh,g[3]=b,g[4]=n):n=g[4];"#,
+        r#"let{data:w,isPending:E,refetch:k}=l._(s.b,n),S=!!v?.isLoading||ok&&E;"#,
+        r#"return{serviceTierAccess:ok&&!S&&null!=w?a.W(w):null,isLoading:S,retry:ok?k:void 0}},U:can})}"#,
+    );
+
+    #[test]
+    fn the_1212_hook_checks_the_host_after_the_method_cache() {
+        let first = chunk(&[UI_1212, REQ, QUEUE]);
+        let renamed = UI_1212.replace("hh", "host").replace("can", "check");
+        let second = chunk(&[&renamed]);
+        let plan = plan_from_chunks([("a.js", first.as_str()), ("b.js", second.as_str())]).unwrap();
+        let ui: Vec<_> = plan.modules.iter().filter(|m| m.id == "ipV4").collect();
+        assert_eq!(ui.len(), 2);
+        for (m, original, host) in [(ui[0], UI_1212, "hh"), (ui[1], renamed.as_str(), "host")] {
+            // The exported helper and its cache remain host-independent.
+            assert_eq!(m.gates, [GateKind::UiAccess]);
+            assert_eq!(
+                m.source,
+                original.replace("let ok=t,", &format!("let ok=(t||{}),", allow(host, "y")))
+            );
+        }
+    }
+
+    #[test]
+    fn the_1212_hook_requires_the_same_method_host_and_helper() {
+        for (from, to) in [
+            ("personalAccessToken\"===e", "personalAccessToken\"===x"),
+            ("t=can(y)", "t=other(y)"),
+            ("t=can(y)", "t=can(x)"),
+            ("g[1]=t", "g[1]=x"),
+            ("let ok=t", "let ok=x"),
+            ("v=i.t(hh)", "v=i.t(p)"),
+            ("hostId:hh", "hostId:p"),
+            ("b=v?.authMethod", "b=x?.authMethod"),
+            ("serviceTierAccess:", "other:"),
+        ] {
+            let text = chunk(&[&UI_1212.replace(from, to), REQ, QUEUE]);
+            let err = plan_from_chunks([("a.js", text.as_str())]).unwrap_err();
+            assert_eq!(
+                err.reason,
+                format!("ui_access: 0 matches, {NO_PREDICTIONS}"),
+                "{from}"
+            );
+        }
     }
 
     #[test]

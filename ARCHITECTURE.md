@@ -1463,15 +1463,19 @@ around without touching the app's files (`superba_appctl::speedmenu`):
    with its key, or the function without key and parentheses; the patched copy goes
    back in the factory's own form. The split equals that text for every factory (app
    26.1106 checked against V8; 26.1111, 26.1120 and 26.1201 to 26.1209, entry tables
-   included, against a JavaScript parser). Four
-   rules find the gates (UI access, requirements, configured tier, chosen tier; in
-   26.1120 the configured tier's call also passes the thread's model provider, read
-   from the same manager; from 26.1201 the requirements read is an exported function
-   of its own module). Each must match in exactly one module, in every copy of
-   it; a module ships in several chunks, minified differently in each, and every
-   copy becomes a variant. Plans last checked on app 26.1209.22210 (Linux) and
-   26.1209.21633 (macOS); the window run on 26.1123.92249. A patch keeps the original
-   condition and adds `|| globalThis.__superbaSpeedMenu.allow(host, method)`. The
+   included, against a JavaScript parser). The rules locate four checks for UI
+   access, requirements, the configured tier and the chosen tier. From 26.1120
+   the configured tier's call also passes the thread's model provider, read
+   from the same manager. From 26.1201 a separate module exports the function
+   that reads requirements. In 26.1212 the composer caches a shared helper's
+   answer by sign-in method alone. Plan version 7 checks the host when the composer
+   reads that answer, so switching hosts with the same method reevaluates the
+   local policy. Each check must match in exactly one module, in every copy of
+   it. A module can ship in several chunks, each with its own minified variant.
+   The speed menu plan was checked on app 26.1209.22210
+   (Linux) and 26.1212.21740 (macOS). The window was tested on 26.1123.92249.
+   A patch keeps the original condition and adds
+   `|| globalThis.__superbaSpeedMenu.allow(host, method)`. The
    page policy is true only for host `local` with `apikey`/`apiKey`. Copilot checks
    stay in front. Anything unexpected means no plan, and the app runs unchanged.
 2. **Attach before the first document** (`attach`). Right after the spawn, Superba
