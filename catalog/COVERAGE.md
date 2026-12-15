@@ -12,10 +12,10 @@ Feature stages from Codex 0.177.4 (linux).
 
 | | Entries | English (official) | English missing | with en_note | Chinese current | Chinese stale | Chinese missing |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| config | 937 | 618 | 319 | 0 | 937 | 0 | 0 |
-| feature | 255 | 6 | 249 | 0 | 255 | 0 | 0 |
+| config | 939 | 620 | 319 | 0 | 939 | 0 | 0 |
+| feature | 255 | 5 | 250 | 0 | 255 | 0 | 0 |
 | value | 65 | 65 | 0 | 0 | 65 | 0 | 0 |
-| **all** | 1257 | 689 | 568 | 0 | 1257 | 0 | 0 |
+| **all** | 1259 | 690 | 569 | 0 | 1259 | 0 | 0 |
 
 Retired entries kept for their written text: 1.
 
@@ -24,12 +24,12 @@ Retired entries kept for their written text: 1.
 | | Entries | English (official) | English missing | with en_note | Chinese current | Chinese stale | Chinese missing |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | under development | 105 | 0 | 105 | 0 | 105 | 0 | 0 |
-| experimental | 7 | 6 | 1 | 0 | 7 | 0 | 0 |
+| experimental | 7 | 5 | 2 | 0 | 7 | 0 | 0 |
 | stable | 82 | 0 | 82 | 0 | 82 | 0 | 0 |
 | deprecated | 4 | 0 | 4 | 0 | 4 | 0 | 0 |
 | removed | 51 | 0 | 51 | 0 | 51 | 0 | 0 |
 | unknown | 6 | 0 | 6 | 0 | 6 | 0 | 0 |
-| **all features** | 255 | 6 | 249 | 0 | 255 | 0 | 0 |
+| **all features** | 255 | 5 | 250 | 0 | 255 | 0 | 0 |
 
 ## By overlay file
 
@@ -40,7 +40,7 @@ Retired entries kept for their written text: 1.
 | `overlay/config-apps.toml` | 76 | 61 | 15 | 0 | 76 | 0 | 0 |
 | `overlay/config-context.toml` | 47 | 45 | 2 | 0 | 47 | 0 | 0 |
 | `overlay/config-features.toml` | 158 | 68 | 90 | 0 | 158 | 0 | 0 |
-| `overlay/config-interface.toml` | 301 | 278 | 23 | 0 | 301 | 0 | 0 |
+| `overlay/config-interface.toml` | 303 | 280 | 23 | 0 | 303 | 0 | 0 |
 | `overlay/config-mcp.toml` | 63 | 33 | 30 | 0 | 63 | 0 | 0 |
 | `overlay/config-model.toml` | 11 | 8 | 3 | 0 | 11 | 0 | 0 |
 | `overlay/config-other.toml` | 15 | 13 | 2 | 0 | 15 | 0 | 0 |
@@ -49,4 +49,4 @@ Retired entries kept for their written text: 1.
 | `overlay/config-storage.toml` | 18 | 14 | 4 | 0 | 18 | 0 | 0 |
 | `overlay/config-telemetry.toml` | 84 | 29 | 55 | 0 | 84 | 0 | 0 |
 | `overlay/config-tools.toml` | 68 | 11 | 57 | 0 | 68 | 0 | 0 |
-| `overlay/features.toml` | 255 | 6 | 249 | 0 | 255 | 0 | 0 |
+| `overlay/features.toml` | 255 | 5 | 250 | 0 | 255 | 0 | 0 |

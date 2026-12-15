@@ -286,6 +286,14 @@ zh_name = "自动会话回顾"
 zh = "终端失去焦点后自动生成会话回顾（总结进展和下一步），默认 `true`。依据源码，至少完成 3 个轮次且失焦约 30 分钟才会触发，每次生成会额外发起一次临时模型请求；关闭后仍可用 `/recap` 手动生成。"
 zh_basis = "1938c1c8cd355cbb"
 
+["config:tui.close_command_center_on_chat_switch"]
+en = "Close the Command Center sidebar after you switch chats in `/agents`. Defaults to `false`."
+en_source = "openai/codex rust-v0.179.0-alpha.2: codex-rs/core/config.schema.json"
+en_hash = "e939ef0f0f1bf76f"
+zh_name = "切换会话后关闭代理总览"
+zh = "依据源码推断，在代理总览（Command Center，`/agents`）侧栏中选中另一个会话后，等该会话显示出来再自动关闭侧栏，给对话留出空间；切换失败或被取消时侧栏保持打开。默认 `false`；只在启用终端工作区并使用由 Codex 管理的全屏界面时起作用，也可在终端界面设置面板（`/config`）Sessions 分组的“Auto-close Command Center”开关中修改，立即生效。"
+zh_basis = "e939ef0f0f1bf76f"
+
 ["config:tui.collapse_turn_details"]
 en = "Summarize tool calls and collapse completed turns in the full-screen transcript. Defaults to `true`."
 en_source = "openai/codex rust-v0.174.0-alpha.17: codex-rs/core/config.schema.json"
@@ -1078,6 +1086,14 @@ en_hash = "7ee60ad500ff87da"
 zh_name = "侧边标签选择键"
 zh = "依据源码推断，自定义在终端工作区中打开侧边会话标签选择器的快捷键，用于在侧边会话间挑选要显示的一个。只有侧边标签选择器可用时才响应；未自定义时默认先按前导键（默认 `Ctrl+X`）再按 `t`。"
 zh_basis = "7ee60ad500ff87da"
+
+["config:tui.keymap.global.hide_all_sidebars"]
+en = "Hide Command Center and the sidebar with a key chord (default `leader o`)."
+en_source = "openai/codex rust-v0.179.0-alpha.2: codex-rs/core/config.schema.json"
+en_hash = "a1f6a2af99d68249"
+zh_name = "隐藏全部侧边窗格键"
+zh = "依据源码推断，自定义一次隐藏侧边会话窗格和代理总览（Command Center）侧栏、只留主会话并把焦点交回主会话输入框的快捷键，输入框中未发送的草稿保留。需要启用终端工作区并使用由 Codex 管理的全屏界面；在代理总览中，按键相同的 `tui.keymap.agents` 绑定优先。未自定义时默认 `leader o`（按前导键后再按 `o`），该组合已被其他绑定占用时不设默认。"
+zh_basis = "a1f6a2af99d68249"
 
 ["config:tui.keymap.global.hide_pane"]
 en = "Hide the focused sidebar pane."

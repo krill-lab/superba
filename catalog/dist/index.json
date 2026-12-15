@@ -1,8 +1,8 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 45,
-  "generated": "2026-12-13",
+  "serial": 46,
+  "generated": "2026-12-15",
   "repo": "openai/codex",
   "latest": "0.177.4",
   "versions": [
@@ -405,6 +405,14 @@
       "prerelease": true,
       "path": "dist/codex-0.178.0-alpha.5.json",
       "changes": "dist/changes/codex-0.178.0-alpha.5.md"
+    },
+    {
+      "version": "0.179.0-alpha.2",
+      "tag": "rust-v0.179.0-alpha.2",
+      "commit": "17a425af0f6e756da61b34a86323d51199b9fca8",
+      "prerelease": true,
+      "path": "dist/codex-0.179.0-alpha.2.json",
+      "changes": "dist/changes/codex-0.179.0-alpha.2.md"
     }
   ],
   "files": [
@@ -664,6 +672,11 @@
       "size": 390686
     },
     {
+      "path": "dist/codex-0.179.0-alpha.2.json",
+      "sha256": "7f54612ca11a02e17053c0020139b70cb4ac390da8462da613d452ff034ff665",
+      "size": 391193
+    },
+    {
       "path": "overlay/config-agents.toml",
       "sha256": "03f90b430cac7b2a3e5baa89f5870c3c52bb39bf34de0632166de822e0d3c9d6",
       "size": 7215
@@ -675,7 +688,7 @@
     },
     {
       "path": "overlay/config-apps.toml",
-      "sha256": "b1af575677790610025c8c0138965a087fe8cebc677d7e6257b50eb696ed02f8",
+      "sha256": "59a6234b80ddd3d265ad3865d1104544fde24ec994c22584ac61d124ce749c58",
       "size": 34565
     },
     {
@@ -690,8 +703,8 @@
     },
     {
       "path": "overlay/config-interface.toml",
-      "sha256": "295e8ee8074f1c793c5ff14cc63b72a4a6b4d52030a06a422419ad2bf7cfbca3",
-      "size": 123404
+      "sha256": "f613cad6c4be52e0273a22500a6adcfacc3714778161d89847d5f88c884bc00d",
+      "size": 124991
     },
     {
       "path": "overlay/config-mcp.toml",
@@ -735,8 +748,8 @@
     },
     {
       "path": "overlay/features.toml",
-      "sha256": "82562b2b74803ef40977d6d31012a4ff822452c2f95d6ff26d40020d1c44b71c",
-      "size": 95848
+      "sha256": "83a15c237a9bd6732e4a43b3f5fe7ec29fc17e20fbf0a4042e5d192f7ba90f71",
+      "size": 95827
     }
   ]
 }
