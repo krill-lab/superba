@@ -357,6 +357,7 @@ async fn a_personal_access_token_folds_defaults_without_overwriting_per_model_va
     assert!(desired.model_catalog.is_some());
     assert_eq!(desired.model.context_window, None);
     assert_eq!(desired.model.auto_compact, None);
+    assert!(desired.clear_global_model_limits);
     write_config(&w, &plan);
     let v = view(&sw).await;
     let applied = v.applied.as_ref().unwrap();

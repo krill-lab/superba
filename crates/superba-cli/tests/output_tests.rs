@@ -287,6 +287,7 @@ async fn plan_preview_covers_diffs_and_never_serializes_secret_payloads() {
             notes: vec![],
             desired: Some(ResolvedProfile {
                 model_catalog: None,
+                clear_global_model_limits: false,
                 profile_id: Some(ProfileId::new("work")),
                 site_id: Some(SiteId::new("krill")),
                 line_id: Some(LineId::new("overseas")),
