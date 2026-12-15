@@ -101,6 +101,7 @@ pub(super) async fn run(command: &HarnessCommand, rt: &Runtime, out: &mut Output
             provider,
             chat,
             anthropic,
+            gemini,
             clear,
         } => {
             let protocols = if *clear {
@@ -109,6 +110,7 @@ pub(super) async fn run(command: &HarnessCommand, rt: &Runtime, out: &mut Output
                 ProviderProtocols {
                     chat: chat.as_deref().map(|u| url(out, u)).transpose()?,
                     anthropic: anthropic.as_deref().map(|u| url(out, u)).transpose()?,
+                    gemini: gemini.as_deref().map(|u| url(out, u)).transpose()?,
                 }
             };
             rt.service

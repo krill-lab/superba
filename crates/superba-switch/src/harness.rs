@@ -787,7 +787,12 @@ impl Switcher {
         }
         let profile = set.profile(&provider).expect("validated above");
         let site = self.site(&profile.site_id).await?;
-        for u in protocols.chat.iter().chain(protocols.anthropic.iter()) {
+        for u in protocols
+            .chat
+            .iter()
+            .chain(protocols.anthropic.iter())
+            .chain(protocols.gemini.iter())
+        {
             superba_core::harness::check_site_base_url(u.as_str(), Some(&site))
                 .map_err(|k| Error::invalid(superba_core::harness::base_url_problem(k).fallback))?;
         }
