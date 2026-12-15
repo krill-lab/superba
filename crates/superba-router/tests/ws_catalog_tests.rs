@@ -125,6 +125,10 @@ type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 fn handshake(r: &Router) -> http::Request<()> {
+    handshake_of(r, SESSION)
+}
+
+fn handshake_of(r: &Router, session: &str) -> http::Request<()> {
     let mut req = format!("ws://{}/backend-api/codex/responses", r.addr)
         .into_client_request()
         .unwrap();
@@ -133,7 +137,7 @@ fn handshake(r: &Router) -> http::Request<()> {
         "authorization",
         format!("Bearer {ROUTER_TOKEN}").parse().unwrap(),
     );
-    h.insert("session-id", SESSION.parse().unwrap());
+    h.insert("session-id", session.parse().unwrap());
     h.insert("originator", "Codex Desktop".parse().unwrap());
     h.insert(
         "openai-beta",
@@ -458,5 +462,41 @@ async fn a_model_behind_a_protocol_conversion_sends_the_session_to_http() {
     assert_eq!(answer(&mut ws).await.unwrap_err(), Some(1012));
     assert_eq!(dials(&a), 1);
     assert_eq!(dials(&chat), 0);
+    r.handle.shutdown();
+}
+
+/// Codex 0.178.0-alpha.5 (ChatGPT 26.1212) does not retry `thread/sample`
+/// (composer predictions): the sample has a session of its own, whose socket
+/// must not be accepted only to be closed at its first frame.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn once_every_line_refused_websocket_a_handshake_is_refused_at_once() {
+    let a = upstream(Mode::Json(426, r#"{"error":{"message":"upgrade"}}"#)).await;
+    let dir = tempfile::tempdir().unwrap();
+    let paths = RouterPaths::new(&DataDir::new(dir.path()));
+    let mut two = krill_member("alpha", &a);
+    two.lines.push(line("two", a.base("/backend-api/codex")));
+    let r = boot(production(vec![two]), &paths).await;
+
+    // Each session's first frame meets one more line's 426, and its socket is
+    // closed (Codex sends the turn again, over HTTP).
+    for (i, session) in ["s-1", "s-2"].into_iter().enumerate() {
+        let (mut ws, resp) = tokio_tungstenite::connect_async(handshake_of(&r, session))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 101, "{session}");
+        ws.send(Message::text(prewarm("gpt-a"))).await.unwrap();
+        assert_eq!(answer(&mut ws).await.unwrap_err(), Some(1012), "{session}");
+        assert_eq!(dials(&a), i + 1, "{session}");
+    }
+
+    // No line is left: the next session is sent to HTTP by the handshake.
+    let refused = tokio_tungstenite::connect_async(handshake_of(&r, "s-3")).await;
+    let Err(tokio_tungstenite::tungstenite::Error::Http(resp)) = refused else {
+        panic!("expected a refused handshake");
+    };
+    assert_eq!(resp.status(), 426);
+    let body: Value = serde_json::from_slice(resp.body().as_deref().unwrap()).unwrap();
+    assert_eq!(body["error"]["code"], "websocket_unavailable");
+    assert_eq!(dials(&a), 2, "nothing dialed for it");
     r.handle.shutdown();
 }

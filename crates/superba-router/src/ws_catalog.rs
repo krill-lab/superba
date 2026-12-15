@@ -18,6 +18,9 @@
 //!   the socket with 1012 too, and the session's next handshake is answered
 //!   with 426 (`model_routing_http`): Codex uses HTTP Responses from then on.
 //!
+//! Once every line of every member that serves WebSocket refused it, the
+//! handshake itself is answered with 426 and no frame is waited for.
+//!
 //! A model the catalog refuses (unknown namespace, an unverified model) is
 //! answered with an `error` event; nothing is sent to any member.
 
@@ -129,6 +132,25 @@ pub(crate) fn upgrade(
             &shared,
             "websocket_unavailable",
             "no member serves WebSocket",
+        );
+    }
+    // Every line that could carry a frame refused WebSocket (its probe, or a
+    // 426 met here): no frame could change that, and a 426 now sends Codex to
+    // HTTP at once. Closing the socket after the first frame (below) costs a
+    // turn one retry, but a request Codex never retries fails on it (the
+    // `thread/sample` of composer predictions, Codex 0.178.0-alpha.5).
+    let now = Instant::now();
+    let offered = generation.members.iter().any(|m| {
+        m.cfg.websocket
+            && m.lines.iter().any(|l| {
+                crate::transport::offers_websocket(&shared.transports, &m.cfg, &l.cfg, now)
+            })
+    });
+    if !offered {
+        return refuse_as(
+            &shared,
+            "websocket_unavailable",
+            "every line refused WebSocket (HTTP 426)",
         );
     }
     let response = match accept(req.headers()) {
