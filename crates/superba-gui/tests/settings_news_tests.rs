@@ -39,11 +39,22 @@ fn model(data: &Data) -> Model {
     model_with(data, data.overview.value.clone())
 }
 
-/// The model with no local Codex: the list follows the catalog's latest
-/// release, so the newest releases' keys are entries whatever Codex the fake
-/// reports.
+/// The model with the catalog's newest release as the app's Codex: the list
+/// follows it, so the newest releases' keys are entries whatever Codex the fake
+/// reports. (Without a local Codex the list follows the latest stable release,
+/// and the newest releases may all be prereleases or add nothing.)
 fn latest_model(data: &Data) -> Model {
-    model_with(data, None)
+    let store = superba_catalog::CatalogStore::builtin().unwrap();
+    let newest = store.versions().max().unwrap().clone();
+    let mut overview = data.overview.value.clone().unwrap();
+    let app = overview
+        .app
+        .installs
+        .iter_mut()
+        .find(|i| i.bundled_codex.is_some())
+        .unwrap();
+    app.bundled_codex_version = Some(newest);
+    model_with(data, Some(overview))
 }
 
 fn model_with(data: &Data, overview: Option<Overview>) -> Model {
