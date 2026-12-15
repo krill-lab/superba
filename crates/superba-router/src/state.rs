@@ -485,6 +485,9 @@ pub(crate) struct Shared {
     /// OpenAI ingress state kept across reloads (model lists, fields members
     /// refused).
     pub openai: crate::openai::OpenAiState,
+    /// Members whose native Gemini endpoint refused `:countTokens` (404 / 405 / 501),
+    /// kept until the expiry instant so requests fall back to local estimation.
+    pub gemini_no_count: Mutex<std::collections::HashMap<String, Instant>>,
     pub compaction_proxy: crate::compaction_proxy::Keys,
     /// ChatGPT backend calls answered locally, by route
     /// ([`crate::local_backend`]).

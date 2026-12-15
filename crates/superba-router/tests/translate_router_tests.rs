@@ -648,3 +648,74 @@ async fn gemini_bound_models_and_failed_request_do_not_use_other_providers() {
     assert!(!b.seen().is_empty());
     r.handle.shutdown();
 }
+
+#[tokio::test]
+async fn gemini_count_tokens_passes_through_native_and_estimates_on_404_or_converted() {
+    // 1. Native Gemini upstream answering :countTokens passes through unchanged.
+    let native_up = anthropic(Arc::new(|req| {
+        assert!(
+            req.path.ends_with("/models/model:countTokens"),
+            "{}",
+            req.path
+        );
+        Fake::json(200, json!({"totalTokens": 42}))
+    }))
+    .await;
+    let r = start(config(&native_up, Protocol::Gemini)).await;
+    let resp = r
+        .http
+        .post(r.url("/gemini/v1beta/models/model:countTokens"))
+        .header("x-goog-api-key", ROUTER_TOKEN)
+        .json(&json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["totalTokens"], 42);
+    assert_eq!(native_up.seen().len(), 1);
+    r.handle.shutdown();
+
+    // 2. Native Gemini upstream returning 404 falls back to local estimation and caches it.
+    let missing_up = anthropic(Arc::new(|_| {
+        Fake::json(404, json!({"error": {"message": "not found"}}))
+    }))
+    .await;
+    let r = start(config(&missing_up, Protocol::Gemini)).await;
+    for _ in 0..2 {
+        let resp = r
+            .http
+            .post(r.url("/gemini/v1beta/models/model:countTokens"))
+            .header("x-goog-api-key", ROUTER_TOKEN)
+            .json(&json!({"contents": [{"role": "user", "parts": [{"text": "hello world"}]}]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let body: Value = resp.json().await.unwrap();
+        assert!(body["totalTokens"].as_u64().unwrap_or(0) >= 1);
+    }
+    assert_eq!(
+        missing_up.seen().len(),
+        1,
+        "404 should be cached for member"
+    );
+    r.handle.shutdown();
+
+    // 3. Translated (non-Gemini) upstream answers with a local estimate without calling upstream.
+    let chat_up = anthropic(Arc::new(|_| Fake::json(500, json!({})))).await;
+    let r = start(config(&chat_up, Protocol::Chat)).await;
+    let resp = r
+        .http
+        .post(r.url("/gemini/v1beta/models/model:countTokens"))
+        .header("x-goog-api-key", ROUTER_TOKEN)
+        .json(&json!({"generateContentRequest": {"contents": [{"role": "user", "parts": [{"text": "你好世界"}]}]}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert!(body["totalTokens"].as_u64().unwrap_or(0) >= 4);
+    assert_eq!(chat_up.seen().len(), 0);
+    r.handle.shutdown();
+}
