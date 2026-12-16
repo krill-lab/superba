@@ -5,13 +5,14 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.13] - 2026-12-16
 
 ### Fixed
 - Computers with only the Codex CLI, without the ChatGPT desktop app: settings that need a model catalog file blocked every switch with "no ChatGPT desktop app was found to build the model catalog for" (没有找到可用来生成模型目录的 ChatGPT 桌面 app). These are per-model settings (`spb models set … --context`), the provider's models in the picker (`spb models picker on`) and Ultrafast. Superba built the file only for the Codex inside the app. Without an app it now builds and checks it with the `codex` a terminal runs, wherever that is on the PATH. With mixed models (`spb models mode extended`) the file is written too, instead of a warning at every switch.
 - Without the app, its speed menu no longer asks for a catalog file: a Krill provider switches without the warning to install ChatGPT, and the CLI keeps Codex's own model list unless another setting needs the file.
 - A catalog file made for the CLI is checked again after `codex` was updated, when Superba starts or an `spb` command that changes something runs: a file the new version refuses is rebuilt, or left out when that fails, so Codex can still start.
 - With the app installed nothing changes; an app found without its own Codex still blocks the switch and says so. When neither the app nor a `codex` command is found, the message now names both.
+- Checked on Linux: without the app, with Codex 0.171.0 updated to 0.177.1 in the fourth PATH folder and a local test site: per-model settings, the provider's models in the picker, Ultrafast, mixed models, a damaged file rebuilt at start-up, the message without any Codex, and a `codex exec` turn with a model only the site has; with ChatGPT 26.1123.92249, switching, a custom site, the router, per-model settings, speed tiers and a pinned Codex. Not yet on macOS or Windows.
 
 ## [0.1.2-alpha.12] - 2026-12-15
 
