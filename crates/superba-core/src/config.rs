@@ -221,6 +221,11 @@ pub struct ResolvedProfile {
     /// `model_catalog_json` to write: the preflighted, content-addressed catalog
     /// file of this home (`None` = no catalog file; the key is released).
     pub model_catalog: Option<std::path::PathBuf>,
+    /// Remove top-level `model_context_window` / `model_auto_compact_token_limit`
+    /// when they are not set in [`Self::model`] so stale global keys in
+    /// `config.toml` do not override per-model limits in the model catalog or
+    /// local router (GH#43).
+    pub clear_global_model_limits: bool,
     /// Codex settings to write as owned keys (token modes only), already filtered
     /// for this home by `superba-config`'s settings engine
     /// ([`crate::SettingsPlan::apply`]). Krill's recommended keys are ordinary

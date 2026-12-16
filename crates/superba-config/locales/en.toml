@@ -15,6 +15,7 @@ stale_login = "This ChatGPT login was saved {days} days ago; you may need to sig
 setting_shape_conflict = "Skipped {key}: config.toml has a different kind of value at or above it."
 generation_catalog_missing = "The model catalog file {file} of generation {generation} no longer exists, so the restored config.toml does not name it (Codex could not start otherwise); its per-model settings are not restored."
 auth_kept = "Kept auth.json: it was changed outside Superba after Superba wrote it."
+cleared_global_model_limit = "Removed top-level {key} from config.toml so per-model limits in the model catalog or local router take effect (restored on original restore)."
 
 [env.scope]
 non_utf8_skipped = "Skipped {path}: it contains non-UTF-8 bytes; convert it to UTF-8 so Superba can scan and edit it. Other locations are still planned."

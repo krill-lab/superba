@@ -221,3 +221,77 @@ fn pure_render_of_model_keys_for_remote_use() {
     assert!(paths.contains(&"service_tier"));
     assert!(paths.contains(&"model_catalog_json"));
 }
+
+#[tokio::test]
+async fn clearing_stale_global_model_limits_removes_unmanaged_keys_and_restores_them() {
+    let env = Env::new();
+    let original = "model_context_window = 500000\nmodel_auto_compact_token_limit = 450000\n\n[desktop]\ntheme = \"dark\"\n";
+    env.write_config(original);
+    let e = &env.engine;
+
+    let mut folded = apikey(OVERSEAS);
+    folded.model_catalog = Some(PathBuf::from("/home/u/.codex/superba/models-0a1b2c3d.json"));
+    folded.clear_global_model_limits = true;
+
+    // Switch 1: pre-existing unmanaged global limits are removed and shown in key_changes.
+    let plan = e.plan(&env.home, &folded).await.unwrap();
+    let removed: Vec<&str> = plan
+        .key_changes
+        .iter()
+        .filter(|k| k.after.is_none())
+        .map(|k| k.path.as_str())
+        .collect();
+    assert!(removed.contains(&"model_context_window"), "{removed:?}");
+    assert!(
+        removed.contains(&"model_auto_compact_token_limit"),
+        "{removed:?}"
+    );
+    assert!(
+        plan.notes
+            .iter()
+            .any(|n| n.text.key == "config.note.cleared_global_model_limit"),
+        "{:?}",
+        plan.notes
+    );
+    e.apply(&plan).await.unwrap();
+    let cfg = env.config();
+    assert!(!cfg.contains("model_context_window"), "{cfg}");
+    assert!(!cfg.contains("model_auto_compact_token_limit"), "{cfg}");
+
+    // Switch 2: keys stay removed rather than restoring the stale baseline values.
+    let plan2 = e.plan(&env.home, &folded).await.unwrap();
+    assert!(
+        plan2
+            .key_changes
+            .iter()
+            .all(|k| k.path != "model_context_window"
+                && k.path != "model_auto_compact_token_limit"),
+        "{:?}",
+        plan2.key_changes
+    );
+    e.apply(&plan2).await.unwrap();
+    let cfg2 = env.config();
+    assert!(!cfg2.contains("model_context_window"), "{cfg2}");
+    assert!(!cfg2.contains("model_auto_compact_token_limit"), "{cfg2}");
+
+    // External edit putting a global limit back is detected as owned-key drift.
+    env.write_config(&format!("model_context_window = 600000\n{cfg2}"));
+    let err = e.plan(&env.home, &folded).await.unwrap_err();
+    assert!(matches!(err, superba_core::Error::Conflict { .. }), "{err}");
+    env.write_config(&cfg2);
+
+    // Original restore puts the user's original global limits back byte-for-byte.
+    e.apply(
+        &e.plan(
+            &env.home,
+            &restore(ResolvedMode::Original {
+                provider: ProviderRestore::KeepOpenai,
+            }),
+        )
+        .await
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(env.config(), original);
+}

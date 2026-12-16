@@ -91,7 +91,10 @@ fn scoped_desired(desired: &ResolvedProfile, scope: RemoteApplyScope) -> Resolve
     d.model_catalog = None;
     match scope {
         RemoteApplyScope::Connection => d.settings = CodexSettings::new(),
-        RemoteApplyScope::Settings => d.model = ModelDefaults::default(),
+        RemoteApplyScope::Settings => {
+            d.model = ModelDefaults::default();
+            d.clear_global_model_limits = false;
+        }
         _ => {}
     }
     d

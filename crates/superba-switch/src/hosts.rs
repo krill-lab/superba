@@ -758,6 +758,7 @@ impl Switcher {
         };
         let resolved = superba_core::ResolvedProfile {
             model_catalog: None,
+            clear_global_model_limits: false,
             profile_id: Some(profile.id.clone()),
             site_id: Some(site.id.clone()),
             line_id,
