@@ -8,12 +8,13 @@
 //!   (custom sites), Ultrafast, or Fast/Ultrafast through tier-suffix model names.
 //!   API-key and PAT profiles both support catalog files. Never for the official
 //!   login or remote hosts.
-//! - The file is generated for the **app's** Codex (pinned or bundled) from that
-//!   binary's own bundled list, preflighted with it (and with the CLI first on the
-//!   PATH when that is another version), written content-addressed to
-//!   `<CODEX_HOME>/superba/models-<sha8>.json` before `config.toml` names it,
-//!   never rewritten; unreferenced files are pruned after a successful switch
-//!   (the referenced and the previous file stay).
+//! - The file is generated for the **app's** Codex (pinned or bundled) — or for
+//!   the terminal Codex when no desktop app is installed — from that binary's
+//!   own bundled list, preflighted with it (and with the CLI first on the PATH
+//!   when an app is present and the CLI is another version), written
+//!   content-addressed to `<CODEX_HOME>/superba/models-<sha8>.json` before
+//!   `config.toml` names it, never rewritten; unreferenced files are pruned
+//!   after a successful switch (the referenced and the previous file stay).
 //! - The all-models context window / compaction keys are written only without a
 //!   catalog file; with one they are folded into every entry without its own
 //!   value, so global and per-model values never meet.
@@ -210,6 +211,22 @@ pub fn catalog_reasons(
     if app_menu && site.kind == SiteKind::Krill {
         out.push(CatalogReason::AppSpeedMenu);
     }
+    out
+}
+
+/// [`catalog_reasons`] on this computer: the speed menu is the desktop app's,
+/// so without an app ([`CatalogConsumer::is_app`]) it asks for no file. A
+/// computer with only the Codex CLI keeps Codex's own model list unless
+/// another setting needs the file.
+pub fn local_catalog_reasons(
+    profile: &Profile,
+    site: &Site,
+    auth: AuthMode,
+    app_menu: bool,
+    has_app: bool,
+) -> Vec<CatalogReason> {
+    let mut out = catalog_reasons(profile, site, auth, app_menu);
+    out.retain(|r| has_app || *r != CatalogReason::AppSpeedMenu);
     out
 }
 
@@ -498,7 +515,8 @@ pub struct CatalogRecord {
     pub file: String,
     /// Content address.
     pub sha8: String,
-    /// The app's Codex the file was generated for.
+    /// The Codex version the file was generated for (the app's, or the
+    /// terminal CLI's when no desktop app is installed).
     pub consumer: CodexVersion,
     /// The CLI version it was also preflighted with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -741,20 +759,112 @@ pub(crate) fn local_codexes(
     (app, cli)
 }
 
-/// Why the model catalog has no consumer, with what the user can do: no
-/// desktop app was found (installed in another folder: set its location), or
-/// the app found ([`local_codexes`]'s choice) has no usable bundled Codex.
-pub(crate) fn no_consumer_text(
+/// Which local Codex reads and shapes the model catalog file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CatalogConsumer {
+    /// The desktop app's Codex (pinned or bundled; an install was detected).
+    /// `binary` or `version` may be `None` when the app has no usable bundled
+    /// Codex (Windows before first extraction, user bug 143): never fall back
+    /// to a terminal CLI in that case.
+    App {
+        /// Install folder of the chosen desktop app.
+        install_path: PathBuf,
+        /// The app's Codex binary, when present.
+        binary: Option<PathBuf>,
+        /// Its version, when known.
+        version: Option<CodexVersion>,
+    },
+    /// The terminal Codex (`superba_core::terminal_cli`), used when no desktop
+    /// app is detected.
+    Cli {
+        /// The CLI binary.
+        binary: PathBuf,
+        /// Its version, when known.
+        version: Option<CodexVersion>,
+    },
+    /// Neither a desktop app nor a terminal Codex was found.
+    None,
+}
+
+impl CatalogConsumer {
+    /// `true` when a desktop app install was detected (the desktop app's speed
+    /// menu applies only then).
+    pub fn is_app(&self) -> bool {
+        matches!(self, Self::App { .. })
+    }
+
+    /// The consumer's executable and version when both are known and usable to
+    /// build and preflight a catalog file.
+    pub fn usable(&self) -> Option<(&Path, &CodexVersion)> {
+        match self {
+            Self::App {
+                binary: Some(b),
+                version: Some(v),
+                ..
+            } if !b.as_os_str().is_empty() => Some((b.as_path(), v)),
+            Self::Cli {
+                binary: b,
+                version: Some(v),
+            } if !b.as_os_str().is_empty() => Some((b.as_path(), v)),
+            _ => None,
+        }
+    }
+
+    /// The consumer's executable, if known.
+    pub fn binary(&self) -> Option<&Path> {
+        match self {
+            Self::App { binary, .. } => binary.as_deref(),
+            Self::Cli { binary, .. } => Some(binary.as_path()),
+            Self::None => None,
+        }
+    }
+
+    /// The consumer's version, if known.
+    pub fn version(&self) -> Option<&CodexVersion> {
+        match self {
+            Self::App { version, .. } | Self::Cli { version, .. } => version.as_ref(),
+            Self::None => None,
+        }
+    }
+
+    /// Why no usable consumer is available: the app found has no usable
+    /// bundled Codex (`switch.models.no_consumer`), or neither the ChatGPT
+    /// desktop app nor a usable terminal `codex` was found
+    /// (`switch.models.no_app`).
+    pub(crate) fn missing_text(&self) -> LocalizedText {
+        match self {
+            Self::App { install_path, .. } => text("switch.models.no_consumer")
+                .arg("path", superba_core::paths::display_path(install_path)),
+            Self::Cli { .. } | Self::None => text("switch.models.no_app"),
+        }
+    }
+}
+
+/// Choose the local Codex that reads and shapes the model catalog file: the
+/// desktop app's Codex when an install is detected (even without a usable
+/// bundled Codex, so Windows never builds a catalog for another Codex; user
+/// bug 143), else the terminal Codex ([`superba_core::terminal_cli`]).
+pub fn catalog_consumer(
     install_id: Option<&str>,
     installs: &[superba_core::AppInstall],
-) -> LocalizedText {
-    let install = install_id
+    binaries: &[superba_core::CodexBinary],
+) -> CatalogConsumer {
+    if let Some(install) = install_id
         .and_then(|id| installs.iter().find(|i| i.id == id))
-        .or_else(|| installs.first());
-    match install {
-        None => text("switch.models.no_app"),
-        Some(install) => text("switch.models.no_consumer")
-            .arg("path", superba_core::paths::display_path(&install.path)),
+        .or_else(|| installs.first())
+    {
+        return CatalogConsumer::App {
+            install_path: install.path.clone(),
+            binary: install.bundled_codex.clone(),
+            version: install.bundled_codex_version.clone(),
+        };
+    }
+    match superba_core::terminal_cli(binaries) {
+        Some(cli) => CatalogConsumer::Cli {
+            binary: cli.path.clone(),
+            version: cli.version.clone(),
+        },
+        None => CatalogConsumer::None,
     }
 }
 
@@ -970,7 +1080,13 @@ impl Switcher {
         let profile = input.profile;
         let speed = profile_speed(profile);
         let set = d.profiles.load().await.unwrap_or_default();
+        let consumer = catalog_consumer(input.install_id, input.installs, input.binaries);
+        let has_app = consumer.is_app();
         let app_menu = app_menu_on(&set.settings);
+        // Without an app the speed menu asks for no file
+        // ([`local_catalog_reasons`]); `app_menu` itself still decides the
+        // tier-suffix names.
+        let app_menu_catalog = app_menu && has_app;
         // "Models in ChatGPT": Codex's own models, or mixed with the providers'
         // other models (flat, or per provider with the router). One setting
         // for direct and routed switches.
@@ -981,12 +1097,12 @@ impl Switcher {
         // With the app's speed menu or mixed models the file lists what the
         // router publishes (a snapshot taken at the switch).
         let budget = persistent_reason(profile, input.site, input.auth);
-        if input.routed && !app_menu && !mixed && !budget {
+        if input.routed && !app_menu_catalog && !mixed && !budget {
             return out;
         }
         let mut reasons = if input.routed {
             let mut r = Vec::new();
-            if app_menu {
+            if app_menu_catalog {
                 r.push(CatalogReason::AppSpeedMenu);
             }
             if mixed {
@@ -994,7 +1110,7 @@ impl Switcher {
             }
             r
         } else {
-            let mut r = catalog_reasons(profile, input.site, input.auth, app_menu);
+            let mut r = local_catalog_reasons(profile, input.site, input.auth, app_menu, has_app);
             if mixed
                 && !profile.is_builtin()
                 && input.site.kind != SiteKind::Official
@@ -1026,23 +1142,19 @@ impl Switcher {
         out.budget_only = reasons
             .iter()
             .all(|r| *r == CatalogReason::PersistentBudget);
-        let (app, cli) = local_codexes(input.install_id, input.installs, input.binaries);
-        let Some(app) = app.filter(|a| a.binary.is_some() && a.version.is_some()) else {
-            out.failed = Some(no_consumer_text(input.install_id, input.installs));
+        let Some((consumer_binary, consumer_version)) = consumer.usable() else {
+            out.failed = Some(consumer.missing_text());
             return out;
         };
-        let (Some(app_binary), Some(app_version)) = (app.binary.clone(), app.version.clone())
-        else {
-            out.failed = Some(no_consumer_text(input.install_id, input.installs));
-            return out;
-        };
-        if out.budget_only && !superba_core::reads_persistent_turn_budget(&app_version) {
+        let consumer_binary = consumer_binary.to_path_buf();
+        let consumer_version = consumer_version.clone();
+        if out.budget_only && !superba_core::reads_persistent_turn_budget(&consumer_version) {
             out.notes
-                .push(superba_models::persistent_not_read(&app_version));
+                .push(superba_models::persistent_not_read(&consumer_version));
             return out;
         }
         // The consumer's own catalog is the schema template.
-        let template = match d.app.codex_debug_models(&app_binary, None).await {
+        let template = match d.app.codex_debug_models(&consumer_binary, None).await {
             Ok(dump) => match d.models.parse_bundled(dump.as_bytes()) {
                 Ok(t) => t,
                 Err(e) => {
@@ -1069,7 +1181,7 @@ impl Switcher {
             // The consumer's own entries (and the configured model).
             ModelList {
                 source: ModelListSource::Bundled {
-                    codex_version: app_version.clone(),
+                    codex_version: consumer_version.clone(),
                 },
                 models: template
                     .entries
@@ -1083,10 +1195,10 @@ impl Switcher {
             // What the router publishes for this mode (its merged catalog:
             // Codex's models, the members' other models, `krill/...` aliases);
             // the members' raw lists when the router cannot answer now.
-            match self.router_published_list(&app_version).await {
+            match self.router_published_list(&consumer_version).await {
                 Some(list) => list,
                 None => {
-                    self.router_member_list(&app_version, &app_binary, &keep, mixed)
+                    self.router_member_list(&consumer_version, &consumer_binary, &keep, mixed)
                         .await
                 }
             }
@@ -1104,8 +1216,8 @@ impl Switcher {
                 input.site,
                 input.endpoints.map(|e| &e.openai_base_url),
                 input.key,
-                Some(&app_version),
-                Some(&app_binary),
+                Some(&consumer_version),
+                Some(&consumer_binary),
                 false,
                 source,
             )
@@ -1136,7 +1248,7 @@ impl Switcher {
             ModelListSource::Feed { .. } => CatalogSource::Feed(list.models.clone()),
             _ => CatalogSource::Bundled,
         };
-        let prompt = feeds.prompt(&app_version).await.ok().flatten();
+        let prompt = feeds.prompt(&consumer_version).await.ok().flatten();
         let mut slugs: Vec<String> = list.models.iter().map(|m| m.slug.clone()).collect();
         if matches!(source, CatalogSource::Bundled) {
             slugs.extend(
@@ -1168,7 +1280,7 @@ impl Switcher {
             profile.model.context_window.is_some() || profile.model.auto_compact.is_some();
         let suffix = suffix_applies(input.site, input.auth, speed, app_menu);
         let catalog_input = CatalogInput {
-            consumer: app_version.clone(),
+            consumer: consumer_version.clone(),
             template: &template,
             source,
             feed: &feed_models,
@@ -1192,16 +1304,21 @@ impl Switcher {
             out.notes.extend(file.notes);
             return out;
         }
-        // Preflight with the app's Codex, and with the CLI when it is another
-        // version (both read the same config.toml).
-        let mut consumers = vec![app_binary.clone()];
-        let cli_version = cli.as_ref().and_then(|c| c.version.clone());
-        if let Some(c) = &cli
-            && c.version != app.version
-            && let Some(b) = &c.binary
-        {
-            consumers.push(b.clone());
-        }
+        // Preflight with the primary consumer, and when an app is present also
+        // with the CLI when it is another version (both read the same config.toml).
+        let mut consumers = vec![consumer_binary.clone()];
+        let cli_version = if has_app {
+            let (_, cli) = local_codexes(input.install_id, input.installs, input.binaries);
+            if let Some(c) = &cli
+                && c.version.as_ref() != Some(&consumer_version)
+                && let Some(b) = &c.binary
+            {
+                consumers.push(b.clone());
+            }
+            cli.and_then(|c| c.version)
+        } else {
+            Some(consumer_version.clone())
+        };
         if let Err(reason) = self.preflight(&file, &consumers).await {
             out.failed = Some(reason);
             return out;
@@ -1238,7 +1355,7 @@ impl Switcher {
         out.record = Some(CatalogRecord {
             file: file.file_name(),
             sha8: file.sha8.clone(),
-            consumer: app_version,
+            consumer: consumer_version,
             cli: cli_version,
             profile_id: Some(profile.id.clone()),
             ide: ide_ok,
@@ -1434,9 +1551,10 @@ impl Switcher {
         let installs = self.effective_installs(facts.installs.clone(), &set).await;
         let binaries = facts.binaries.clone();
         let install_id = set.settings.preferred_app_id.clone();
-        let (app, _) = local_codexes(install_id.as_deref(), &installs, &binaries);
-        let app_version = app.as_ref().and_then(|a| a.version.clone());
-        let app_binary = app.as_ref().and_then(|a| a.binary.clone());
+        let consumer = catalog_consumer(install_id.as_deref(), &installs, &binaries);
+        let has_app = consumer.is_app();
+        let consumer_version = consumer.version().cloned();
+        let consumer_binary = consumer.binary().map(Path::to_path_buf);
         let official =
             profile.builtin == Some(BuiltinProfile::Official) || site.kind == SiteKind::Official;
         let mut notes = Vec::new();
@@ -1446,8 +1564,8 @@ impl Switcher {
                     &site,
                     None,
                     None,
-                    app_version.as_ref(),
-                    app_binary.as_deref(),
+                    consumer_version.as_ref(),
+                    consumer_binary.as_deref(),
                     req.refresh,
                     None,
                 )
@@ -1496,8 +1614,8 @@ impl Switcher {
                 &site,
                 base_url.as_ref(),
                 key.as_ref(),
-                app_version.as_ref(),
-                app_binary.as_deref(),
+                consumer_version.as_ref(),
+                consumer_binary.as_deref(),
                 req.refresh,
                 // As the switch reads it (see `plan_catalog_file`).
                 match (
@@ -1535,7 +1653,7 @@ impl Switcher {
             .clone()
             .or_else(|| state.as_ref().and_then(|s| s.model.clone()));
         let app_menu = app_menu_on(&set.settings);
-        let mut reasons = catalog_reasons(profile, &site, auth, app_menu);
+        let mut reasons = local_catalog_reasons(profile, &site, auth, app_menu, has_app);
         if set.settings.router.catalog.mode.extends() && auth.uses_key() && !profile.is_builtin() {
             reasons.push(CatalogReason::MixedModels);
         }
@@ -1545,12 +1663,12 @@ impl Switcher {
         let needs_catalog = |tier: SpeedTier| {
             let mut p = profile.clone();
             p.model.speed = Some(tier);
-            !catalog_reasons(&p, &site, auth, app_menu).is_empty()
+            !local_catalog_reasons(&p, &site, auth, app_menu, has_app).is_empty()
         };
         let bundled = if !matches!(list.source, ModelListSource::Bundled { .. })
             && (reasons.is_empty() || SpeedTier::ALL.into_iter().any(|t| !needs_catalog(t)))
         {
-            self.bundled_list(app_binary.as_deref()).await
+            self.bundled_list(consumer_binary.as_deref()).await
         } else {
             None
         };
@@ -1575,11 +1693,11 @@ impl Switcher {
         let record = current_record(&d.ctx.data_dir, home.root())
             .filter(|r| r.profile_id.as_ref() == Some(&profile.id));
         // The time limit's file does not change how speed tiers are read
-        // above, but it is a file all the same (when the app's Codex reads
+        // above, but it is a file all the same (when the consumer Codex reads
         // the budget).
         let file_reasons = !reasons.is_empty()
             || (persistent_reason(profile, &site, auth)
-                && app_version
+                && consumer_version
                     .as_ref()
                     .is_some_and(superba_core::reads_persistent_turn_budget));
         let catalog_file = match (&record, file_reasons) {
@@ -1599,13 +1717,16 @@ impl Switcher {
             if site.kind == SiteKind::Krill {
                 notes.push(Notice::warning(text("switch.models.fingerprint")));
             }
-            if let (Some(r), Some(v)) = (&record, &app_version)
+            if let (Some(r), Some(v)) = (&record, &consumer_version)
                 && &r.consumer != v
             {
+                let key = if has_app {
+                    "switch.models.consumer_changed"
+                } else {
+                    "switch.models.cli_changed"
+                };
                 notes.push(Notice::warning(
-                    text("switch.models.consumer_changed")
-                        .arg("built", &r.consumer)
-                        .arg("now", v),
+                    text(key).arg("built", &r.consumer).arg("now", v),
                 ));
             }
         }
@@ -1752,9 +1873,17 @@ impl Switcher {
             superba_core::check_model_override(spec(slug).as_ref(), o, &p.model)
                 .map_err(|e| Error::invalid(format!("{slug}: {}", e.message())))?;
         }
+        let facts = self.monitor.facts().await;
+        let installs = self.effective_installs(facts.installs.clone(), &set).await;
+        let has_app = catalog_consumer(
+            set.settings.preferred_app_id.as_deref(),
+            &installs,
+            &facts.binaries,
+        )
+        .is_app();
         let app_menu = app_menu_on(&set.settings);
-        let before = catalog_reasons(&profile, &site, auth, app_menu);
-        let after = catalog_reasons(&p, &site, auth, app_menu);
+        let before = local_catalog_reasons(&profile, &site, auth, app_menu, has_app);
+        let after = local_catalog_reasons(&p, &site, auth, app_menu, has_app);
         if before.is_empty() && !after.is_empty() {
             notes.push(Notice::info(text("switch.models.catalog_from_next_switch")));
             if site.kind == SiteKind::Krill {
@@ -1813,24 +1942,42 @@ impl Switcher {
             .effective_installs(d.app.detect_installs().await.unwrap_or_default(), &set)
             .await;
         let binaries = d.app.codex_binaries().await.unwrap_or_default();
-        let (app, cli) = local_codexes(
+        let consumer = catalog_consumer(
             set.settings.preferred_app_id.as_deref(),
             &installs,
             &binaries,
         );
+        let has_app = consumer.is_app();
         let path = home.model_catalog_file(&record.sha8);
         let mut notes = self.ide_startup_check(&record, &path).await;
-        let app_v = app.as_ref().and_then(|a| a.version.clone());
-        let cli_v = cli.as_ref().and_then(|c| c.version.clone());
-        let cli_changed = cli_v.is_some() && cli_v != record.cli && cli_v != app_v;
-        if app_v.is_none() || (app_v.as_ref() == Some(&record.consumer) && !cli_changed) {
+        let primary_v = consumer.version().cloned();
+        let extra_cli = has_app
+            .then(|| {
+                local_codexes(
+                    set.settings.preferred_app_id.as_deref(),
+                    &installs,
+                    &binaries,
+                )
+                .1
+            })
+            .flatten();
+        let cli_v = if has_app {
+            extra_cli.as_ref().and_then(|c| c.version.clone())
+        } else {
+            primary_v.clone()
+        };
+        let extra_cli_changed =
+            has_app && cli_v.is_some() && cli_v != record.cli && cli_v != primary_v;
+        if primary_v.is_none()
+            || (primary_v.as_ref() == Some(&record.consumer) && !extra_cli_changed)
+        {
             return notes;
         }
         let mut binaries_to_check = Vec::new();
-        if let Some(b) = app.as_ref().and_then(|a| a.binary.clone()) {
-            binaries_to_check.push(b);
+        if let Some(b) = consumer.binary() {
+            binaries_to_check.push(b.to_path_buf());
         }
-        if cli_changed && let Some(b) = cli.as_ref().and_then(|c| c.binary.clone()) {
+        if extra_cli_changed && let Some(b) = extra_cli.as_ref().and_then(|c| c.binary.clone()) {
             binaries_to_check.push(b);
         }
         let mut still_valid = path.exists();
@@ -1842,7 +1989,7 @@ impl Switcher {
         let built = record.consumer.clone();
         if still_valid {
             let mut updated = current_record(&d.ctx.data_dir, home.root()).unwrap_or(record);
-            if let Some(v) = app_v {
+            if let Some(v) = primary_v {
                 updated.consumer = v;
             }
             updated.cli = cli_v;
@@ -1851,9 +1998,9 @@ impl Switcher {
             }
             return notes;
         }
-        let app_changed = app_v.as_ref() != Some(&built);
+        let app_changed = has_app && primary_v.as_ref() != Some(&built);
         let now = if app_changed {
-            app_v.clone().unwrap_or(built.clone())
+            primary_v.clone().unwrap_or(built.clone())
         } else {
             cli_v.clone().unwrap_or_else(|| built.clone())
         };
@@ -1862,13 +2009,24 @@ impl Switcher {
                 .arg("built", &built)
                 .arg("now", &now)
         } else {
-            // Only the terminal Codex (first `codex` on PATH) changed.
+            // The terminal Codex changed (either as the sole consumer, or
+            // alongside an unchanged app).
+            let cli_built = if has_app {
+                record.cli.clone().unwrap_or_else(|| built.clone())
+            } else {
+                built.clone()
+            };
             text("switch.models.cli_changed")
-                .arg("built", record.cli.clone().unwrap_or_else(|| built.clone()))
+                .arg("built", cli_built)
                 .arg("now", &now)
         }));
+        let rebuilt_key = if has_app {
+            "switch.models.catalog_rebuilt"
+        } else {
+            "switch.models.catalog_rebuilt_cli"
+        };
         match self.rewrite_applied_profile(false).await {
-            Ok(()) => notes.push(Notice::info(text("switch.models.catalog_rebuilt"))),
+            Ok(()) => notes.push(Notice::info(text(rebuilt_key))),
             Err(first) => match self.rewrite_applied_profile(true).await {
                 Ok(()) => notes.push(Notice::warning(text("switch.models.catalog_dropped"))),
                 Err(_) => notes.push(Notice::danger(

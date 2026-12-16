@@ -215,6 +215,7 @@ async fn without_an_app_the_catalog_error_says_how_to_set_its_location() {
     let w = World::new();
     needs_catalog(&w);
     w.app.installs.lock().unwrap().clear();
+    w.app.binaries.lock().unwrap().clear();
     let sw = w.switcher();
     let plan = sw
         .plan(SwitchRequest::profile(ProfileId::new("work")))

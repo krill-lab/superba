@@ -18,7 +18,8 @@ use superba_core::{
     SwitchIntent, check_all_models, check_model_override, model_limits, parse_token_count,
 };
 use superba_switch::models::{
-    CatalogReason, app_menu_on, catalog_reasons, override_needs_catalog, persistent_reason,
+    CatalogReason, app_menu_on, catalog_consumer, local_catalog_reasons, override_needs_catalog,
+    persistent_reason,
 };
 
 use super::{Result, execute, request, usage};
@@ -346,10 +347,17 @@ async fn save(edit: ModelsEdit, exec: &ExecArgs, rt: &Runtime, out: &mut Output)
         let speed = after.model.speed.unwrap_or_default();
         out.line(text("cli.models.dry_run").arg("profile", &id))?;
         out.field("cli.models.service_tier", speed.config_value())?;
+        let has_app = catalog_consumer(
+            set.settings.preferred_app_id.as_deref(),
+            &overview.app.installs,
+            &overview.cli.binaries,
+        )
+        .is_app();
         let reasons = site
             .as_ref()
             .map(|s| {
-                let mut r = catalog_reasons(&after, s, auth, app_menu_on(&set.settings));
+                let mut r =
+                    local_catalog_reasons(&after, s, auth, app_menu_on(&set.settings), has_app);
                 if persistent_reason(&after, s, auth) {
                     r.push(CatalogReason::PersistentBudget);
                 }

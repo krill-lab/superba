@@ -148,6 +148,39 @@ async fn models_dry_run_stores_nothing_and_names_the_catalog_reasons() {
 }
 
 #[tokio::test]
+async fn models_dry_run_without_an_app_omits_app_speed_menu_reason() {
+    let service = service();
+    service.overview.lock().unwrap().app.installs.clear();
+    // Speed menu alone on Krill without a desktop app: no catalog file.
+    let (code, stdout, _) = run(
+        &service,
+        &["models", "default", "gpt-6-astra", "--dry-run", "--json"],
+    )
+    .await;
+    assert_eq!(code, 0);
+    let doc = one_json(&stdout);
+    assert_eq!(doc["catalog_reasons"], serde_json::json!([]));
+
+    // With an override, only `overrides` is listed (no `app_speed_menu`).
+    let (code, stdout, _) = run(
+        &service,
+        &[
+            "models",
+            "set",
+            "gpt-6-astra",
+            "--context",
+            "800k",
+            "--dry-run",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(code, 0);
+    let doc = one_json(&stdout);
+    assert_eq!(doc["catalog_reasons"], serde_json::json!(["overrides"]));
+}
+
+#[tokio::test]
 async fn models_default_reset_and_picker_build_edits() {
     let service = service();
     for args in [

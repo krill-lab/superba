@@ -216,12 +216,13 @@ profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
   `N-hour` in the instructions rewritten, `refresh_interval_seconds` half the
   budget or removed. Older consumers get neither. A limit that changes a
   budget asks for a catalog file on its own (`CatalogReason::PersistentBudget`,
-  optional like the speed menu's: a failure is a warning) only when the app's
-  Codex reads the field and some entry has a budget; that file lists what
-  Codex lists without one: its bundled models with an API key, the site's list
-  with a personal access token, the router's catalog with mixed login. The
-  router's `/models` adds no budget itself: routed entries reach Codex through
-  that file.
+  optional like the speed menu's: a failure is a warning) only when the
+  catalog's consumer (the desktop app's Codex, or the terminal Codex when no
+  desktop app is detected) reads the field and some entry has a budget; that
+  file lists what Codex lists without one: its bundled models with an API key,
+  the site's list with a personal access token, the router's catalog with
+  mixed login. The router's `/models` adds no budget itself: routed entries
+  reach Codex through that file.
 - Config shapes:
 
 | Mode | config.toml (owned keys) | auth.json | env |
@@ -1509,11 +1510,17 @@ after 90 s. Pausing then stops, and the connection stays open while the Superba
 process runs, so reloads get the script too. Offered tiers come from each model's
 `service_tiers`: without a catalog file from Codex's bundled list, with one from the
 provider's list. `Settings::app_speed_menu` (default on) turns it off; the Models page
-then shows `SpeedEffect::AppForcesStandard` again instead of `AppMenu`. While it is on, a Krill
-profile with a key always gets a catalog file from Krill's native list
-(`CatalogReason::AppSpeedMenu`: the gpt-6.1 models and Ultrafast, which Codex's bundled list
-lacks), and tier-suffix model names are not used (`suffix_applies(.., app_menu)`): the tier
-goes as `service_tier`.
+then shows `SpeedEffect::AppForcesStandard` again instead of `AppMenu`. While it is on and a
+desktop app install is detected, a Krill profile with a key gets a catalog file from Krill's
+native list (`CatalogReason::AppSpeedMenu`: the gpt-6.1 models and Ultrafast, which Codex's
+bundled list lacks), and tier-suffix model names are not used (`suffix_applies(.., app_menu)`):
+the tier goes as `service_tier`. Without a desktop app, `AppSpeedMenu` is not a catalog reason
+(so CLI-only Krill users do not get a frozen model list or a warning on its own, while
+`suffix_applies` still receives `app_menu`); other catalog reasons (overrides, provider picker,
+Ultrafast, mixed models, persistent budget) use the terminal Codex (`superba_core::terminal_cli`,
+chosen by `superba_switch::models::catalog_consumer`) as the catalog's consumer for generation,
+preflight, start-up checks and `ModelsView`. If a desktop app install is detected, its bundled
+Codex stays the sole consumer and never falls back to a terminal CLI.
 
 **Forced composer predictions** (`Settings::app_predictions`, default on) use the
 same plan, script and attach as a second patch set (`speedmenu::PatchSet::Predictions`;

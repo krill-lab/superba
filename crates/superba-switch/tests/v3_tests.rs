@@ -1501,6 +1501,7 @@ async fn blocked_reasons_name_the_catalog() {
         p.model.speed = Some(SpeedTier::Ultrafast);
     });
     w.app.installs.lock().unwrap().clear();
+    w.app.binaries.lock().unwrap().clear();
     let sw = w.switcher();
     let plan = sw.plan(req("work")).await.unwrap();
     match &plan.primary {
