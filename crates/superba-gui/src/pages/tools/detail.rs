@@ -80,6 +80,7 @@ fn tool(ui: &mut Ui, cx: &Cx<'_>, state: &mut State, h: HarnessId, out: &mut Vec
                 out.push(Action::Go(Page::Usage));
             }
             if !installed
+                && superba_core::ToolId::parse(h.as_str()).is_some()
                 && ui
                     .add(Button::new(cx.tr.t("tools.install")).small())
                     .clicked()
