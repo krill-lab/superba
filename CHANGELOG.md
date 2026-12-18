@@ -5,13 +5,19 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.14] - 2026-12-18
+
+0.1.2-alpha.13 was not published on its own; this release also brings its changes (below).
+
+### Changed
+- Codex settings catalog up to Codex 0.179.0 and the 0.180.0-alpha.5 prerelease, and the Codex bundled in ChatGPT 26.1215 (0.179.0-alpha.5.1) is in it (catalog serial 49, feeds serial 26). New are where generated images are saved (`tools.image_generation.storage`: under `CODEX_HOME` or in the working directory), OpenTelemetry resource attributes (`otel.resource_attributes`), the split between the two shadow-review variants of Guardian v3 and the TUI's 2026 recap flag; the feature flags `mcp_direct_call_mixed_output` and `rollout_image_blobs` are new too. `external_agent_memory_import`, `incremental_exec_tools` and `statsig_gates` are now stable and on by default; `defer_environment_context`, `analytics_plan_history` and `incremental_tools_legacy_gcp` are removed, and their explanations say so. All 1271 settings and feature flags have current Chinese names and explanations, none missing or stale. The app builds feed lists ChatGPT 26.1215.22330 and four macOS-only 26.1212 builds; there are no new models. Codex 0.180.0-alpha.1, 0.179.0-alpha.1 and 0.177.2 still have no GitHub release and stay left out. The scheduled catalog update works again: Codex 0.180.0-alpha.5's `statsig_gates` default and the app's RPM metadata, now compressed with zstd, had stopped it.
 
 ### Fixed
 - After a switch to a personal access token (PAT), Codex in a terminal that was already open showed its sign-in screen (Welcome to Codex / Sign in with ChatGPT), also after quitting every Codex process and starting it again in the same window. With a token, Codex checks it at the auth address in `CODEX_AUTHAPI_BASE_URL` and reads that only from its environment: a terminal opened before the switch never had the variable, and without it Codex asks OpenAI's own server, which does not know the token. Superba wrote the variable only for new terminals.
 - On macOS and Linux, terminals now follow the variable at their next prompt: the Superba block in `~/.bashrc`, `~/.zshenv`, `~/.profile` and fish's `conf.d/superba.fish` also re-reads a small file Superba keeps with the current value (bash, zsh, sh, fish). This works for terminals opened after the first switch with this version; terminals that are open during that switch still need a new window, and the switch says so. A value set by hand with `export` in a terminal is left alone, and switching back to an API key removes the variable from terminals the same way. The block stays after a switch back to an API key and is removed with the rest by `spb uninstall` or restoring the original files. A Codex that is already running keeps its environment and has to be started again.
 - Windows has no such hook: a switch to a token now says that terminals and editors that are open do not have the variable and gives the PowerShell line to set it in an open window.
 - The switch preview no longer says that Codex in open terminals "uses the new line after it is reopened" when switching to a token, which was not true for that same window. The overview warns when running Codex processes were started without the variable, and `spb doctor` checks the terminal it runs in and gives the command to fix it.
+- Checked on Linux: the Superba block as written by a switch, sourced by real bash, sh and zsh shells (fish 4.0.2 in a container), follows a switch to a token, a change of line, a switch back to an API key, a value exported by hand and a value inherited from the parent; codex-cli 0.178.0 with a token signs in with the variable set and shows the sign-in screen without it or when the auth address fails. Not checked on macOS or Windows, and not with the desktop app.
 
 ## [0.1.2-alpha.13] - 2026-12-16
 
