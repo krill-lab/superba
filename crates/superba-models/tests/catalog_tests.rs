@@ -723,9 +723,13 @@ fn the_shipped_feed_carries_the_upstream_budget_of_gpt_6_3_astra() {
     assert_eq!(b.to_codex_value(), upstream_budget());
     assert_eq!(b.budget_seconds, 86_400);
     assert_eq!(b.refresh_interval_seconds, Some(43_200));
-    assert_eq!(
-        b.source.as_deref(),
-        Some("openai/codex rust-v0.177.4: codex-rs/models-manager/models.json")
+    // Copied verbatim from the newest release the feed reads models from,
+    // which moves with every catalog update.
+    let source = b.source.as_deref().unwrap();
+    assert!(
+        source.starts_with("openai/codex rust-v")
+            && source.ends_with(": codex-rs/models-manager/models.json"),
+        "{source}"
     );
     // No other model has one upstream.
     let with: Vec<&str> = feed
