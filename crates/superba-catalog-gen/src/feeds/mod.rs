@@ -53,7 +53,7 @@ pub enum FeedsCmd {
         /// APT `Packages` files (`dists/stable/main/binary-<arch>/Packages`).
         #[arg(long)]
         apt: Vec<PathBuf>,
-        /// RPM primary metadata as `<arch>=<file>` (`x86_64=..-primary.xml.gz`).
+        /// RPM primary metadata as `<arch>=<file>` (`x86_64=..-primary.xml.gz`, `.zst`).
         #[arg(long)]
         rpm: Vec<String>,
         /// Sparkle appcasts (macOS).

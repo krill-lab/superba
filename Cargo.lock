@@ -4693,6 +4693,7 @@ dependencies = [
  "tempfile",
  "toml",
  "zeroize",
+ "zstd",
 ]
 
 [[package]]

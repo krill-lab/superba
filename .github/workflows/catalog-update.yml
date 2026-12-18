@@ -132,9 +132,11 @@ jobs:
           done
           for a in x86_64 aarch64; do
             curl -fsSL -o "$in/repomd-$a.xml" "$APP_BASE/linux/rpm/$a/repodata/repomd.xml"
-            p=$(grep -o 'href="repodata/[0-9a-f]*-primary.xml.gz"' "$in/repomd-$a.xml" | head -1 | sed 's/href="//;s/"$//')
-            [[ "$p" =~ ^repodata/[0-9a-f]+-primary\.xml\.gz$ ]] || { echo "::error::unexpected repomd"; exit 1; }
-            curl -fsSL -o "$in/primary-$a.xml.gz" "$APP_BASE/linux/rpm/$a/$p"
+            # primary.xml.gz until December 2026, primary.xml.zst since; the
+            # generator reads either (and tells them apart by content).
+            p=$(grep -oE 'href="repodata/[0-9a-f]*-primary\.xml\.(gz|zst)"' "$in/repomd-$a.xml" | head -1 | sed 's/href="//;s/"$//')
+            [[ "$p" =~ ^repodata/[0-9a-f]+-primary\.xml\.(gz|zst)$ ]] || { echo "::error::unexpected repomd"; exit 1; }
+            curl -fsSL -o "$in/primary-$a.xml.packed" "$APP_BASE/linux/rpm/$a/$p"
           done
           curl -fsSL -o "$in/windows-store-update.json" "$APP_BASE/windows-store-update.json"
           latest=$(awk '/^Version:/ {print $2; exit}' "$in/Packages-amd64")
@@ -176,7 +178,7 @@ jobs:
           in="$RUNNER_TEMP/feeds-in"
           [[ -d "$RUNNER_TEMP/codex" ]] || git clone --quiet --filter=blob:none --no-checkout "$UPSTREAM" "$RUNNER_TEMP/codex"
           args=(--apt "$in/Packages-amd64" --apt "$in/Packages-arm64"
-                --rpm "x86_64=$in/primary-x86_64.xml.gz" --rpm "aarch64=$in/primary-aarch64.xml.gz"
+                --rpm "x86_64=$in/primary-x86_64.xml.packed" --rpm "aarch64=$in/primary-aarch64.xml.packed"
                 --windows-store "$in/windows-store-update.json")
           [[ -f "$in/appcast.xml" ]] && args+=(--appcast "$in/appcast.xml")
           [[ -n "${{ steps.feedsin.outputs.bundled }}" ]] && args+=(--bundled "${{ steps.feedsin.outputs.bundled }}")

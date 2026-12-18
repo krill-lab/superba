@@ -84,7 +84,8 @@ fn attr(e: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<String> {
         })
 }
 
-/// RPM `repodata/<..>-primary.xml.gz` (or uncompressed) of `<arch>`.
+/// RPM `repodata/<..>-primary.xml.gz`, `.zst` (the app's repository since
+/// December 2026) or uncompressed, of `<arch>`.
 pub fn rpm_primary(bytes: &[u8], arch_dir: &str) -> Result<Vec<Seen>> {
     let text = if bytes.starts_with(&[0x1f, 0x8b]) {
         let mut s = String::new();
@@ -92,6 +93,14 @@ pub fn rpm_primary(bytes: &[u8], arch_dir: &str) -> Result<Vec<Seen>> {
             .take(64 * 1024 * 1024)
             .read_to_string(&mut s)
             .context("primary.xml.gz")?;
+        s
+    } else if bytes.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+        let mut s = String::new();
+        zstd::stream::read::Decoder::new(bytes)
+            .context("primary.xml.zst")?
+            .take(64 * 1024 * 1024)
+            .read_to_string(&mut s)
+            .context("primary.xml.zst")?;
         s
     } else {
         String::from_utf8(bytes.to_vec()).context("primary.xml is not UTF-8")?
@@ -350,5 +359,32 @@ mod tests {
         let t = rfc2822("16 Oct 2026 22:31:52 +0200").unwrap();
         assert_eq!(t.to_rfc3339(), "2026-10-16T20:31:52.000Z");
         assert!(rfc2822("garbage").is_none());
+    }
+
+    #[test]
+    fn rpm_primary_plain_gzip_and_zstd_read_alike() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<metadata xmlns="http://linux.duke.edu/metadata/common" packages="1">
+<package type="rpm">
+  <name>chatgpt</name>
+  <arch>x86_64</arch>
+  <version epoch="0" ver="26.1013.40934" rel="1"/>
+  <checksum type="sha256" pkgid="YES">4af029bbaab60a5220466d5b678b5a64ee3b1b63cada8f0002ee66062bc8395f</checksum>
+  <time file="1792184616" build="1792183722"/>
+  <size package="559195437" installed="1691428303" archive="1692335156"/>
+  <location href="chatgpt-26.1013.40934-1.x86_64.rpm"/>
+</package>
+</metadata>
+"#;
+        let plain = rpm_primary(xml.as_bytes(), "x86_64").unwrap();
+        assert_eq!(plain.len(), 1);
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gz, xml.as_bytes()).unwrap();
+        let gz = gz.finish().unwrap();
+        let zst = zstd::encode_all(xml.as_bytes(), 3).unwrap();
+        for packed in [gz, zst] {
+            let seen = rpm_primary(&packed, "x86_64").unwrap();
+            assert_eq!(seen, plain);
+        }
     }
 }

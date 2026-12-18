@@ -122,9 +122,25 @@ pub fn eval_cfg_meta(meta: &Meta, os: Os) -> Result<bool> {
     }
 }
 
+/// Build-time environment variables that openai/codex's release workflows set to
+/// a real secret (`rust-release.yml` and `rust-release-windows.yml` pass a
+/// repository variable; CI passes a fixture). An official release build always
+/// has a value, and it is never one of the literals the source compares it with.
+const RELEASE_SECRET_ENV: &[&str] = &["CODEX_BUNDLED_STATSIG_CLIENT_KEY"];
+
 /// Evaluate a boolean const expression: `true`, `cfg!(..)`, `!e`, `a && b`, `a || b`,
-/// `(e)`, `if c { a } else { b }`.
+/// `(e)`, `if c { a } else { b }`, and for an official release build
+/// `match option_env!("NAME") { Some(v) => e, None => e }` over a
+/// [`RELEASE_SECRET_ENV`] variable, with `matches!(v.as_bytes(), b"…" | …)` (or
+/// `matches!(v, "…" | …)`) false inside the `Some` arm.
 pub fn eval_bool_expr(expr: &Expr, os: Os) -> Result<bool> {
+    eval_with(expr, os, &[])
+}
+
+/// [`eval_bool_expr`] with the names bound to a release secret by enclosing
+/// `match option_env!(..)` arms.
+fn eval_with(expr: &Expr, os: Os, secrets: &[String]) -> Result<bool> {
+    let eval_bool_expr = |e: &Expr, os: Os| eval_with(e, os, secrets);
     match expr {
         Expr::Lit(l) => match &l.lit {
             Lit::Bool(b) => Ok(b.value),
@@ -134,6 +150,8 @@ pub fn eval_bool_expr(expr: &Expr, os: Os) -> Result<bool> {
             let meta: Meta = m.mac.parse_body()?;
             eval_cfg_meta(&meta, os)
         }
+        Expr::Macro(m) if m.mac.path.is_ident("matches") => eval_secret_matches(&m.mac, secrets),
+        Expr::Match(m) => eval_option_env_match(m, os, secrets),
         Expr::Unary(u) if matches!(u.op, syn::UnOp::Not(_)) => Ok(!eval_bool_expr(&u.expr, os)?),
         Expr::Binary(b) => match b.op {
             syn::BinOp::And(_) => Ok(eval_bool_expr(&b.left, os)? && eval_bool_expr(&b.right, os)?),
@@ -156,6 +174,93 @@ pub fn eval_bool_expr(expr: &Expr, os: Os) -> Result<bool> {
         }
         other => bail!("unsupported bool expression `{}`", quote::quote!(#other)),
     }
+}
+
+/// `match option_env!("NAME") { Some(v) => a, None => b }` for a
+/// [`RELEASE_SECRET_ENV`] variable: an official release build has it, so `a`,
+/// with `v` bound to the secret. Any other `match` is an error.
+fn eval_option_env_match(m: &syn::ExprMatch, os: Os, secrets: &[String]) -> Result<bool> {
+    let Expr::Macro(scrutinee) = &*m.expr else {
+        bail!("unsupported match scrutinee");
+    };
+    if !scrutinee.mac.path.is_ident("option_env") {
+        bail!("unsupported match scrutinee");
+    }
+    let name: syn::LitStr = scrutinee.mac.parse_body()?;
+    let name = name.value();
+    if !RELEASE_SECRET_ENV.contains(&name.as_str()) {
+        bail!("unsupported build-time variable `{name}`: not known to be set in release builds");
+    }
+    let mut some = None;
+    let mut none = false;
+    for arm in &m.arms {
+        if arm.guard.is_some() {
+            bail!("unsupported match guard on option_env!(\"{name}\")");
+        }
+        match &arm.pat {
+            syn::Pat::TupleStruct(t) if t.path.is_ident("Some") && t.elems.len() == 1 => {
+                let binding = match &t.elems[0] {
+                    syn::Pat::Ident(i) if i.by_ref.is_none() && i.subpat.is_none() => {
+                        Some(i.ident.to_string())
+                    }
+                    syn::Pat::Wild(_) => None,
+                    _ => bail!("unsupported Some(..) pattern on option_env!(\"{name}\")"),
+                };
+                if some.replace((binding, &*arm.body)).is_some() {
+                    bail!("two Some arms on option_env!(\"{name}\")");
+                }
+            }
+            syn::Pat::Ident(i) if i.ident == "None" && i.subpat.is_none() => none = true,
+            syn::Pat::Path(p) if p.path.is_ident("None") => none = true,
+            _ => bail!("unsupported pattern on option_env!(\"{name}\")"),
+        }
+    }
+    let (Some((binding, body)), true) = (some, none) else {
+        bail!("option_env!(\"{name}\") must be matched with exactly Some(..) and None");
+    };
+    let mut inner = secrets.to_vec();
+    inner.extend(binding);
+    eval_with(body, os, &inner)
+}
+
+/// `matches!(v.as_bytes(), b"…" | b"…")` or `matches!(v, "…" | "…")` where `v` is
+/// bound to a release secret: false, because a secret is none of the literals.
+fn eval_secret_matches(mac: &syn::Macro, secrets: &[String]) -> Result<bool> {
+    let (scrutinee, pat) = mac.parse_body_with(|input: syn::parse::ParseStream<'_>| {
+        let e: Expr = input.parse()?;
+        input.parse::<syn::Token![,]>()?;
+        let p = syn::Pat::parse_multi_with_leading_vert(input)?;
+        Ok((e, p))
+    })?;
+    let (ident, bytes) = match &scrutinee {
+        Expr::Path(p) => (p.path.get_ident(), false),
+        Expr::MethodCall(c) if c.method == "as_bytes" && c.args.is_empty() => match &*c.receiver {
+            Expr::Path(p) => (p.path.get_ident(), true),
+            _ => (None, true),
+        },
+        _ => (None, false),
+    };
+    let Some(ident) = ident.filter(|i| secrets.iter().any(|s| *i == s)) else {
+        bail!("unsupported matches! scrutinee");
+    };
+    let lits: Vec<&syn::Pat> = match &pat {
+        syn::Pat::Or(o) => o.cases.iter().collect(),
+        other => vec![other],
+    };
+    for case in lits {
+        let ok = match case {
+            syn::Pat::Lit(l) => match &l.lit {
+                Lit::ByteStr(_) => bytes,
+                Lit::Str(_) => !bytes,
+                _ => false,
+            },
+            _ => false,
+        };
+        if !ok {
+            bail!("unsupported matches! pattern on the release secret `{ident}`");
+        }
+    }
+    Ok(false)
 }
 
 /// The trailing expression of a `{ expr }` block.
@@ -202,6 +307,73 @@ mod tests {
         assert!(eval("!cfg!(windows) && true", Os::Linux).unwrap());
         assert!(eval("if cfg!(windows) { false } else { true }", Os::Linux).unwrap());
         assert!(!eval("cfg!(debug_assertions)", Os::Linux).unwrap());
+    }
+
+    #[test]
+    fn release_secrets_are_set_and_never_a_source_literal() {
+        // openai/codex rust-v0.180.0-alpha.5, features/src/lib.rs (statsig_gates).
+        let src = r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") {
+            Some(key) => !matches!(key.as_bytes(), b"" | b"client-launch-fixture"),
+            None => false,
+        }"#;
+        for os in [Os::Macos, Os::Linux, Os::Windows] {
+            assert!(eval(src, os).unwrap());
+        }
+        let src = r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") {
+            Some(k) => matches!(k, "x"),
+            None => true,
+        }"#;
+        assert!(!eval(src, Os::Linux).unwrap());
+        let src = r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") {
+            Some(_) => cfg!(windows),
+            None => true,
+        }"#;
+        assert!(eval(src, Os::Windows).unwrap());
+        assert!(!eval(src, Os::Linux).unwrap());
+    }
+
+    #[test]
+    fn other_build_time_values_fail_loudly() {
+        // A variable not known to be set in release builds.
+        assert!(
+            eval(
+                r#"match option_env!("CODEX_OTHER") { Some(_) => true, None => false }"#,
+                Os::Linux
+            )
+            .is_err()
+        );
+        // Missing None arm, a guard, or a non-literal pattern.
+        assert!(
+            eval(
+                r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") { Some(_) => true, _ => false }"#,
+                Os::Linux
+            )
+            .is_err()
+        );
+        assert!(
+            eval(
+                r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") { Some(k) if true => true, None => false }"#,
+                Os::Linux
+            )
+            .is_err()
+        );
+        assert!(
+            eval(
+                r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") { Some(k) => matches!(k.as_bytes(), [b'a', ..]), None => false }"#,
+                Os::Linux
+            )
+            .is_err()
+        );
+        // Byte literals against a str, and matches! on something unbound.
+        assert!(
+            eval(
+                r#"match option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY") { Some(k) => matches!(k, b""), None => false }"#,
+                Os::Linux
+            )
+            .is_err()
+        );
+        assert!(eval(r#"matches!(key.as_bytes(), b"")"#, Os::Linux).is_err());
+        assert!(eval(r#"match x { _ => true }"#, Os::Linux).is_err());
     }
 
     #[test]
