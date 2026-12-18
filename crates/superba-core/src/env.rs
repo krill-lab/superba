@@ -21,6 +21,16 @@ pub const MARKER_BEGIN: &str = "# >>> superba >>>";
 pub const MARKER_END: &str = "# <<< superba <<<";
 /// Comment line inside the block.
 pub const MARKER_NOTE: &str = "# Managed by Superba. Edits inside this block are overwritten.";
+/// Key of the [`EnvPlan::scope_notes`] entry saying that terminals which are
+/// already open follow the change at their next prompt: the local shell blocks
+/// already carry Superba's hook, which re-reads the persisted values.
+pub const SCOPE_OPEN_SHELLS: &str = "env.scope.open_shells";
+/// Key of the scope note saying that only new terminal windows get the change
+/// (the hook arrives with it, for later changes).
+pub const SCOPE_NEW_SHELLS: &str = "env.scope.new_shells";
+/// Key of the Windows scope note: open terminals and editors keep the old value.
+pub const SCOPE_WINDOWS_TERMINAL: &str = "env.scope.windows_terminal";
+
 /// Prefix put in front of a legacy tutorial line when it is taken over
 /// (`# [superba] export CODEX_AUTHAPI_BASE_URL=...`); removed again on restore.
 pub const LEGACY_COMMENT_PREFIX: &str = "# [superba] ";

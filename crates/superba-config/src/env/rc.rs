@@ -1,12 +1,29 @@
 //! Pure text operations on shell rc files, `environment.d` files and the macOS
 //! LaunchAgent plist: Superba's marker block (shared format from
 //! `superba_core::env`), legacy / foreign line detection and (un)commenting.
+//!
+//! A local shell block ends with a hook (after [`HOOK_PREFIX`]): the shell
+//! takes the values from Superba's `shell-env` file when it starts and again
+//! at every prompt (zsh and fish also before every command), so a terminal
+//! opened before a switch follows it. Codex reads `CODEX_AUTHAPI_BASE_URL` only
+//! from its environment, and a personal access token without it sends Codex to
+//! the sign-in screen. At start the file's values win, as the block's own
+//! exports always did; later the hook replaces only a value that is unset or
+//! still the one it set in this shell, so a value the user sets by hand or in
+//! a later rc file stays. A cleared value is unset again only where the hook
+//! had set it.
+
+use std::path::Path;
 
 use superba_core::ShellKind;
 use superba_core::env::{
     LEGACY_COMMENT_PREFIX, MARKER_BEGIN, MARKER_END, MARKER_NOTE, export_value, find_block,
     legacy_krill_export_value, render_block,
 };
+
+/// First line of the hook inside a shell block. The block's variables are read
+/// only above it, so the hook's own code never counts as an assignment.
+pub(crate) const HOOK_PREFIX: &str = "# superba-hook";
 
 /// Syntax of a file Superba writes a variable into.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,13 +44,21 @@ pub(crate) enum Placement {
     Bottom,
 }
 
-/// Render a complete block for `vars` in `dialect`.
-pub(crate) fn render(dialect: &Dialect, vars: &[(String, String)]) -> String {
+/// Render a complete block for `vars` in `dialect`; a shell block gets the hook
+/// reading `hook` (the `shell-env` file) when one is given. With no `vars` the
+/// block holds only the hook.
+pub(crate) fn render(dialect: &Dialect, vars: &[(String, String)], hook: Option<&Path>) -> String {
     match dialect {
         Dialect::Shell(shell) => {
             let refs: Vec<(&str, &str)> =
                 vars.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-            render_block(shell, &refs)
+            let block = render_block(shell, &refs);
+            let Some(file) = hook else {
+                return block;
+            };
+            let end = format!("{MARKER_END}\n");
+            let head = block.strip_suffix(&end).unwrap_or(&block);
+            format!("{head}{}{end}", render_hook(shell, file))
         }
         Dialect::EnvironmentD => {
             let mut s = format!("{MARKER_BEGIN}\n{MARKER_NOTE}\n");
@@ -53,6 +78,9 @@ pub(crate) fn block_vars(text: &str, dialect: &Dialect) -> Option<Vec<(String, S
     let mut vars = Vec::new();
     for line in text[range].lines() {
         let t = line.trim();
+        if t.starts_with(HOOK_PREFIX) {
+            break;
+        }
         if t.starts_with('#') || t.is_empty() {
             continue;
         }
@@ -78,6 +106,132 @@ pub(crate) fn block_vars(text: &str, dialect: &Dialect) -> Option<Vec<(String, S
         }
     }
     Some(vars)
+}
+
+/// True if Superba's block in `text` carries the hook.
+pub(crate) fn block_has_hook(text: &str) -> bool {
+    find_block(text).is_some_and(|range| {
+        text[range]
+            .lines()
+            .any(|l| l.trim().starts_with(HOOK_PREFIX))
+    })
+}
+
+/// Quote a path for POSIX sh or fish double quotes.
+fn quote(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        if matches!(c, '"' | '\\' | '$' | '`') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+/// The hook part of a shell block (see the module docs), ending with a newline.
+fn render_hook(shell: &ShellKind, file: &Path) -> String {
+    let file = quote(&file.to_string_lossy());
+    let head = format!(
+        "{HOOK_PREFIX}: open terminals follow Superba's later switches at their next prompt.\n"
+    );
+    match shell {
+        ShellKind::Fish => format!(
+            r#"{head}set -g _superba_env_file {file}
+function _superba_env --on-event fish_prompt --on-event fish_preexec
+    test -r "$_superba_env_file"; or return 0
+    while read -l _sb_line
+        set -l _sb_kv (string split -m 1 = -- $_sb_line)
+        set -l _sb_n $_sb_kv[1]
+        string match -qr '^[A-Za-z_][A-Za-z0-9_]*$' -- "$_sb_n"; or continue
+        set -l _sb_v ''
+        set -q _sb_kv[2]; and set _sb_v $_sb_kv[2]
+        set -l _sb_o _superba_set_$_sb_n
+        set -l _sb_c
+        set -q $_sb_n; and set _sb_c "$$_sb_n"
+        set -l _sb_was
+        set -q $_sb_o; and set _sb_was "$$_sb_o"
+        if test -n "$_sb_v"
+            if set -q _superba_env_init; or test -z "$_sb_c"; or test "$_sb_c" = "$_sb_was"
+                set -gx $_sb_n $_sb_v
+                set -g $_sb_o $_sb_v
+            end
+        else if test -n "$_sb_was"; and test "$_sb_c" = "$_sb_was"
+            set -e $_sb_n
+            set -e $_sb_o
+        end
+    end < $_superba_env_file
+end
+set -g _superba_env_init 1
+_superba_env
+set -e _superba_env_init
+"#
+        ),
+        ShellKind::Zsh => format!(
+            r#"{head}typeset -g _superba_env_file={file}
+_superba_env() {{
+  local _sb_n _sb_v _sb_c _sb_o
+  [[ -r $_superba_env_file ]] || return 0
+  while IFS='=' read -r _sb_n _sb_v; do
+    case $_sb_n in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+    _sb_c=${{(P)_sb_n-}}
+    _sb_o=_superba_set_$_sb_n
+    _sb_o=${{(P)_sb_o-}}
+    if [[ -n $_sb_v ]]; then
+      if [[ -n ${{_superba_env_init-}} || -z $_sb_c || $_sb_c == "$_sb_o" ]]; then
+        export "$_sb_n=$_sb_v"
+        typeset -g "_superba_set_$_sb_n=$_sb_v"
+      fi
+    elif [[ -n $_sb_o && $_sb_c == "$_sb_o" ]]; then
+      unset "$_sb_n" "_superba_set_$_sb_n"
+    fi
+  done < "$_superba_env_file"
+}}
+typeset -g _superba_env_init=1; _superba_env; unset _superba_env_init
+if [[ -o interactive ]] && autoload -Uz add-zsh-hook 2>/dev/null; then
+  add-zsh-hook precmd _superba_env
+  add-zsh-hook preexec _superba_env
+fi
+"#
+        ),
+        // POSIX sh (`~/.profile`, also read by dash and ksh) has no `local`
+        // and no prompt hook: it takes the values when it starts. bash adds
+        // the prompt hook.
+        _ => {
+            let bash = matches!(shell, ShellKind::Bash);
+            let register = if bash {
+                r#"case $- in *i*)
+  case ";${PROMPT_COMMAND-};" in *";_superba_env;"*) ;;
+    *) PROMPT_COMMAND="_superba_env${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac ;;
+esac
+"#
+            } else {
+                ""
+            };
+            format!(
+                r#"{head}_superba_env_file={file}
+_superba_env() {{
+  [ -r "$_superba_env_file" ] || return 0
+  while IFS='=' read -r _sb_n _sb_v; do
+    case $_sb_n in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+    eval "_sb_c=\${{$_sb_n-}} _sb_o=\${{_superba_set_$_sb_n-}}"
+    if [ -n "$_sb_v" ]; then
+      if [ -n "${{_superba_env_init-}}" ] || [ -z "$_sb_c" ] || [ "$_sb_c" = "$_sb_o" ]; then
+        eval "export $_sb_n=\"\$_sb_v\"; _superba_set_$_sb_n=\"\$_sb_v\""
+      fi
+    elif [ -n "$_sb_o" ] && [ "$_sb_c" = "$_sb_o" ]; then
+      unset "$_sb_n" "_superba_set_$_sb_n"
+    fi
+  done < "$_superba_env_file"
+  unset _sb_n _sb_v _sb_c _sb_o
+}}
+_superba_env_init=1; _superba_env; unset _superba_env_init
+{register}"#
+            )
+        }
+    }
 }
 
 /// The value of `var` inside Superba's block.
@@ -327,7 +481,11 @@ mod tests {
     #[test]
     fn block_roundtrip_bottom_and_top() {
         let original = "# my rc\nalias ll='ls -l'\n";
-        let block = render(&posix(), &[(VAR.into(), "https://api.kbsfdxc.net".into())]);
+        let block = render(
+            &posix(),
+            &[(VAR.into(), "https://api.kbsfdxc.net".into())],
+            None,
+        );
         let with = put_block(original, Some(&block), Placement::Bottom);
         assert!(with.starts_with(original));
         assert_eq!(
@@ -346,7 +504,11 @@ mod tests {
         assert_eq!(put_block(&top, None, Placement::Top), shebang);
 
         // Replace in place.
-        let b2 = render(&posix(), &[(VAR.into(), "https://api.kbsfdxc.com".into())]);
+        let b2 = render(
+            &posix(),
+            &[(VAR.into(), "https://api.kbsfdxc.com".into())],
+            None,
+        );
         let replaced = put_block(&with, Some(&b2), Placement::Top);
         assert!(replaced.starts_with(original));
         assert_eq!(
@@ -362,7 +524,11 @@ mod tests {
     #[test]
     fn fish_and_envd_blocks() {
         let fish = Dialect::Shell(ShellKind::Fish);
-        let b = render(&fish, &[(VAR.into(), "https://x.krill-code.net".into())]);
+        let b = render(
+            &fish,
+            &[(VAR.into(), "https://x.krill-code.net".into())],
+            None,
+        );
         assert!(b.contains("set -gx CODEX_AUTHAPI_BASE_URL \"https://x.krill-code.net\""));
         assert_eq!(
             block_value(&b, &fish, VAR).as_deref(),
@@ -371,6 +537,7 @@ mod tests {
         let d = render(
             &Dialect::EnvironmentD,
             &[(VAR.into(), "https://x.krill-code.net".into())],
+            None,
         );
         assert!(d.contains("\nCODEX_AUTHAPI_BASE_URL=https://x.krill-code.net\n"));
         assert_eq!(
@@ -401,14 +568,22 @@ mod tests {
         assert!(comment_line(&shifted, 2, &found[0].text).is_some());
         assert!(comment_line(text, 2, "nope").is_none());
         // Lines inside our block are not reported.
-        let block = render(&posix(), &[(VAR.into(), "https://api.kbsfdxc.net".into())]);
+        let block = render(
+            &posix(),
+            &[(VAR.into(), "https://api.kbsfdxc.net".into())],
+            None,
+        );
         assert!(scan(&block, VAR).is_empty());
     }
 
     #[test]
     fn crlf_preserved() {
         let text = "a=1\r\nb=2\r\n";
-        let block = render(&posix(), &[(VAR.into(), "https://api.kbsfdxc.net".into())]);
+        let block = render(
+            &posix(),
+            &[(VAR.into(), "https://api.kbsfdxc.net".into())],
+            None,
+        );
         let with = put_block(text, Some(&block), Placement::Bottom);
         assert!(!with.replace("\r\n", "").contains('\n'));
         assert_eq!(put_block(&with, None, Placement::Bottom), text);

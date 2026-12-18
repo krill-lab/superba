@@ -989,6 +989,8 @@ impl Switcher {
         // --- local writes ---------------------------------------------------------
         let mut config_plan = None;
         let mut env_plan: Option<EnvPlan> = None;
+        // Terminals open now cannot take a personal access token's auth address.
+        let mut pat_terminals: Option<LocalizedText> = None;
         let mut certificate_env = None;
         let mut extras = BaselineExtras {
             session_distribution: report
@@ -1049,6 +1051,11 @@ impl Switcher {
                 env_plan = self
                     .plan_env(op, &request, first_takeover, &mut extras, &mut draft)
                     .await?;
+                if let (Some(EnvOp::Set { value, .. }), Some(env), Some(AuthMode::Pat)) =
+                    (&dest.env_op, &env_plan, dest.auth)
+                {
+                    pat_terminals = pat_terminal_note(env, value);
+                }
             } else if first_takeover
                 && let Some(r) = soft(
                     &mut draft,
@@ -1230,7 +1237,10 @@ impl Switcher {
             if rules::quit_needs_force(self.tuning.windows_app, &primary, session.as_ref()) {
                 draft.warn(text(superba_core::FORCE_QUIT_NOTICE));
             }
-            self.consumer_warnings(&restarts, &mut draft);
+            if let Some(note) = pat_terminals.clone() {
+                draft.warn(note);
+            }
+            self.consumer_warnings(&restarts, pat_terminals.is_some(), &mut draft);
             self.restart_notes(&primary, &mut draft);
             let dest_profile = dest.profile_id.as_ref().and_then(|id| set.profile(id));
             // Content another provider encrypted (GitHub issue 11): the local
@@ -3186,10 +3196,20 @@ impl Switcher {
         (used_hosts, plans, restarts)
     }
 
-    fn consumer_warnings(&self, restarts: &[superba_core::ConsumerRestart], draft: &mut Draft) {
+    /// Notes on the Codex processes a switch leaves running. `pat_terminals`:
+    /// the plan already says that Codex must start in a new terminal, so the
+    /// note that reopening one is enough is left out.
+    fn consumer_warnings(
+        &self,
+        restarts: &[superba_core::ConsumerRestart],
+        pat_terminals: bool,
+        draft: &mut Draft,
+    ) {
         for r in restarts {
             match r.consumer {
-                superba_core::ConsumerKind::CliProcesses if !r.pids.is_empty() => {
+                superba_core::ConsumerKind::CliProcesses
+                    if !r.pids.is_empty() && !pat_terminals =>
+                {
                     draft.info(text("switch.warn.cli_processes").arg("count", r.pids.len()));
                 }
                 // GH#4: an editor's extension keeps its Codex (and so the
@@ -3362,6 +3382,25 @@ struct RemotesInput<'a> {
     session: Option<&'a AppSession>,
     processes: &'a [ProcessInfo],
     caps: &'a [VersionCapability],
+}
+
+/// What a switch to a personal access token means for terminals that are open
+/// now (`origin`: the auth address it persists). Codex reads
+/// `CODEX_AUTHAPI_BASE_URL` only from its environment and shows the sign-in
+/// screen without it; a terminal gets a new value only from Superba's shell
+/// hook (rc blocks that carry it: [`superba_core::env::SCOPE_OPEN_SHELLS`]), or
+/// when it is opened after the switch. `None`: open terminals follow.
+fn pat_terminal_note(env: &EnvPlan, origin: &str) -> Option<LocalizedText> {
+    let has = |key: &str| env.scope_notes.iter().any(|n| n.key == key);
+    if has(superba_core::env::SCOPE_OPEN_SHELLS) {
+        None
+    } else if has(superba_core::env::SCOPE_WINDOWS_TERMINAL) {
+        Some(text("switch.warn.pat_terminals_windows").arg("origin", origin))
+    } else if has(superba_core::env::SCOPE_NEW_SHELLS) {
+        Some(text("switch.warn.pat_terminals").arg("origin", origin))
+    } else {
+        None
+    }
 }
 
 /// What a remote host gets from a local destination (v0.3): a token or official

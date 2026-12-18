@@ -939,6 +939,13 @@ fn remote_labels(cx: &Cx<'_>, plan: &SwitchPlan) -> Vec<String> {
         .collect()
 }
 
+fn pat_terminal_note(key: &str) -> bool {
+    matches!(
+        key,
+        "switch.warn.pat_terminals" | "switch.warn.pat_terminals_windows"
+    )
+}
+
 fn cli_restart_note(key: &str) -> bool {
     key == "switch.warn.cli_processes"
 }
@@ -961,7 +968,11 @@ fn plan_notes(ui: &mut Ui, cx: &Cx<'_>, plan: &SwitchPlan, st: &mut BannerState)
         .find(|r| r.consumer == ConsumerKind::CliProcesses && !r.pids.is_empty());
     let remotes = remote_labels(cx, plan);
     let mut notices = Vec::new();
-    if let Some(c) = cli {
+    // A switch to a personal access token says itself that Codex must start
+    // in a new terminal; "they use the new line after they are reopened" would
+    // contradict it.
+    let pat_terminals = plan.warnings.iter().any(|w| pat_terminal_note(&w.text.key));
+    if let Some(c) = cli.filter(|_| !pat_terminals) {
         notices.push(Notice::info(
             LocalizedText::new("banner.note.cli", "").arg("n", c.pids.len()),
         ));

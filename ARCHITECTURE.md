@@ -421,6 +421,32 @@ Shell rc marker blocks (`# >>> superba >>>` … `# <<< superba <<<`) and legacy-
 comments (`# [superba] export …`) are rendered by `superba_core::env` for both local
 and remote writers.
 
+Locally on macOS and Linux the block of every shell rc file (bash, zsh, POSIX
+`sh`, fish; not `environment.d`, not a CRLF file) also carries a prompt hook
+(`superba_config::env::rc`, lines from `# superba-hook` on). Codex with a personal
+access token reads `CODEX_AUTHAPI_BASE_URL` only from its environment and shows
+its sign-in screen when the variable is missing, so a terminal opened before the
+switch, which never re-reads its rc files, would keep failing until it is closed.
+The hook re-reads `<anchor>/shell-env` (`DataDir::shell_env_file`, `NAME=value`
+lines, private mode, written after every applied or reverted env edit: a value,
+an empty value for a clear, nothing after a restore) before each prompt (bash
+`PROMPT_COMMAND`; zsh `precmd`/`preexec`; fish `fish_prompt`/`fish_preexec`) and
+at start-up. At start-up it takes the file's value when there is one; at a prompt
+it changes the variable only while it is empty or still the value the hook set
+last (`_superba_set_<NAME>`), so an `export` typed by the user wins until the next
+new terminal, and a clear unsets only what the hook set. A clear keeps a block
+with only the hook, so terminals that were open before a later switch follow it
+too; restoring the original files (`RestoreBaseline`, `spb uninstall`) removes it.
+The env plan's scope note says which applies: `env.scope.open_shells` when a
+shell file already carried the hook before this edit, otherwise
+`env.scope.new_shells` (open terminals follow from the next change on).
+Processes already running (Codex itself, editors, the app) keep their
+environment, and Windows has no hook: there the switch says to open a new
+terminal or set the variable in the open one (`switch.warn.pat_terminals_windows`),
+and `spb doctor` reports a terminal whose `CODEX_AUTHAPI_BASE_URL` differs from
+the value Superba persisted while the token is in use (`terminal_authapi_env`; the
+app leaves this finding out, its own environment says nothing about a terminal).
+
 ## 6. Testing strategy
 
 - **Unit tests** in each crate's `tests/` (public API) or `#[cfg(test)]` modules for
@@ -466,7 +492,7 @@ and remote writers.
 | Launch with CDP + env | spawn + `setsid`, env in child | LaunchServices: `/usr/bin/open -n -a <bundle> --env K=V --args ...` (the app is its own TCC-responsible process and does not inherit Superba's environment); main pid found afterwards (spike S2) | AUMID activation (spike S3); env via HKCU only |
 | CDP port | `--remote-debugging-port=0` + `DevToolsActivePort` | same as Linux (unverified) | reserved free port, verified after start |
 | Hot switch | verified (26.1013) | pending S2; fallback full restart | pending S3; fallback full restart |
-| Env persistence | rc marker blocks, `~/.config/environment.d` (re-login) | `launchctl setenv` + LaunchAgent + `~/.zshenv` block | `HKCU\Environment` + `WM_SETTINGCHANGE` |
+| Env persistence | rc marker blocks (with the prompt hook), `~/.config/environment.d` (re-login) | `launchctl setenv` + LaunchAgent + `~/.zshenv` block (with the prompt hook) | `HKCU\Environment` + `WM_SETTINGCHANGE` |
 | Process / port owner checks | `/proc` (fail closed: a listener whose socket inode is not among the app's readable fds is a mismatch) | `lsof` | `GetExtendedTcpTable` (IPv4 + IPv6), ToolHelp |
 | Graceful quit | SIGTERM, confirm before kill | `NSRunningApplication.terminate` | `WM_CLOSE`, confirm before `taskkill /F` |
 | ssh client | system OpenSSH | system OpenSSH | `System32\OpenSSH\ssh.exe` (ssh-agent often disabled) |

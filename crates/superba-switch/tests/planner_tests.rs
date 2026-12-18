@@ -1176,6 +1176,59 @@ async fn api_key_to_personal_access_token_restarts_the_app_with_its_auth_address
     assert!(format!("{env:?}").contains(OVERSEAS), "{env:?}");
 }
 
+/// Terminals that are open keep their environment: a switch to a token says
+/// Codex must start in a new one, unless the rc files already carry Superba's
+/// prompt hook. The "reopen and it uses the new line" note would contradict it.
+#[tokio::test]
+async fn personal_access_token_says_which_terminals_have_its_auth_address() {
+    let note = |key: &str| superba_core::LocalizedText::new(key, "");
+    for (scope, expected) in [
+        (
+            superba_core::env::SCOPE_NEW_SHELLS,
+            Some("switch.warn.pat_terminals"),
+        ),
+        (
+            superba_core::env::SCOPE_WINDOWS_TERMINAL,
+            Some("switch.warn.pat_terminals_windows"),
+        ),
+        (superba_core::env::SCOPE_OPEN_SHELLS, None),
+    ] {
+        let w = World::new();
+        w.app
+            .processes
+            .lock()
+            .unwrap()
+            .push(cli_process(300, CodexProcessKind::CliTui, T0 - 1));
+        *w.env.scope_notes.lock().unwrap() = vec![note(scope)];
+        let p = plan(&w, with_line("work", "overseas", Some(AuthMode::Pat))).await;
+        let pat = p
+            .warnings
+            .iter()
+            .find(|w| w.text.key.starts_with("switch.warn.pat_terminals"));
+        assert_eq!(pat.map(|w| w.text.key.as_str()), expected, "{scope}");
+        if let Some(w) = pat {
+            assert!(format!("{:?}", w.text).contains(OVERSEAS), "{w:?}");
+        }
+        let keys = warning_keys(&p);
+        assert_eq!(
+            keys.contains(&"switch.warn.cli_processes".to_owned()),
+            expected.is_none(),
+            "{scope}: {keys:?}"
+        );
+    }
+    // An API key needs no auth address in terminals.
+    let w = World::new();
+    *w.env.scope_notes.lock().unwrap() = vec![note(superba_core::env::SCOPE_NEW_SHELLS)];
+    let p = plan(&w, with_line("work", "overseas", Some(AuthMode::ApiKey))).await;
+    assert!(
+        !warning_keys(&p)
+            .iter()
+            .any(|k| k.starts_with("switch.warn.pat_terminals")),
+        "{:?}",
+        warning_keys(&p)
+    );
+}
+
 #[tokio::test]
 async fn a_profile_saved_with_a_personal_access_token_uses_it() {
     let w = World::new();

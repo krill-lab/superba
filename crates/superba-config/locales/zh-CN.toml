@@ -17,9 +17,10 @@ auth_kept = "已保留 auth.json：它在 Superba 写入之后被 Superba 以外
 
 [env.scope]
 non_utf8_skipped = "已跳过 {path}：该文件包含非 UTF-8 字节；请将其转换为 UTF-8，以便 Superba 扫描和编辑。其他位置仍会正常规划。"
-new_shells = "新开的终端窗口立即生效。"
+new_shells = "新开的终端窗口立即生效；现在已打开的终端在关闭前仍是旧值。以后再变化时，已打开的终端也会在下一次出现提示符时跟上。"
+open_shells = "已打开的终端会在下一次出现提示符时用上新值；其中已在运行的程序（例如 Codex）要重启后才会用新值。"
 linux_session = "从桌面菜单启动的程序需要注销并重新登录后才生效（systemd environment.d；部分 KDE / X11 会话不读取它）。"
-restart_running = "正在运行的 IDE 和终端要重启后才会用新值。"
+restart_running = "已在运行的编辑器和其他应用（例如装了 Codex 扩展的 VS Code）要重启后才会用新值。"
 macos_launchd = "之后从 Dock 或访达打开的程序立即生效（launchctl），每次登录时会自动重设。"
 windows_broadcast = "之后从资源管理器打开的命令提示符 / PowerShell 立即生效。"
 windows_wsl = "ChatGPT app 在 WSL 中运行 Codex（“在 WSL 中运行 Codex”）：WSLENV 现在也会把该变量转给 WSL；app 重启后其中的 Codex 才能读到。"

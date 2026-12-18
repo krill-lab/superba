@@ -92,6 +92,10 @@ pub fn valid_id(id: &str) -> bool {
         && id.as_bytes()[0].is_ascii_alphanumeric()
 }
 
+/// Id of the doctor finding about this terminal's `CODEX_AUTHAPI_BASE_URL`
+/// (meaningful only where the service runs in a terminal, as `spb doctor`).
+pub const TERMINAL_AUTHAPI_FINDING: &str = "terminal_authapi_env";
+
 pub(crate) fn finding(id: &str, severity: Severity, title: LocalizedText) -> DoctorFinding {
     DoctorFinding {
         id: id.to_owned(),
@@ -728,6 +732,16 @@ impl Switcher {
                 text("switch.overview.stale_processes").arg("count", cli.stale_count()),
             ));
         }
+        // A personal access token: Codex started without its auth address
+        // shows the sign-in screen (it reads it only from its environment).
+        let pat = config
+            .as_ref()
+            .is_some_and(|c| matches!(c.auth, superba_core::AuthShape::Pat { .. }));
+        if pat && cli.missing_env_count() > 0 {
+            notices.push(Notice::warning(
+                text("switch.overview.pat_missing_env").arg("count", cli.missing_env_count()),
+            ));
+        }
         let account = match (&active, &set) {
             (Some(a), set) => self.account_summary(a, set).await,
             _ => None,
@@ -789,6 +803,50 @@ impl Switcher {
             .await
             .ok()
             .flatten()
+    }
+
+    /// With a personal access token in `auth.json`: this process (`spb doctor`
+    /// in a terminal) lacks the `CODEX_AUTHAPI_BASE_URL` Superba persisted, or
+    /// has another one, so Codex started from the same terminal asks to sign
+    /// in. The finding ([`TERMINAL_AUTHAPI_FINDING`]) speaks of the terminal:
+    /// the desktop app leaves it out, its own environment says nothing about
+    /// one.
+    async fn terminal_authapi_finding(
+        &self,
+        state: Option<&superba_core::ConfigState>,
+    ) -> Option<DoctorFinding> {
+        let d = &self.deps;
+        if !state.is_some_and(|s| matches!(s.auth, superba_core::AuthShape::Pat { .. })) {
+            return None;
+        }
+        let want = d
+            .env
+            .inspect(superba_core::codex::ENV_AUTHAPI_BASE_URL)
+            .await
+            .ok()?
+            .superba_value?;
+        let have = d.ctx.env.var(superba_core::codex::ENV_AUTHAPI_BASE_URL);
+        let same = have
+            .as_deref()
+            .is_some_and(|h| h.trim().trim_end_matches('/') == want.trim_end_matches('/'));
+        if same {
+            return None;
+        }
+        let title = match &have {
+            Some(have) => text("switch.doctor.terminal_authapi_other")
+                .arg("value", &want)
+                .arg("have", have),
+            None => text("switch.doctor.terminal_authapi_missing").arg("value", &want),
+        };
+        let fix = if cfg!(windows) {
+            "switch.doctor.terminal_authapi_fix_windows"
+        } else {
+            "switch.doctor.terminal_authapi_fix"
+        };
+        Some(DoctorFinding {
+            detail: Some(text(fix).arg("value", &want)),
+            ..finding(TERMINAL_AUTHAPI_FINDING, Severity::Warning, title)
+        })
     }
 
     pub(crate) async fn doctor_impl(&self) -> Result<Vec<DoctorFinding>> {
@@ -946,6 +1004,7 @@ impl Switcher {
             }
         }
         out.extend(self.app_location_findings().await);
+        out.extend(self.terminal_authapi_finding(state.as_ref()).await);
         for var in ["OPENAI_BASE_URL", "OPENAI_API_KEY", "CODEX_API_KEY"] {
             if d.ctx.env.var_non_empty(var).is_some() {
                 out.push(finding(

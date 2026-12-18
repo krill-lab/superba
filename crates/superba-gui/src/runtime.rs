@@ -733,7 +733,13 @@ async fn handle(
             out.send(Reply::Sessions(sessions));
         }
         Command::Doctor => {
-            out.send(Reply::Doctor(service.doctor().await));
+            // The finding on this terminal's auth address reads the process's
+            // own environment, which in the app says nothing about a terminal.
+            let findings = service.doctor().await.map(|mut f| {
+                f.retain(|f| f.id != superba_switch::service::TERMINAL_AUTHAPI_FINDING);
+                f
+            });
+            out.send(Reply::Doctor(findings));
             out.send(Reply::ClaudeDoctor(service.claude_diagnostics().await));
         }
         Command::Plan { seq, request } => {

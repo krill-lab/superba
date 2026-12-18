@@ -114,6 +114,60 @@ fn shell_block(value: &str) -> String {
     block(&format!("export {VAR}=\"{value}\""))
 }
 
+/// Superba's block holding only the hook (after a clear), hook taken out.
+fn empty_block() -> String {
+    "# >>> superba >>>\n# Managed by Superba. Edits inside this block are overwritten.\n# <<< superba <<<\n".into()
+}
+
+/// `text` without the hook in Superba's block (its first line up to the end
+/// marker). What the hook does is tested by running it in real shells
+/// (`env_hook_tests.rs`).
+fn unhooked(text: &str) -> String {
+    let mut out = String::new();
+    let mut skipping = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with("# superba-hook") {
+            skipping = true;
+        }
+        if t == "# <<< superba <<<" {
+            skipping = false;
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+fn read_unhooked(path: &Path) -> String {
+    unhooked(&fs::read_to_string(path).unwrap())
+}
+
+/// Every file under `root`, the hook taken out of Superba's blocks.
+fn unhooked_files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    files(root)
+        .into_iter()
+        .map(|(p, b)| (p, unhooked(&String::from_utf8(b).unwrap()).into_bytes()))
+        .collect()
+}
+
+/// The file's block carries the hook, reading the anchor's `shell-env`.
+fn assert_hooked(path: &Path, ctx: &LocalContext) {
+    let text = fs::read_to_string(path).unwrap();
+    let hook = text
+        .find("# superba-hook")
+        .unwrap_or_else(|| panic!("no hook in {}", path.display()));
+    assert!(
+        text[hook..].contains(&*ctx.data_dir.shell_env_file().to_string_lossy()),
+        "{text}"
+    );
+}
+
+fn shell_env(ctx: &LocalContext) -> Option<String> {
+    fs::read_to_string(ctx.data_dir.shell_env_file()).ok()
+}
+
 fn commented(text: &str) -> String {
     text.replace(
         "export CODEX_AUTHAPI_BASE_URL=",
@@ -224,7 +278,11 @@ async fn linux_takeover_plan_is_read_only_and_apply_is_exact_and_idempotent() {
     );
     let applied = e.persister.apply(&plan).await.unwrap();
     assert_eq!(applied.edits, plan.edits);
-    assert_eq!(files(e.home()), expected_linux(VALUE));
+    assert_eq!(unhooked_files(e.home()), expected_linux(VALUE));
+    for rc in [".bashrc", ".profile", ".zshenv"] {
+        assert_hooked(&e.home().join(rc), &e.ctx);
+    }
+    assert_eq!(shell_env(&e.ctx), Some(format!("{VAR}={VALUE}\n")));
     let managed = e.persister.inspect(VAR).await.unwrap();
     assert!(managed.legacy_lines.is_empty());
     assert!(managed.foreign_lines.is_empty());
@@ -246,7 +304,8 @@ async fn linux_takeover_plan_is_read_only_and_apply_is_exact_and_idempotent() {
             .all(|e| e.action == EnvEditAction::WriteBlock)
     );
     e.persister.apply(&second).await.unwrap();
-    assert_eq!(files(e.home()), expected_linux(NEXT));
+    assert_eq!(unhooked_files(e.home()), expected_linux(NEXT));
+    assert_eq!(shell_env(&e.ctx), Some(format!("{VAR}={NEXT}\n")));
 }
 
 #[tokio::test]
@@ -289,8 +348,11 @@ async fn revert_preserves_a_user_append_while_removing_block_and_restoring_legac
     assert_eq!(files(e.home()), before);
 }
 
+/// A clear removes the value and restores legacy lines but keeps the hook
+/// (only the hook: open terminals unset what it had set, and terminals opened
+/// later follow the next switch); a restore recovers the original bytes.
 #[tokio::test]
-async fn clear_and_restore_baseline_both_recover_original_bytes() {
+async fn clear_keeps_only_the_hook_and_restore_baseline_recovers_original_bytes() {
     let e = TestEnv::new(EnvPlatform::Linux, "/bin/bash");
     e.seed_legacy();
     let before = files(e.home());
@@ -303,7 +365,25 @@ async fn clear_and_restore_baseline_both_recover_original_bytes() {
     }
     e.apply(set(VALUE)).await;
     e.apply(EnvOp::Clear).await;
-    assert_eq!(files(e.home()), before);
+    assert_eq!(
+        unhooked_files(e.home()),
+        [
+            (".bashrc", format!("{}\n{BASH}", empty_block())),
+            (".zshrc", ZSH.to_owned()),
+            (".profile", empty_block()),
+            (".zshenv", empty_block()),
+        ]
+        .into_iter()
+        .map(|(p, text)| (PathBuf::from(p), text.into_bytes()))
+        .collect::<BTreeMap<_, _>>()
+    );
+    for rc in [".bashrc", ".profile", ".zshenv"] {
+        assert_hooked(&e.home().join(rc), &e.ctx);
+    }
+    assert_eq!(shell_env(&e.ctx), Some(format!("{VAR}=\n")));
+    let report = e.persister.inspect(VAR).await.unwrap();
+    assert!(report.persisted.iter().all(|p| p.value.is_none()));
+    assert_eq!(report.superba_value, None);
     assert!(e.plan(EnvOp::Clear).await.is_noop());
     e.apply(EnvOp::RestoreBaseline {
         snapshots,
@@ -311,6 +391,7 @@ async fn clear_and_restore_baseline_both_recover_original_bytes() {
     })
     .await;
     assert_eq!(files(e.home()), before);
+    assert_eq!(shell_env(&e.ctx), None);
 }
 
 #[tokio::test]
@@ -352,7 +433,7 @@ async fn foreign_lines_require_takeover_and_clear_restores_them() {
     );
     e.persister.apply(&keep).await.unwrap();
     assert_eq!(
-        fs::read_to_string(e.home().join(".bashrc")).unwrap(),
+        read_unhooked(&e.home().join(".bashrc")),
         format!("{}\n{original}", shell_block(VALUE))
     );
     assert_eq!(
@@ -372,7 +453,7 @@ async fn foreign_lines_require_takeover_and_clear_restores_them() {
     ));
     e.persister.apply(&takeover).await.unwrap();
     assert_eq!(
-        fs::read_to_string(e.home().join(".bashrc")).unwrap(),
+        read_unhooked(&e.home().join(".bashrc")),
         format!("{}\n{}", shell_block(VALUE), commented(original))
     );
     assert!(
@@ -389,8 +470,14 @@ async fn foreign_lines_require_takeover_and_clear_restores_them() {
     let clear = restarted.plan(VAR, EnvOp::Clear).await.unwrap();
     restarted.apply(&clear).await.unwrap();
     assert_eq!(
-        files(e.home()),
-        BTreeMap::from([(PathBuf::from(".bashrc"), original.as_bytes().to_vec())])
+        unhooked_files(e.home()),
+        BTreeMap::from([
+            (
+                PathBuf::from(".bashrc"),
+                format!("{}\n{original}", empty_block()).into_bytes()
+            ),
+            (PathBuf::from(".profile"), empty_block().into_bytes()),
+        ])
     );
 }
 
@@ -402,13 +489,14 @@ async fn fish_directory_enables_conf_d_even_with_bash_as_the_login_shell() {
         &e.home().join(".config/fish/config.fish"),
         "# my fish config\n",
     );
-    let before = files(e.home());
+    let config = e.home().join(".config/fish/config.fish");
     e.apply(set(VALUE)).await;
     let path = e.home().join(".config/fish/conf.d/superba.fish");
     assert_eq!(
-        fs::read_to_string(&path).unwrap(),
+        read_unhooked(&path),
         block(&format!("set -gx {VAR} \"{VALUE}\""))
     );
+    assert_hooked(&path, &e.ctx);
     let report = e.persister.inspect(VAR).await.unwrap();
     assert!(report.persisted.iter().any(|p| p.location
         == EnvLocation::ShellRc {
@@ -419,8 +507,9 @@ async fn fish_directory_enables_conf_d_even_with_bash_as_the_login_shell() {
         && p.managed));
     assert!(e.plan(set(VALUE)).await.is_noop());
     e.apply(EnvOp::Clear).await;
-    assert!(!path.exists());
-    assert_eq!(files(e.home()), before);
+    assert_eq!(read_unhooked(&path), empty_block());
+    assert_hooked(&path, &e.ctx);
+    assert_eq!(fs::read_to_string(&config).unwrap(), "# my fish config\n");
 }
 
 #[tokio::test]
@@ -435,16 +524,13 @@ async fn absolute_xdg_config_home_and_zdotdir_are_used_for_writes_and_scans() {
     let e = TestEnv::with(tmp, EnvPlatform::Linux, env, MemoryNativeEnv::new());
     write(&zdot.join(".zshrc"), ZSH);
     e.apply(set(VALUE)).await;
-    assert_eq!(
-        fs::read_to_string(zdot.join(".zshenv")).unwrap(),
-        shell_block(VALUE)
-    );
+    assert_eq!(read_unhooked(&zdot.join(".zshenv")), shell_block(VALUE));
     assert_eq!(
         fs::read_to_string(zdot.join(".zshrc")).unwrap(),
         commented(ZSH)
     );
     assert_eq!(
-        fs::read_to_string(xdg.join("fish/conf.d/superba.fish")).unwrap(),
+        read_unhooked(&xdg.join("fish/conf.d/superba.fish")),
         block(&format!("set -gx {VAR} \"{VALUE}\""))
     );
     assert_eq!(
@@ -454,8 +540,11 @@ async fn absolute_xdg_config_home_and_zdotdir_are_used_for_writes_and_scans() {
     assert!(!e.home().join(".config").exists());
     assert!(!e.home().join(".zshenv").exists());
     e.apply(EnvOp::Clear).await;
-    assert!(!zdot.join(".zshenv").exists());
-    assert!(!xdg.join("fish/conf.d/superba.fish").exists());
+    assert_eq!(read_unhooked(&zdot.join(".zshenv")), empty_block());
+    assert_eq!(
+        read_unhooked(&xdg.join("fish/conf.d/superba.fish")),
+        empty_block()
+    );
     assert!(!xdg.join("environment.d/60-superba.conf").exists());
 }
 
@@ -501,10 +590,8 @@ async fn macos_writes_zshenv_launchagent_and_memory_launchctl_then_clears_them()
         ]
     );
     assert!(text.contains("<key>RunAtLoad</key>\n  <true/>"));
-    assert_eq!(
-        fs::read_to_string(e.home().join(".zshenv")).unwrap(),
-        shell_block(VALUE)
-    );
+    assert_eq!(read_unhooked(&e.home().join(".zshenv")), shell_block(VALUE));
+    assert_hooked(&e.home().join(".zshenv"), &e.ctx);
     assert_eq!(files(e.home()).len(), 2);
     assert_eq!(
         e.native
@@ -524,7 +611,10 @@ async fn macos_writes_zshenv_launchagent_and_memory_launchctl_then_clears_them()
     assert!(e.plan(set(VALUE)).await.is_noop());
     e.apply(EnvOp::Clear).await;
     assert!(!plist.exists());
-    assert!(files(e.home()).is_empty());
+    assert_eq!(
+        unhooked_files(e.home()),
+        BTreeMap::from([(PathBuf::from(".zshenv"), empty_block().into_bytes())])
+    );
     assert_eq!(e.native.get(&EnvLocation::Launchctl, VAR).unwrap(), None);
 }
 
@@ -611,7 +701,7 @@ async fn stale_set_plan_rebases_on_the_current_file_and_revert_keeps_that_preima
     let before_apply = files(e.home());
     let applied = e.persister.apply(&plan).await.unwrap();
     assert_eq!(
-        fs::read_to_string(e.home().join(".bashrc")).unwrap(),
+        read_unhooked(&e.home().join(".bashrc")),
         format!("{}\n{}", shell_block(VALUE), commented(&changed))
     );
     assert!(applied.edits.iter().any(|e| matches!(
@@ -802,8 +892,8 @@ async fn clear_uncomments_every_duplicate_foreign_assignment() {
     .await;
     e.apply(EnvOp::Clear).await;
     assert_eq!(
-        fs::read_to_string(e.home().join(".bashrc")).unwrap(),
-        original
+        read_unhooked(&e.home().join(".bashrc")),
+        format!("{}\n{original}", empty_block())
     );
 }
 

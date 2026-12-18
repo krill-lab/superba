@@ -73,6 +73,9 @@ enum FileKind {
     Block {
         dialect: Dialect,
         placement: Placement,
+        /// The `shell-env` file a shell block's hook reads (`None`: no hook,
+        /// as in `environment.d`).
+        hook: Option<PathBuf>,
     },
     /// macOS LaunchAgent plist (one per variable, wholly ours).
     Plist,
@@ -308,8 +311,15 @@ impl ShellEnvPersister {
             kind: FileKind::Block {
                 dialect: Dialect::Shell(shell),
                 placement,
+                hook: self.hook_file(),
             },
         }
+    }
+
+    /// The `shell-env` file the hook in Superba's shell blocks reads
+    /// ([`superba_core::DataDir::shell_env_file`]); Windows has no rc blocks.
+    fn hook_file(&self) -> Option<PathBuf> {
+        (self.platform != EnvPlatform::Windows).then(|| self.ctx.data_dir.shell_env_file())
     }
 
     /// Files Superba writes the variable into on this platform.
@@ -352,6 +362,7 @@ impl ShellEnvPersister {
                         kind: FileKind::Block {
                             dialect: Dialect::Shell(ShellKind::Fish),
                             placement: Placement::Bottom,
+                            hook: self.hook_file(),
                         },
                     });
                 }
@@ -366,6 +377,7 @@ impl ShellEnvPersister {
                         kind: FileKind::Block {
                             dialect: Dialect::EnvironmentD,
                             placement: Placement::Bottom,
+                            hook: None,
                         },
                     });
                 } else {
@@ -477,6 +489,18 @@ impl ShellEnvPersister {
         v.into_iter()
             .filter(|(p, _)| p.is_file() && seen.insert(p.clone()))
             .collect()
+    }
+
+    /// Keep the `shell-env` file the shell hook reads in step with what
+    /// Superba persists. A failure leaves terminals on what the rc blocks set
+    /// when they started, so it is logged, not returned.
+    fn sync_shell_env(&self, var: &str, entry: ShellEnvEntry<'_>) {
+        let Some(path) = self.hook_file() else {
+            return;
+        };
+        if let Err(error) = update_shell_env(&path, var, entry) {
+            tracing::warn!(path = %path.display(), %error, "could not update the values open terminals read");
+        }
     }
 
     // ------------------------------------------------------------- inspect
@@ -680,6 +704,9 @@ impl ShellEnvPersister {
                 _ => None,
             }
         };
+        // Open terminals already follow changes: a shell file holds Superba's
+        // block with the hook (written by an earlier change).
+        let mut hooks_ready = false;
         for loc in self.file_locations(var) {
             let before = match working.get(&loc.path) {
                 Some(t) => t.clone(),
@@ -688,13 +715,32 @@ impl ShellEnvPersister {
             if texts.non_utf8.contains(&loc.path) {
                 continue;
             }
+            if let FileKind::Block {
+                hook: Some(_),
+                dialect: Dialect::Shell(_),
+                ..
+            } = &loc.kind
+                && before.as_deref().is_some_and(rc::block_has_hook)
+            {
+                hooks_ready = true;
+            }
             let cur_value = before.as_deref().and_then(|t| file_value(&loc, t, var));
             let want: Option<String> = match op {
                 EnvOp::Set { value, .. } => Some(value.clone()),
                 EnvOp::Clear => None,
                 EnvOp::RestoreBaseline { .. } => snapshot_for(&loc.location).flatten(),
             };
-            if cur_value == want {
+            // A restore also removes a block that holds nothing but the hook
+            // (left by a clear).
+            let hook_only = matches!(op, EnvOp::RestoreBaseline { .. })
+                && want.is_none()
+                && match (&loc.kind, before.as_deref()) {
+                    (FileKind::Block { dialect, .. }, Some(text)) => {
+                        rc::block_vars(text, dialect).is_some_and(|vars| vars.is_empty())
+                    }
+                    _ => false,
+                };
+            if cur_value == want && !hook_only {
                 continue;
             }
             if !matches!(op, EnvOp::Set { .. }) && vs.changed_since_written(cur_value.as_deref()) {
@@ -704,8 +750,11 @@ impl ShellEnvPersister {
                 ));
                 continue;
             }
+            // Clearing keeps the hook, so terminals opened from now on follow a
+            // later switch too; only restore and uninstall remove it.
+            let keep_hook = matches!(op, EnvOp::Clear);
             let (after, action, preview) =
-                render_file(&loc, before.as_deref(), var, want.as_deref());
+                render_file(&loc, before.as_deref(), var, want.as_deref(), keep_hook);
             edits.push(EnvEdit {
                 location: loc.location.clone(),
                 action,
@@ -822,7 +871,7 @@ impl ShellEnvPersister {
         }
 
         let mut scope_notes = kept;
-        scope_notes.extend(self.scope_notes());
+        scope_notes.extend(self.scope_notes(hooks_ready));
         if wsl_forward {
             scope_notes.push(LocalizedText::new(
                 "env.scope.windows_wsl",
@@ -838,35 +887,44 @@ impl ShellEnvPersister {
         })
     }
 
-    fn scope_notes(&self) -> Vec<LocalizedText> {
+    /// Where and when the change takes effect. `hooks_ready`: the shell files
+    /// already carry the hook, so terminals that are open follow it. The
+    /// switch planner tells these notes apart by key
+    /// (`superba_core::env::SCOPE_*`; the catalog tests check they match).
+    fn scope_notes(&self, hooks_ready: bool) -> Vec<LocalizedText> {
         let t = |k: &str, f: &str| LocalizedText::new(format!("env.scope.{k}"), f);
+        let shells = if hooks_ready {
+            t(
+                "open_shells",
+                "Terminals that are already open get the new value at their next prompt; a program already running in them, such as Codex, keeps the old one until it is restarted.",
+            )
+        } else {
+            t(
+                "new_shells",
+                "New terminal windows get the new value right away; terminals that are open now keep the old one until they are closed. From now on, open terminals also follow later changes at their next prompt.",
+            )
+        };
         match self.platform {
             EnvPlatform::Linux => vec![
-                t(
-                    "new_shells",
-                    "New terminal windows get the new value right away.",
-                ),
+                shells,
                 t(
                     "linux_session",
                     "Apps started from the desktop menu see it after logging out and back in (systemd environment.d; some KDE / X11 sessions ignore it).",
                 ),
                 t(
                     "restart_running",
-                    "Running IDEs and terminals keep the old value until restarted.",
+                    "Editors and other apps that are already running (such as VS Code with the Codex extension) keep the old value until they are restarted.",
                 ),
             ],
             EnvPlatform::MacOs => vec![
-                t(
-                    "new_shells",
-                    "New terminal windows get the new value right away.",
-                ),
+                shells,
                 t(
                     "macos_launchd",
                     "Apps opened from the Dock or Finder from now on get it immediately (launchctl); it is re-applied at every login.",
                 ),
                 t(
                     "restart_running",
-                    "Running IDEs and terminals keep the old value until restarted.",
+                    "Editors and other apps that are already running (such as VS Code with the Codex extension) keep the old value until they are restarted.",
                 ),
             ],
             EnvPlatform::Windows => vec![
@@ -987,6 +1045,14 @@ impl ShellEnvPersister {
             return Err(e);
         }
         self.record_applied(&plan)?;
+        self.sync_shell_env(
+            &plan.var,
+            match &plan.op {
+                EnvOp::Set { value, .. } => ShellEnvEntry::Set(value),
+                EnvOp::Clear => ShellEnvEntry::Cleared,
+                EnvOp::RestoreBaseline { .. } => ShellEnvEntry::Forget,
+            },
+        );
         Ok(EnvApplied {
             id,
             var: plan.var.clone(),
@@ -1045,7 +1111,11 @@ impl ShellEnvPersister {
                     _ => None,
                 };
                 let want = want.flatten();
-                Ok(render_file(&loc, text, var, want.as_deref()).0)
+                // A removal that leaves a block behind (other variables, or
+                // only the hook) previews that block; a full removal previews
+                // nothing.
+                let keep_hook = !e.preview.is_empty();
+                Ok(render_file(&loc, text, var, want.as_deref(), keep_hook).0)
             }
             _ => Err(missing()),
         }
@@ -1165,9 +1235,18 @@ impl ShellEnvPersister {
                                     let prev = pre
                                         .as_deref()
                                         .and_then(|p| file_value(&loc, p, &applied.var));
-                                    render_file(&loc, Some(&text), &applied.var, prev.as_deref())
-                                        .0
-                                        .unwrap_or_default()
+                                    let keep_hook = pre.as_deref().is_some_and(|p| {
+                                        superba_core::env::find_block(p).is_some()
+                                    });
+                                    render_file(
+                                        &loc,
+                                        Some(&text),
+                                        &applied.var,
+                                        prev.as_deref(),
+                                        keep_hook,
+                                    )
+                                    .0
+                                    .unwrap_or_default()
                                 }
                                 None => text,
                             }
@@ -1231,10 +1310,18 @@ impl ShellEnvPersister {
         // What Superba's own blocks and values hold after the revert is what it
         // had written before (GH#5 change detection).
         vs.written = self.managed_value(&applied.var, vs)?;
+        let written = vs.written.clone();
         if vs.is_empty() {
             st.vars.remove(&applied.var);
         }
         self.save_state(&st)?;
+        self.sync_shell_env(
+            &applied.var,
+            match &written {
+                Some(value) => ShellEnvEntry::Set(value),
+                None => ShellEnvEntry::Cleared,
+            },
+        );
         if conflicts.is_empty() {
             Ok(())
         } else {
@@ -1306,7 +1393,7 @@ impl ShellEnvPersister {
                 text = after;
             }
         }
-        let mut scope_notes = self.scope_notes();
+        let mut scope_notes = self.scope_notes(false);
         scope_notes.extend(texts.notices());
         Ok(EnvPlan {
             var: var.to_owned(),
@@ -1337,12 +1424,14 @@ fn file_value(loc: &FileLoc, text: &str, var: &str) -> Option<String> {
 }
 
 /// New file text for `var = want` at `loc` (`None` text = delete the file), the
-/// edit action and its preview.
+/// edit action and its preview. With `keep_hook`, a shell block left without
+/// variables keeps its hook instead of going.
 fn render_file(
     loc: &FileLoc,
     current: Option<&str>,
     var: &str,
     want: Option<&str>,
+    keep_hook: bool,
 ) -> (Option<String>, EnvEditAction, String) {
     match &loc.kind {
         FileKind::Plist => match want {
@@ -1352,15 +1441,26 @@ fn render_file(
             }
             None => (None, EnvEditAction::RemoveBlock, String::new()),
         },
-        FileKind::Block { dialect, placement } => {
+        FileKind::Block {
+            dialect,
+            placement,
+            hook,
+        } => {
             let text = current.unwrap_or("");
-            let mut vars = rc::block_vars(text, dialect).unwrap_or_default();
+            // A file with CRLF line ends keeps a plain block: sh, bash and zsh
+            // read the `\r` as part of every command, which breaks the hook's
+            // compound commands with an error at each shell start.
+            let hook = hook.as_deref().filter(|_| !text.contains("\r\n"));
+            let had_block = rc::block_vars(text, dialect);
+            let had = had_block.is_some();
+            let mut vars = had_block.unwrap_or_default();
             vars.retain(|(n, _)| n != var);
             if let Some(v) = want {
                 vars.push((var.to_owned(), v.to_owned()));
                 vars.sort();
             }
-            let block = (!vars.is_empty()).then(|| rc::render(dialect, &vars));
+            let keep = !vars.is_empty() || (keep_hook && had && hook.is_some());
+            let block = keep.then(|| rc::render(dialect, &vars, hook));
             let new = rc::put_block(text, block.as_deref(), *placement);
             let action = if want.is_some() {
                 EnvEditAction::WriteBlock
@@ -1377,6 +1477,54 @@ fn render_file(
             }
         }
     }
+}
+
+/// A change to one variable in the `shell-env` file.
+#[derive(Clone, Copy, Debug)]
+enum ShellEnvEntry<'a> {
+    /// Superba persists this value.
+    Set(&'a str),
+    /// Superba cleared it: an empty value, so open terminals unset what the
+    /// hook had set. Added only for a variable the file already names.
+    Cleared,
+    /// Restored to the baseline: the variable leaves the file.
+    Forget,
+}
+
+/// Rewrite `path` (`NAME=value` lines) with `entry` for `var`; an empty file
+/// is removed.
+fn update_shell_env(path: &Path, var: &str, entry: ShellEnvEntry<'_>) -> Result<()> {
+    let text = read_text(path)?.unwrap_or_default();
+    let mut vars: BTreeMap<String, String> = text
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(n, _)| validate_name(n).is_ok())
+        .map(|(n, v)| (n.to_owned(), v.to_owned()))
+        .collect();
+    match entry {
+        ShellEnvEntry::Set(value) => {
+            vars.insert(var.to_owned(), value.to_owned());
+        }
+        ShellEnvEntry::Cleared => {
+            if let Some(value) = vars.get_mut(var) {
+                value.clear();
+            }
+        }
+        ShellEnvEntry::Forget => {
+            vars.remove(var);
+        }
+    }
+    let new: String = vars.iter().map(|(n, v)| format!("{n}={v}\n")).collect();
+    if new == text {
+        return Ok(());
+    }
+    if new.is_empty() {
+        return fsx::remove_if_exists(path);
+    }
+    if let Some(dir) = path.parent() {
+        fsx::ensure_private_dir(dir)?;
+    }
+    fsx::write_atomic(path, new.as_bytes(), Mode::Private)
 }
 
 fn edit_path(loc: &EnvLocation) -> Option<PathBuf> {

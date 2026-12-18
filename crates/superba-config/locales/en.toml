@@ -18,9 +18,10 @@ auth_kept = "Kept auth.json: it was changed outside Superba after Superba wrote 
 
 [env.scope]
 non_utf8_skipped = "Skipped {path}: it contains non-UTF-8 bytes; convert it to UTF-8 so Superba can scan and edit it. Other locations are still planned."
-new_shells = "New terminal windows get the new value right away."
+new_shells = "New terminal windows get the new value right away; terminals that are open now keep the old one until they are closed. From now on, open terminals also follow later changes at their next prompt."
+open_shells = "Terminals that are already open get the new value at their next prompt; a program already running in them, such as Codex, keeps the old one until it is restarted."
 linux_session = "Apps started from the desktop menu see it after logging out and back in (systemd environment.d; some KDE / X11 sessions ignore it)."
-restart_running = "Running IDEs and terminals keep the old value until restarted."
+restart_running = "Editors and other apps that are already running (such as VS Code with the Codex extension) keep the old value until they are restarted."
 macos_launchd = "Apps opened from the Dock or Finder from now on get it immediately (launchctl); it is re-applied at every login."
 windows_broadcast = "New Command Prompt / PowerShell windows opened from Explorer get the new value right away."
 windows_wsl = "The ChatGPT app runs Codex inside WSL (\"Run Codex in WSL\"): WSLENV now forwards the variable there too; the app's Codex gets it after the app restarts."

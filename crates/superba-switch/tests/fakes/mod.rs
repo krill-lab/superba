@@ -503,6 +503,9 @@ pub struct FakeEnv {
     pub launch_edit: Mutex<Option<EnvLocation>>,
     /// Values `plan_launch` was asked for.
     pub launch_plans: Mutex<Vec<String>>,
+    /// Scope notes `plan` returns (the real persister's say where the value
+    /// takes effect).
+    pub scope_notes: Mutex<Vec<superba_core::LocalizedText>>,
 }
 
 #[async_trait]
@@ -588,7 +591,7 @@ impl EnvPersister for FakeEnv {
             var: var.into(),
             op,
             edits,
-            scope_notes: Vec::new(),
+            scope_notes: self.scope_notes.lock().unwrap().clone(),
         })
     }
 
@@ -2690,6 +2693,7 @@ impl World {
                 revert_started: tokio::sync::Notify::new(),
                 launch_edit: Mutex::new(None),
                 launch_plans: Mutex::new(Vec::new()),
+                scope_notes: Mutex::new(Vec::new()),
             }),
             secrets: Arc::new(secrets),
             profiles: Arc::new(FakeProfiles {

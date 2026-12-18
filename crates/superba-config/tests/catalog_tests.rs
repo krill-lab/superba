@@ -237,6 +237,14 @@ fn every_literal_and_helper_generated_message_key_exists_in_both_catalogs() {
     ] {
         assert!(used.contains(key), "source scanner missed {key}");
     }
+    // The switch planner recognizes these scope notes by the shared constants.
+    for key in [
+        superba_core::env::SCOPE_OPEN_SHELLS,
+        superba_core::env::SCOPE_NEW_SHELLS,
+        superba_core::env::SCOPE_WINDOWS_TERMINAL,
+    ] {
+        assert!(used.contains(key), "no scope note uses {key}");
+    }
     assert_eq!(used, all[0].1.keys().cloned().collect::<BTreeSet<_>>());
     // Exercise unseen keys so the check cannot pass solely by looking up known
     // catalog suffixes in the source.

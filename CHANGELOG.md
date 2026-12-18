@@ -5,6 +5,14 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Fixed
+- After a switch to a personal access token (PAT), Codex in a terminal that was already open showed its sign-in screen (Welcome to Codex / Sign in with ChatGPT), also after quitting every Codex process and starting it again in the same window. With a token, Codex checks it at the auth address in `CODEX_AUTHAPI_BASE_URL` and reads that only from its environment: a terminal opened before the switch never had the variable, and without it Codex asks OpenAI's own server, which does not know the token. Superba wrote the variable only for new terminals.
+- On macOS and Linux, terminals now follow the variable at their next prompt: the Superba block in `~/.bashrc`, `~/.zshenv`, `~/.profile` and fish's `conf.d/superba.fish` also re-reads a small file Superba keeps with the current value (bash, zsh, sh, fish). This works for terminals opened after the first switch with this version; terminals that are open during that switch still need a new window, and the switch says so. A value set by hand with `export` in a terminal is left alone, and switching back to an API key removes the variable from terminals the same way. The block stays after a switch back to an API key and is removed with the rest by `spb uninstall` or restoring the original files. A Codex that is already running keeps its environment and has to be started again.
+- Windows has no such hook: a switch to a token now says that terminals and editors that are open do not have the variable and gives the PowerShell line to set it in an open window.
+- The switch preview no longer says that Codex in open terminals "uses the new line after it is reopened" when switching to a token, which was not true for that same window. The overview warns when running Codex processes were started without the variable, and `spb doctor` checks the terminal it runs in and gives the command to fix it.
+
 ## [0.1.2-alpha.13] - 2026-12-16
 
 ### Fixed

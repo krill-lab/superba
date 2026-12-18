@@ -268,7 +268,8 @@ impl CodexHome {
 /// Superba's own data directory and its fixed layout (plan 3.3).
 ///
 /// Ownership: `superba-config` owns profiles/state, `journal/config/` and the
-/// `first-write`, `switch`, `login-stash`, `rc` backups and `secrets/`;
+/// `first-write`, `switch`, `login-stash`, `rc` backups, `secrets/` and the
+/// anchor's `shell-env`;
 /// `superba-switch` owns `state.lock` (held for a whole execution) and
 /// `journal/switch/`; `superba-sessions` owns `backups/migrate-*`;
 /// `superba-appctl` owns `app-sessions.json`, `app-state/`, `app-codex/` and
@@ -308,6 +309,16 @@ impl DataDir {
     /// Root.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// `shell-env` in the anchor: the values Superba persists for terminals,
+    /// one `NAME=value` line each (an empty value: Superba set it before and has
+    /// cleared it since). The hook in Superba's shell rc blocks reads it at every
+    /// prompt, so terminals that are already open follow later switches. It
+    /// lives in the anchor because the rc blocks name its path, which must not
+    /// change when the data moves.
+    pub fn shell_env_file(&self) -> PathBuf {
+        self.anchor.join("shell-env")
     }
 
     /// `profiles.json` ([`crate::ProfileSet`]).
