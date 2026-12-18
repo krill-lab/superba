@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "codex_version": "0.177.4",
+  "codex_version": "0.179.0",
   "sources": [
-    "openai/codex rust-v0.177.4: codex-rs/models-manager/models.json",
+    "openai/codex rust-v0.179.0: codex-rs/models-manager/models.json",
     "openai/codex rust-v0.157.1: codex-rs/models-manager/models.json",
     "catalog/models-extra.json"
   ],
@@ -64,7 +64,7 @@
         "deadline_template": "The task deadline is {{ deadline }}.",
         "budget_seconds": 86400,
         "refresh_interval_seconds": 43200,
-        "source": "openai/codex rust-v0.177.4: codex-rs/models-manager/models.json"
+        "source": "openai/codex rust-v0.179.0: codex-rs/models-manager/models.json"
       }
     },
     {

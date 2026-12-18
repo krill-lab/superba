@@ -1,10 +1,10 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 46,
-  "generated": "2026-12-15",
+  "serial": 49,
+  "generated": "2026-12-18",
   "repo": "openai/codex",
-  "latest": "0.177.4",
+  "latest": "0.179.0",
   "versions": [
     {
       "version": "0.155.0",
@@ -407,12 +407,36 @@
       "changes": "dist/changes/codex-0.178.0-alpha.5.md"
     },
     {
-      "version": "0.179.0-alpha.2",
-      "tag": "rust-v0.179.0-alpha.2",
-      "commit": "17a425af0f6e756da61b34a86323d51199b9fca8",
+      "version": "0.178.0",
+      "tag": "rust-v0.178.0",
+      "commit": "1009efd55b938f3e7c7e04d2ca19e4e54b2d389d",
+      "prerelease": false,
+      "path": "dist/codex-0.178.0.json",
+      "changes": "dist/changes/codex-0.178.0.md"
+    },
+    {
+      "version": "0.179.0-alpha.5.1",
+      "tag": "rust-v0.179.0-alpha.5.1",
+      "commit": "57b32ed83238b3c8fdad56b4049dc4e7534ce341",
       "prerelease": true,
-      "path": "dist/codex-0.179.0-alpha.2.json",
-      "changes": "dist/changes/codex-0.179.0-alpha.2.md"
+      "path": "dist/codex-0.179.0-alpha.5.1.json",
+      "changes": "dist/changes/codex-0.179.0-alpha.5.1.md"
+    },
+    {
+      "version": "0.179.0",
+      "tag": "rust-v0.179.0",
+      "commit": "def35dcf1e9d26e96d542cbe87d9db15d088cb6b",
+      "prerelease": false,
+      "path": "dist/codex-0.179.0.json",
+      "changes": "dist/changes/codex-0.179.0.md"
+    },
+    {
+      "version": "0.180.0-alpha.5",
+      "tag": "rust-v0.180.0-alpha.5",
+      "commit": "58db1030a834c38de5405f51aea4202bf8c7a221",
+      "prerelease": true,
+      "path": "dist/codex-0.180.0-alpha.5.json",
+      "changes": "dist/changes/codex-0.180.0-alpha.5.md"
     }
   ],
   "files": [
@@ -672,9 +696,24 @@
       "size": 390686
     },
     {
-      "path": "dist/codex-0.179.0-alpha.2.json",
-      "sha256": "7f54612ca11a02e17053c0020139b70cb4ac390da8462da613d452ff034ff665",
-      "size": 391193
+      "path": "dist/codex-0.178.0.json",
+      "sha256": "d595b3b8f9109005c264ac1948ecfc8a64ed2db299feb799246a44e3c7dd39bb",
+      "size": 390509
+    },
+    {
+      "path": "dist/codex-0.179.0-alpha.5.1.json",
+      "sha256": "3127ef1060b2e503040ed9712280b13072d2f9ec2328fef5e1b2d105d7c3f9ab",
+      "size": 391517
+    },
+    {
+      "path": "dist/codex-0.179.0.json",
+      "sha256": "76b17b5ed2b2610887f7e28150baa5d37f7ba96e58108e388e6a65f2bb51018f",
+      "size": 391498
+    },
+    {
+      "path": "dist/codex-0.180.0-alpha.5.json",
+      "sha256": "6ce6ca1be0f22fa3c9415df848ef0c824cb05015ce22247612e45105298de980",
+      "size": 394040
     },
     {
       "path": "overlay/config-agents.toml",
@@ -688,7 +727,7 @@
     },
     {
       "path": "overlay/config-apps.toml",
-      "sha256": "59a6234b80ddd3d265ad3865d1104544fde24ec994c22584ac61d124ce749c58",
+      "sha256": "cf7d85ee4087bff74e7c9e7742a4cb70db713b0c35f70f230e0d307b248702e5",
       "size": 34565
     },
     {
@@ -698,13 +737,13 @@
     },
     {
       "path": "overlay/config-features.toml",
-      "sha256": "72f1c8575175c38ed4169a1a373c19b2fbb8d9a3111721e537aa4c5999f7707d",
-      "size": 65617
+      "sha256": "69bc0bf31f21cf7662caa187f0e40fa860cca25bd6abb8b89a05e990b1f0ba8a",
+      "size": 67535
     },
     {
       "path": "overlay/config-interface.toml",
-      "sha256": "f613cad6c4be52e0273a22500a6adcfacc3714778161d89847d5f88c884bc00d",
-      "size": 124991
+      "sha256": "0510d0f05c73a9a55eba67727c89d8414dd1e2db7cfbf4fa2674861ac92103ed",
+      "size": 125770
     },
     {
       "path": "overlay/config-mcp.toml",
@@ -738,18 +777,18 @@
     },
     {
       "path": "overlay/config-telemetry.toml",
-      "sha256": "2e55dc0b764cd451b5585c46531f9934d226bb642e7e31fc733739a2fec5863b",
-      "size": 29578
+      "sha256": "560843a1879c0a7ea2815bdfc4b6775500798b1d28e9a339757c6ba7b581617c",
+      "size": 30741
     },
     {
       "path": "overlay/config-tools.toml",
-      "sha256": "0938a2abab912fce594255b6fd6aa5f273d5ae0d2926c8887e8867529d79ad2a",
-      "size": 22835
+      "sha256": "d6e67fb621c2c550f918cd8caeec8572e982dc7e0ff97775b47a5d6df3dee01d",
+      "size": 24551
     },
     {
       "path": "overlay/features.toml",
-      "sha256": "83a15c237a9bd6732e4a43b3f5fe7ec29fc17e20fbf0a4042e5d192f7ba90f71",
-      "size": 95827
+      "sha256": "43de907e54b3ad8cc3a9c0f3503ab72fb51df10330bcb3ebd1f21d2f09622a0a",
+      "size": 97764
     }
   ]
 }

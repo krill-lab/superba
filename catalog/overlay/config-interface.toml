@@ -288,7 +288,7 @@ zh_basis = "1938c1c8cd355cbb"
 
 ["config:tui.close_command_center_on_chat_switch"]
 en = "Close the Command Center sidebar after you switch chats in `/agents`. Defaults to `false`."
-en_source = "openai/codex rust-v0.179.0-alpha.2: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.179.0-alpha.5.1: codex-rs/core/config.schema.json"
 en_hash = "e939ef0f0f1bf76f"
 zh_name = "切换会话后关闭代理总览"
 zh = "依据源码推断，在代理总览（Command Center，`/agents`）侧栏中选中另一个会话后，等该会话显示出来再自动关闭侧栏，给对话留出空间；切换失败或被取消时侧栏保持打开。默认 `false`；只在启用终端工作区并使用由 Codex 管理的全屏界面时起作用，也可在终端界面设置面板（`/config`）Sessions 分组的“Auto-close Command Center”开关中修改，立即生效。"
@@ -1089,7 +1089,7 @@ zh_basis = "7ee60ad500ff87da"
 
 ["config:tui.keymap.global.hide_all_sidebars"]
 en = "Hide Command Center and the sidebar with a key chord (default `leader o`)."
-en_source = "openai/codex rust-v0.179.0-alpha.2: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.179.0-alpha.5.1: codex-rs/core/config.schema.json"
 en_hash = "a1f6a2af99d68249"
 zh_name = "隐藏全部侧边窗格键"
 zh = "依据源码推断，自定义一次隐藏侧边会话窗格和代理总览（Command Center）侧栏、只留主会话并把焦点交回主会话输入框的快捷键，输入框中未发送的草稿保留。需要启用终端工作区并使用由 Codex 管理的全屏界面；在代理总览中，按键相同的 `tui.keymap.agents` 绑定优先。未自定义时默认 `leader o`（按前导键后再按 `o`），该组合已被其他绑定占用时不设默认。"
@@ -2212,6 +2212,14 @@ en_hash = "93fb05a477b0e8a6"
 zh_name = "启动时原始输出模式"
 zh = "以原始滚动输出模式启动 TUI，让对话记录便于在终端里直接选择复制，默认 `false`。运行中可用 `/raw` 或 `alt-r` 切换。"
 zh_basis = "93fb05a477b0e8a6"
+
+["config:tui.recap_2026_seen"]
+en = "The 2026 recap has been watched or explicitly dismissed on this device."
+en_source = "openai/codex rust-v0.179.0-alpha.5.1: codex-rs/core/config.schema.json"
+en_hash = "117caac39bcb0d03"
+zh_name = "已看过 2026 年度回顾"
+zh = "依据源码推断，记录本机是否已看过或主动关闭终端界面（TUI）的 2026 年度回顾，由 TUI 在观看或关闭后写入 `true`，默认 `false`。年度回顾只在 2026 年 12 月和 2027 年 1 月提供，需使用 ChatGPT 登录、模型供应商为 `openai`，且本机 2026 年的会话记录至少有 10 个会话、分布在至少 5 天；为 `true` 后不再显示观看邀请横幅，这段时间内仍可从 `/usage` 菜单重新观看。"
+zh_basis = "117caac39bcb0d03"
 
 ["config:tui.rendering"]
 en = "Rich content rendering. Independent of animations and visual effects."

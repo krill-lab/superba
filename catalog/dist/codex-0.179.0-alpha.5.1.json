@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.179.0-alpha.2",
+  "codex_version": "0.179.0-alpha.5.1",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.179.0-alpha.2",
-    "commit": "17a425af0f6e756da61b34a86323d51199b9fca8",
+    "tag": "rust-v0.179.0-alpha.5.1",
+    "commit": "57b32ed83238b3c8fdad56b4049dc4e7534ce341",
     "prerelease": true,
     "files": {
-      "codex-rs/core/config.schema.json": "99206509a460330f205706b15752e4a4eccbdad7",
+      "codex-rs/core/config.schema.json": "5a2f642e56caedc7cefbbd4f24e5a26ae3146afe",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "253369465b30e127d40aed13d1d588409a1223b4"
+      "codex-rs/features/src/lib.rs": "a5a84761dae7f20bb06734456f44254b5c40418b"
     }
   },
   "config_keys": [
@@ -2137,7 +2137,7 @@
       "types": [
         "boolean"
       ],
-      "description": "Use the shared elastic limits for asynchronous scoring. Defaults to false."
+      "description": "Asynchronous scoring follows synchronous budgeting by default. Set false to use fixed limits."
     },
     {
       "path": "features.guardianv2.async_elastic_sections",
@@ -11634,6 +11634,16 @@
       "description": "Start the TUI in raw scrollback mode for copy-friendly transcript output. Defaults to `false`."
     },
     {
+      "path": "tui.recap_2026_seen",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ],
+      "default": false,
+      "default_source": "schema",
+      "description": "The 2026 recap has been watched or explicitly dismissed on this device."
+    },
+    {
       "path": "tui.rendering",
       "kind": "table",
       "types": [
@@ -12465,9 +12475,9 @@
       "key": "defer_environment_context",
       "config_path": "features.defer_environment_context",
       "variant": "DeferEnvironmentContext",
-      "stage": "under_development",
+      "stage": "removed",
       "default_enabled": false,
-      "rustdoc": "Keep environment IDs in the prompt and expose details through the info tool."
+      "rustdoc": "Removed compatibility flag. Environment context deferral is controlled by the model catalog."
     },
     {
       "key": "defer_goal_tools",
@@ -12585,8 +12595,8 @@
       "key": "external_agent_memory_import",
       "config_path": "features.external_agent_memory_import",
       "variant": "ExternalAgentMemoryImport",
-      "stage": "under_development",
-      "default_enabled": false,
+      "stage": "stable",
+      "default_enabled": true,
       "rustdoc": "Enable importing project-scoped memory from external agents."
     },
     {
@@ -14058,6 +14068,7 @@
       "apply_patch_freeform",
       "apps_mcp_path_override",
       "code_mode_host_grpc",
+      "defer_environment_context",
       "guardianv2.thread_context",
       "image_detail_original",
       "item_ids",

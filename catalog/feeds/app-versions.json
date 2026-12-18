@@ -2,6 +2,110 @@
   "format": 1,
   "releases": [
     {
+      "version": "26.1215.22330",
+      "date": 1797495212000,
+      "bundled_codex": "0.179.0-alpha.5.1",
+      "packages": [
+        {
+          "os": "linux",
+          "kind": "deb",
+          "arch": "amd64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1215.22330_amd64.deb",
+          "sha256": "68c9d606cca4a5e961b46f9014e2675012b8fa13d73d15761d7184db125e149a",
+          "size": 538361818
+        },
+        {
+          "os": "linux",
+          "kind": "deb",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1215.22330_arm64.deb",
+          "sha256": "2a214c4eb49e84d458c2db84827d355b1a5b2912698d321f298288c4de5e3a35",
+          "size": 523573634
+        },
+        {
+          "os": "linux",
+          "kind": "rpm",
+          "arch": "aarch64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/aarch64/chatgpt-26.1215.22330-1.aarch64.rpm",
+          "sha256": "7d65fce20fa42c2a3b7985b086ba9a4f2c0e8ad9ce5353522c4f121f36cc90c0",
+          "size": 577002953
+        },
+        {
+          "os": "linux",
+          "kind": "rpm",
+          "arch": "x86_64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/x86_64/chatgpt-26.1215.22330-1.x86_64.rpm",
+          "sha256": "9fe5c9ff645a962a3cd93fdd34b28fae41d70219c4a87b6b5515d6daacf81032",
+          "size": 592774065
+        },
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1215.22330.zip",
+          "size": 746315347,
+          "signature": "kx3hpe/BDAi15hAKiwwfLYXK3WMbX4JpOKZ9hYUM2vQoq93Y4uM4INovrX7FlPoCaf2DyCWY83Dc4Ml/ESDsBg=="
+        }
+      ],
+      "store_product_id": "9PLM9XGG6VKS"
+    },
+    {
+      "version": "26.1212.42035",
+      "date": 1797406710000,
+      "packages": [
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1212.42035.zip",
+          "size": 719001886,
+          "signature": "8PGiW8VE1tqR3ZuizFTzpn+MeZK1Esz7kVxqpBjqIlc8+mnU9jIbaxCNtrO1MXlDzMRZVQEndocAtEO389ysCw=="
+        }
+      ]
+    },
+    {
+      "version": "26.1212.41730",
+      "date": 1797390315000,
+      "packages": [
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1212.41730.zip",
+          "size": 718810696,
+          "signature": "OIogD3uqGdx7xO5YtprPrO85OcnBHt16Twel7QwlTzzV6yEOkieeSYWZb/lKHeZpA8GIeWT05/00dqhjIlm+Dw=="
+        }
+      ]
+    },
+    {
+      "version": "26.1212.41233",
+      "date": 1797379282000,
+      "packages": [
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1212.41233.zip",
+          "size": 718816212,
+          "signature": "F28n4arVpWNNvvg3t/zyfxp1ohDegrR8DEwlCK25XIZNmjGCQE5DCcE5Bw+lbeqmK2zbz4lvq4PhszayiKdJCA=="
+        }
+      ]
+    },
+    {
+      "version": "26.1212.32238",
+      "date": 1797323400000,
+      "packages": [
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1212.32238.zip",
+          "size": 718810635,
+          "signature": "mAbTohrkkjAGKoYgDyBAj3aKz4iVHhBRMuMDdIA2DnshAdFMp1mU4Ziy61QwKA7lSePlZ7kjCCTrvLXruikEDw=="
+        }
+      ]
+    },
+    {
       "version": "26.1212.21740",
       "date": 1797217608000,
       "bundled_codex": "0.178.0-alpha.5",

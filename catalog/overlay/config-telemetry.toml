@@ -412,6 +412,21 @@ zh_name = "托管推理网关"
 zh = "依据源码推断，以 OTLP/HTTP 二进制格式把指标发送到托管推理网关的 `<base_url>/metrics`，用该网关已保存的 OAuth 登录认证，不受 `analytics.enabled` 影响。需要托管配置（requirements）中登记了 `[gateway]` 且使用 OAuth 请求头方式，否则无法启用；0.177.0（及其预发布版 0.177.0-alpha.2.1）起可用。"
 zh_basis = "366a344b1c067f22"
 
+["config:otel.resource_attributes"]
+en = "Resource attributes for explicitly configured OTLP logs, traces, and metrics. Codex-owned attributes take precedence. Not sent to built-in analytics."
+en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_hash = "47100eec5f1f60ab"
+zh_name = "OTel 资源属性"
+zh = '依据源码推断，为显式配置的 OTLP 导出器（`exporter`、`trace_exporter` 或 `metrics_exporter` 设为 `otlp-http` 或 `otlp-grpc`）导出的日志、追踪和指标添加资源（resource）属性，例如 `{ team = "infra" }`。Codex 自己的属性优先：`service.name`、`service.version`、`env`、`host.name` 和其他同名内置属性不会被覆盖；这些属性不发送给内置的使用统计。键不能为空，无效的项会在启动时给出警告并被忽略。0.180.0-alpha.5 新增。'
+zh_basis = "47100eec5f1f60ab"
+
+["config:otel.resource_attributes.<name>"]
+en = ""
+en_hash = ""
+zh_name = "单个资源属性"
+zh = "一条资源属性：键是属性名（不能为空，如 `deployment.environment`），值是字符串；与 Codex 内置属性同名时被忽略。"
+zh_basis = ""
+
 ["config:otel.span_attributes"]
 en = "Attributes to add to every exported trace span."
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"

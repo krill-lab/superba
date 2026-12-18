@@ -21,14 +21,13 @@ latest_prerelease = true
 # 0.176.0-alpha.10: desktop app 26.1204.51411 (read from its .deb; catalog/feeds/app-versions.json).
 # 0.177.0-alpha.2.1: desktop app 26.1209 (26.1209.21055, 26.1209.21633; catalog/feeds/app-versions.json).
 # 0.178.0-alpha.5: desktop app 26.1212.21740 (read from its .deb; catalog/feeds/app-versions.json).
-extra_versions = ["0.162.0-alpha.17.2", "0.163.0-alpha.10.2", "0.164.0-alpha.11.1", "0.166.0-alpha.6", "0.167.0-alpha.4.1", "0.169.0-alpha.11.1", "0.171.0-alpha.13.2", "0.173.0-alpha.4.1", "0.174.0-alpha.17", "0.176.0-alpha.10", "0.177.0-alpha.2.1", "0.178.0-alpha.5"]
+# 0.179.0-alpha.5.1: desktop app 26.1215.22330 (read from its .deb; catalog/feeds/app-versions.json).
+extra_versions = ["0.162.0-alpha.17.2", "0.163.0-alpha.10.2", "0.164.0-alpha.11.1", "0.166.0-alpha.6", "0.167.0-alpha.4.1", "0.169.0-alpha.11.1", "0.171.0-alpha.13.2", "0.173.0-alpha.4.1", "0.174.0-alpha.17", "0.176.0-alpha.10", "0.177.0-alpha.2.1", "0.178.0-alpha.5", "0.179.0-alpha.5.1"]
 # Versions never included.
 # 0.180.0-alpha.1: tagged 2026-12-14, but its release build was cancelled and no
-# GitHub release had been published by 2026-12-15; remove this entry once it is.
+# GitHub release had been published by 2026-12-18; remove this entry once it is.
 # 0.179.0-alpha.1: tagged 2026-12-10, but its release build was cancelled and no
-# GitHub release had been published by 2026-12-15; remove this entry once it is.
-# 0.178.0-alpha.5.2: tagged 2026-12-14, but its release build was cancelled and no
-# GitHub release had been published by 2026-12-15; remove this entry once it is.
+# GitHub release had been published by 2026-12-18; remove this entry once it is.
 # 0.177.2: tagged 2026-12-11; its release build failed on Windows x64 and no GitHub
-# release had been published by 2026-12-15; remove this entry once it is.
-exclude_versions = ["0.180.0-alpha.1", "0.179.0-alpha.1", "0.178.0-alpha.5.2", "0.177.2"]
+# release had been published by 2026-12-18; remove this entry once it is.
+exclude_versions = ["0.180.0-alpha.1", "0.179.0-alpha.1", "0.177.2"]

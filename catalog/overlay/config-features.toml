@@ -209,12 +209,12 @@ zh = "已弃用，设置后被忽略并在启动时给出警告：Guardian v2 �
 zh_basis = "4eaf418bf74ed2e9"
 
 ["config:features.guardianv2.async_elastic_budgeting"]
-en = "Use the shared elastic limits for asynchronous scoring. Defaults to false."
-en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
-en_hash = "cde93d84631debaf"
+en = "Asynchronous scoring follows synchronous budgeting by default. Set false to use fixed limits."
+en_source = "openai/codex rust-v0.179.0-alpha.5.1: codex-rs/core/config.schema.json"
+en_hash = "296a7c25fa1d9680"
 zh_name = "后台分类弹性预算"
-zh = "依据源码推断，让 Guardian v2 后台风险分类器按分区弹性预算准备审查材料，代替固定的单条截断上限；默认关闭。0.177.4 及更早版本使用 `async_elastic_sections` 中的分区限额（启用时必须提供有效的表，否则配置加载失败）；0.178.0-alpha.5 起与同步审查共用：未设置 `sync_elastic_budgeting` 时用内置预算，否则用 `sync_elastic_sections`（`sync_elastic_budgeting = false` 且未提供该表时仍用内置预算）。"
-zh_basis = "cde93d84631debaf"
+zh = "依据源码推断，让 Guardian v2 后台风险分类器按分区弹性预算准备审查材料，代替固定的单条截断上限。0.179.0（及其预发布版 0.179.0-alpha.5.1）起不设置时跟随 `sync_elastic_budgeting`，两者都不设置时开启，设为 `false` 改用固定上限；更早的版本默认关闭。0.177.4 及更早版本使用 `async_elastic_sections` 中的分区限额（启用时必须提供有效的表，否则配置加载失败）；0.178.0-alpha.5 起与同步审查共用：未设置 `sync_elastic_budgeting` 时用内置预算，否则用 `sync_elastic_sections`（`sync_elastic_budgeting = false` 且未提供该表时仍用内置预算）。"
+zh_basis = "296a7c25fa1d9680"
 
 ["config:features.guardianv2.async_elastic_sections"]
 en = "Deprecated and ignored. Use `sync_elastic_sections` with an explicit `sync_elastic_budgeting` setting."
@@ -376,7 +376,7 @@ en = "Section limits shared by synchronous review and asynchronous scoring."
 en_source = "openai/codex rust-v0.178.0-alpha.5: codex-rs/core/config.schema.json"
 en_hash = "ebdadfba9a60bcbc"
 zh_name = "弹性预算分区限额"
-zh = "依据源码推断，为 Guardian 弹性预算指定各类审查材料的分区限额，`sync_elastic_budgeting = true` 时用于同步审查；分区名必须受支持且不能重复，`transcript_selected_exec_results` 分区还需非空的 `nested_tool_names`，计入未列出分区的默认配额后最低配额总和不得超过 128000 个 token（0.176.0 之前须恰好等于）。0.178.0-alpha.5 起后台分类（`async_elastic_budgeting = true`）也使用这张表：`sync_elastic_budgeting = true` 时两者共用，设为 `false` 时只用于后台分类。"
+zh = "依据源码推断，为 Guardian 弹性预算指定各类审查材料的分区限额，`sync_elastic_budgeting = true` 时用于同步审查；分区名必须受支持且不能重复，`transcript_selected_exec_results` 分区还需非空的 `nested_tool_names`，计入未列出分区的默认配额后最低配额总和不得超过 128000 个 token（0.176.0 之前须恰好等于）。0.178.0-alpha.5 起后台分类的弹性预算（`async_elastic_budgeting`）也使用这张表：`sync_elastic_budgeting = true` 时两者共用，设为 `false` 时只用于后台分类。"
 zh_basis = "ebdadfba9a60bcbc"
 
 ["config:features.guardianv2.sync_elastic_sections.<name>"]
@@ -587,6 +587,28 @@ en_hash = "90d75ee549d57f0a"
 zh_name = "影子证据板容量上限"
 zh = "依据源码推断，影子审查时每个根会话的证据板可保存的证据总量上限，单位 MiB，默认 32，必须为正整数。整理每批记录前先检查容量，超出时该根会话的影子整理停止（指标原因为 `payload_limit`）；正式启用 `guardianv3` 时不使用此项。项目内 `.codex/config.toml` 中的该项会被忽略。"
 zh_basis = "90d75ee549d57f0a"
+
+["config:features.guardianv3.shadow_variant_split"]
+en = "Percentages of eligible shadow roots. Must total 100. Defaults to all dedicated turns. Ignored in project config. Does not enable shadow reviews."
+en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_hash = "93a98573a67e1918"
+zh_name = "影子审查方式比例"
+zh = "依据源码推断，设置影子审查（`shadow_enabled`）中两种审查方式各占的根会话百分比：`dedicated_turn` 为每次审查单独运行一个审查轮次，`persistent` 为审查唤醒一个常驻的影子审查会话，订阅的证据更新排队送入该会话。两项都必须填写且相加等于 100，否则配置加载失败；不设置时全部使用 `dedicated_turn`。每个根会话按其 ID 的哈希分组，重启后分组不变，调高 `persistent` 只会把更多根会话移入该组。本项不会开启影子审查，项目内 `.codex/config.toml` 中的该项会被忽略。0.180.0-alpha.5 新增。"
+zh_basis = "93a98573a67e1918"
+
+["config:features.guardianv3.shadow_variant_split.dedicated_turn"]
+en = ""
+en_hash = ""
+zh_name = "单独轮次审查占比"
+zh = "依据源码推断，影子审查中每次审查单独运行一个审查轮次的根会话百分比，取 0 到 100 的整数，与 `persistent` 相加必须等于 100。"
+zh_basis = ""
+
+["config:features.guardianv3.shadow_variant_split.persistent"]
+en = ""
+en_hash = ""
+zh_name = "常驻会话审查占比"
+zh = "依据源码推断，影子审查中由常驻影子审查会话处理审查的根会话百分比，取 0 到 100 的整数，与 `dedicated_turn` 相加必须等于 100；为 0 时全部单独运行审查轮次。"
+zh_basis = ""
 
 ["config:features.imagegenext"]
 en = ""

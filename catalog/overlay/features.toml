@@ -29,13 +29,11 @@ zh = "依据源码推断，在启用多代理第二版且没有显式留言板�
 zh_basis = ""
 
 ["feature:analytics_plan_history"]
-en_name = "Analytics plan history"
-en = "Preview five-hour and weekly allowance history for consumer accounts in /analytics."
-en_source = "openai/codex rust-v0.156.0: codex-rs/features/src/lib.rs (experimental menu text)"
-en_hash = "3a336d58a679179f"
+en = ""
+en_hash = ""
 zh_name = "分析页套餐历史"
-zh = "在终端界面（TUI）的 `/analytics` 页面中预览 ChatGPT 个人账号的 5 小时额度与每周额度使用历史。实验性功能，默认关闭，只影响 TUI 中的显示。"
-zh_basis = "3a336d58a679179f"
+zh = "在终端界面（TUI）的 `/analytics` 页面中预览 ChatGPT 个人账号的 5 小时额度与每周额度使用历史。0.179.0 及更早为实验性功能，默认关闭，只影响 TUI 中的显示；0.180.0-alpha.5 起已移除该开关，套餐历史始终显示，设置后被忽略，也不再出现在 `/experimental` 菜单中。"
+zh_basis = ""
 
 ["feature:api_key_cyber_access_programs"]
 en = ""
@@ -181,7 +179,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "多 ChatGPT 账户切换"
-zh = "依据源码推断，允许 app-server 在本机凭据中保存多个 ChatGPT 登录：可经浏览器登录添加账户、列出已保存的账户并在它们之间切换，所在工作区不允许切换账户（如政府工作区或管理员关闭了该选项）时拒绝。只在使用 ChatGPT 登录且凭据不是仅存于内存（`ephemeral`）时生效，app-server 的客户端（如桌面 app）可在运行中开关；截至 0.179.0-alpha.2，账户列表仍向客户端报告不支持跨账户切换。开发中，默认关闭。"
+zh = "依据源码推断，允许 app-server 在本机凭据中保存多个 ChatGPT 登录：可经浏览器登录添加账户、列出已保存的账户并在它们之间切换，所在工作区不允许切换账户（如政府工作区或管理员关闭了该选项）时拒绝。只在使用 ChatGPT 登录且凭据不是仅存于内存（`ephemeral`）时生效，app-server 的客户端（如桌面 app）可在运行中开关；截至 0.180.0-alpha.5，账户列表仍向客户端报告不支持跨账户切换。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:chronicle"]
@@ -468,7 +466,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "环境信息按需查询"
-zh = "依据源码推断，提供给模型的环境上下文只列出各执行环境的 ID，不再写入工作目录、Shell、权限和日期等详细信息；模型需要时通过新增的 `environment_info` 工具按 ID 查询环境的状态、工作目录、Shell 和权限。只在会话有执行环境且未关闭 `include_environment_context` 时生效。0.176.0 新增，开发中，默认关闭。"
+zh = "依据源码推断，提供给模型的环境上下文只列出各执行环境的 ID，不再写入工作目录、Shell、权限和日期等详细信息；模型需要时通过新增的 `environment_info` 工具按 ID 查询环境的状态、工作目录、Shell 和权限。只在会话有执行环境且未关闭 `include_environment_context` 时生效。0.176.0 新增，开发中，默认关闭；0.179.0（及其预发布版 0.179.0-alpha.5.1）起已移除该开关，设置后被忽略，是否这样做改由模型目录中各模型的 `defer_environment_context` 字段决定（Codex 内置的模型都未开启），托管要求（requirements）中的此项也会被忽略并给出警告。"
 zh_basis = ""
 
 ["feature:defer_goal_tools"]
@@ -573,7 +571,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "导入外部代理记忆"
-zh = "迁移外部代理配置时，允许从外部编程代理（如 Claude Code）的项目记忆目录导入 Markdown 记忆文件。开发中，默认关闭。"
+zh = "依据源码推断，迁移外部代理配置时，允许检测并导入外部编程代理（如 Claude Code）在其主目录 `projects/` 下各项目的 Markdown 记忆文件：文件复制到 Codex 的记忆目录，由记忆整理流程按项目范围吸收，导入内容只作参考资料。只在检测范围包含主目录时提供。0.179.0（及其预发布版 0.179.0-alpha.5.1）起为稳定功能并默认开启；此前为开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:external_migration"]
@@ -860,7 +858,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "执行工具增量目录"
-zh = "依据源码推断，在仅代码模式（CodeModeOnly）下把 `exec` 工具内嵌的工具定义也纳入增量工具目录，变化时只发送差异，不再每次重复整份定义；需模型使用 Responses Lite 格式并启用 `incremental_tools`。0.167 各版本仅登记开关、不起作用；开发中，默认关闭。"
+zh = "依据源码推断，在仅代码模式（CodeModeOnly）下把 `exec` 工具内嵌的工具定义也纳入增量工具目录，变化时只发送差异，不再每次重复整份定义；需模型使用 Responses Lite 格式并启用 `incremental_tools`。0.167 各版本仅登记开关、不起作用；0.180.0-alpha.5 起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:incremental_tools"]
@@ -881,7 +879,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "Google Cloud 增量工具定义"
-zh = "依据源码推断，对不使用 Responses Lite 格式的模型，在内置 Google Cloud 供应商（`gcp`）上像 `incremental_tools` 一样跟踪工具定义，新的上下文窗口只发送工具变化的增量更新。稳定，默认开启；设为 `false` 可让 `gcp` 每次发送完整的工具定义，其他供应商不受影响。0.168.0 中没有此开关。"
+zh = "依据源码推断，对不使用 Responses Lite 格式的模型，在内置 Google Cloud 供应商（`gcp`）上像 `incremental_tools` 一样跟踪工具定义，新的上下文窗口只发送工具变化的增量更新。稳定，默认开启；设为 `false` 可让 `gcp` 每次发送完整的工具定义，其他供应商不受影响。0.168.0 中没有此开关；0.180.0-alpha.5 起已移除该开关，`gcp` 改由 `incremental_tools` 控制，设置后只记录一条“未知功能”警告并被忽略。"
 zh_basis = ""
 
 ["feature:instant_interrupt"]
@@ -954,6 +952,13 @@ en = ""
 en_hash = ""
 zh_name = "共享 MCP 连接"
 zh = "自动探测本地 stdio MCP 服务器支持的协议版本，并让多个会话共享符合条件的连接，而不是每个会话各启动一份。`codex_apps` 以及使用运行时凭据或企业托管授权（EMA）的服务器除外。0.173.0（及其预发布版 0.173.0-alpha.4.1）起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh_basis = ""
+
+["feature:mcp_direct_call_mixed_output"]
+en = ""
+en_hash = ""
+zh_name = "MCP 结果保留内容块"
+zh = "依据源码推断，模型直接调用 MCP 工具时，如果结果同时带有结构化内容（`structuredContent`）和内容块，就把结构化 JSON 与文本、图片等内容块一起交给模型，调用成功时只省去与结构化内容重复的 JSON 文本块；关闭时只交给模型结构化 JSON，内容块被丢弃。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:mcp_lazy_stdio_startup"]
@@ -1354,6 +1359,13 @@ zh_name = "会话 token 预算"
 zh = "在一个会话的所有代理会话（主代理与子代理）之间共享并跟踪 token 预算，剩余量越过设定阈值时提醒模型。可在 `[features.rollout_budget]` 中设置总额 `limit_tokens`、提醒阈值以及采样 / 预填 token 的权重。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:rollout_image_blobs"]
+en = ""
+en_hash = ""
+zh_name = "会话记录图片外存"
+zh = "依据源码推断，分页历史（paginated）模式的会话写入会话记录（rollout 文件）时，用户消息中的图片和生成的图片不再以 base64 内嵌，而是写成内容哈希引用，图片本身存入 `CODEX_HOME/rollout-images/images_1.sqlite`，相同的图片只存一份。读取已有引用不受此开关影响；在桌面 app 和终端界面都改用共享的历史读取器之前保持关闭。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:runtime_agent_instances"]
 en = ""
 en_hash = ""
@@ -1505,7 +1517,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "Statsig 功能门控"
-zh = "依据源码推断，为当前进程启用 Statsig：使用构建时内置的客户端密钥，按 ChatGPT 账户或安装 ID 从 ChatGPT 后端获取功能门控（gate）和动态配置的判定结果，只在开启使用统计时上报曝光记录；未内置密钥的构建中不起作用。0.174.0 至 0.177.4 中尚未见读取这些判定结果的功能代码；0.178.0-alpha.5 起 Linux 沙箱按门控 `codex_linux_pin_sandbox_helpers` 决定是否经 `/proc/self/exe` 固定启动沙箱辅助程序。开发中，默认关闭。"
+zh = "依据源码推断，为当前进程启用 Statsig：使用构建时内置的客户端密钥，按 ChatGPT 账户或安装 ID 从 ChatGPT 后端获取功能门控（gate）和动态配置的判定结果，只在开启使用统计时上报曝光记录；未内置密钥的构建中不起作用。0.174.0 至 0.177.4 中尚未见读取这些判定结果的功能代码；0.178.0-alpha.5 起 Linux 沙箱按门控 `codex_linux_pin_sandbox_helpers` 决定是否经 `/proc/self/exe` 固定启动沙箱辅助程序，截至 0.180.0-alpha.5 这仍是唯一读取的门控。0.180.0-alpha.5 起为稳定功能，官方发布的构建（发布流程内置密钥）默认开启；此前为开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:steer"]
@@ -1631,7 +1643,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "本地与云端任务"
-zh = "依据源码推断，让本机启动的终端界面（TUI）在 Cloud 可用时同时连接 Codex Cloud 后端：`/agents` 一并列出本地和 Cloud 任务，新对话可在本地与 Cloud 之间切换；修改后需重启 TUI，使用工作负载身份登录或托管配置指定了配置服务器时不连接 Cloud。0.179.0-alpha.2 起为稳定功能并默认开启，启动时不再等待 Cloud 连接（在后台查找，连上后不打断当前会话，连接失败也不影响本地会话）；0.176.0 至 0.178.0-alpha.5 中为实验性功能、默认关闭（0.177.4 及更早只支持 macOS 和 Linux，0.178.0-alpha.5 起也支持 Windows），更早为开发中。"
+zh = "依据源码推断，让本机启动的终端界面（TUI）在 Cloud 可用时同时连接 Codex Cloud 后端：`/agents` 一并列出本地和 Cloud 任务，新对话可在本地与 Cloud 之间切换；修改后需重启 TUI，使用工作负载身份登录或托管配置指定了配置服务器时不连接 Cloud。0.178.0 起为稳定功能并默认开启，启动时不再等待 Cloud 连接（在后台查找，连上后不打断当前会话，连接失败也不影响本地会话）；0.176.0 至 0.178.0-alpha.5 中为实验性功能、默认关闭（0.177.4 及更早只支持 macOS 和 Linux，0.178.0-alpha.5 起也支持 Windows），更早为开发中。"
 zh_basis = ""
 
 ["feature:tui_workspace"]

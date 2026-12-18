@@ -398,7 +398,7 @@ en = "Nested tools section for feature toggles"
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
 en_hash = "59ee1c2298648b51"
 zh_name = "工具设置"
-zh = "内置工具的细项设置：联网搜索参数（`tools.web_search`）、向用户提问工具 `request_user_input` 和计划工具 `update_plan` 的开关。"
+zh = "内置工具的细项设置：联网搜索参数（`tools.web_search`）、向用户提问工具 `request_user_input` 和计划工具 `update_plan` 的开关，以及 0.180.0-alpha.5 起图像生成工具的保存位置（`tools.image_generation`）。"
 zh_basis = "59ee1c2298648b51"
 
 ["config:tools.client_search_provider"]
@@ -422,6 +422,36 @@ en_hash = ""
 zh_name = "启用提问工具"
 zh = "是否向模型提供 `request_user_input` 提问工具，默认 `true`。设为 `false` 后模型无法在轮次中途向用户提问。"
 zh_basis = ""
+
+["config:tools.image_generation"]
+en = ""
+en_hash = ""
+zh_name = "图像生成工具设置"
+zh = "依据源码推断，内置图像生成工具的设置，目前只有 `storage`（生成的图片保存在哪里）。0.180.0-alpha.5 新增。"
+zh_basis = ""
+
+["config:tools.image_generation.storage"]
+en = ""
+en_hash = ""
+zh_name = "生成图片保存位置"
+zh = "依据源码推断，app-server 中图像生成工具成功生成图片后保存到哪里：`codex_home`（默认）保存到 app-server 所在机器的 `CODEX_HOME/generated_images/<会话 ID>/` 下；`workspace` 经默认执行环境的文件系统、按其文件权限保存到该环境工作目录的 `generated_images/` 下，单张不超过 32 MiB，目录是符号链接或同名文件已存在时不保存。"
+zh_basis = ""
+
+["config:tools.image_generation.storage=codex_home"]
+en = "Save on the app server under CODEX_HOME."
+en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_hash = "9026610a0759f6e1"
+zh_name = "保存到 CODEX_HOME"
+zh = "保存到 app-server 所在机器的 `CODEX_HOME/generated_images/<会话 ID>/` 下（默认）。"
+zh_basis = "9026610a0759f6e1"
+
+["config:tools.image_generation.storage=workspace"]
+en = "Save in the default executor's working directory using its filesystem permissions."
+en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_hash = "575253ca921f6191"
+zh_name = "保存到工作目录"
+zh = "经默认执行环境的文件系统、按其文件权限保存到该环境工作目录的 `generated_images/` 下。"
+zh_basis = "575253ca921f6191"
 
 ["config:tools.update_plan"]
 en = ""
