@@ -158,10 +158,14 @@ fn assert_hooked(path: &Path, ctx: &LocalContext) {
     let hook = text
         .find("# superba-hook")
         .unwrap_or_else(|| panic!("no hook in {}", path.display()));
-    assert!(
-        text[hook..].contains(&*ctx.data_dir.shell_env_file().to_string_lossy()),
-        "{text}"
-    );
+    // Named inside double quotes, `\` escaped: Windows CI runs these macOS and
+    // Linux plans with a Windows path.
+    let file = ctx
+        .data_dir
+        .shell_env_file()
+        .to_string_lossy()
+        .replace('\\', "\\\\");
+    assert!(text[hook..].contains(&format!("\"{file}\"")), "{text}");
 }
 
 fn shell_env(ctx: &LocalContext) -> Option<String> {
