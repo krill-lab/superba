@@ -550,12 +550,20 @@ macro_rules! r1212 {
     };
 }
 
+/// Modules of the 26.1215 renderer (`tests/fixtures/`).
+macro_rules! r1215 {
+    ($file:literal) => {
+        include_str!(concat!("fixtures/renderer-26.1215/", $file)).trim_end()
+    };
+}
+
 /// The patched 26.1212 modules in a stubbed window: the runtime assigns the
 /// shipped factories to its table (`table[id] = factory`), as the entry
 /// chunk does, and runs them with stubbed imports. `mode` is the sign-in
 /// method of every host. The composer hook (`ipV4.B`), the speed
 /// remembered per model (`laKk.r`) and the start-up that stores the app
-/// services (`ay3C.K`) report what they gave.
+/// services (`ay3C.K`) report what they gave. The 26.1215 composer hook
+/// runs in it too (its imports `tB0X` and `kwco` are stubbed as well).
 const HARNESS_1212: &str = r#"
 import fs from "node:fs";
 const [mode, file, shippedFile] = process.argv.slice(2);
@@ -579,11 +587,13 @@ const appServices = {
 };
 const stubs = {
   k0sT: { c: (n) => new Array(n).fill(sentinel) },
+  tB0X: { c: (n) => new Array(n).fill(sentinel) },
   fo2r: { y: () => "local", _: () => ({ data: requirements, isPending: false, isLoadingError: false, error: null, refetch() {} }) },
   eWgO: { W: (x) => x, D: (model, tier) => tier, u: (tier, req) => req?.[tier] === true },
   Biv6: { D: "default-host" },
   h6fL: { t: (host) => ({ authMethod: signIn[host] ?? null, isLoading: false }) },
   B81s: { b: "requirements" },
+  kwco: { b: "requirements" },
   Wuyk: { k: () => false },
   RqCy: { T: (scope, family) => ({ family }) },
   N2rm: { i: "local" },
@@ -643,8 +653,9 @@ process.exit(0);
 "#;
 
 /// The script of a 26.1212 renderer planned from its modules (the speed
-/// menu and predictions), and the shipped factories the harness registers.
-fn script_1212() -> (String, String) {
+/// menu and predictions), and the shipped factories the harness registers;
+/// `composer` is the composer hook's module (`ipV4`, 26.1212 or 26.1215).
+fn script_1212(composer_hook: &str) -> (String, String) {
     use superba_appctl::speedmenu::plan::{GateKind, plan_from_chunks};
     let chunk = |modules: &[&str]| {
         format!(
@@ -653,7 +664,7 @@ fn script_1212() -> (String, String) {
         )
     };
     let main = chunk(&[r1212!("IVI3.cut.js"), r1212!("x2vX.cut.js")]);
-    let composer = chunk(&[r1212!("ipV4.js"), r1212!("laKk.js")]);
+    let composer = chunk(&[composer_hook, r1212!("laKk.js")]);
     let start = chunk(&[r1212!("ay3C.js"), r1212!("G4w3.js")]);
     let plan = plan_from_chunks([
         ("webview/assets/async/785732.js", main.as_str()),
@@ -669,12 +680,16 @@ fn script_1212() -> (String, String) {
         assert!(plan.patches(gate), "{gate:?}: {:?}", plan.skipped);
     }
     let sets = PatchSets::for_launch(true, true, false);
-    let shipped = [r1212!("ipV4.js"), r1212!("laKk.js"), r1212!("ay3C.js")].join(",");
+    let shipped = [composer_hook, r1212!("laKk.js"), r1212!("ay3C.js")].join(",");
     (document_script(&plan, sets), shipped)
 }
 
 fn run_1212(dir: &Path, mode: &str) -> Value {
-    let (script, shipped) = script_1212();
+    run_renderer(dir, mode, r1212!("ipV4.js"))
+}
+
+fn run_renderer(dir: &Path, mode: &str, composer_hook: &str) -> Value {
+    let (script, shipped) = script_1212(composer_hook);
     let harness = dir.join("harness-1212.mjs");
     std::fs::write(&harness, HARNESS_1212).unwrap();
     let file = dir.join("hook.js");
@@ -744,4 +759,30 @@ fn the_1212_modules_run_patched() {
         "{v}"
     );
     assert_eq!(v["speed"][REMOTE], json!("fast"), "{v}");
+}
+
+#[test]
+fn the_1215_composer_hook_runs_patched() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    const LOCAL: &str = "local";
+    const REMOTE: &str = "remote-ssh-config:box";
+    let fast = json!({"fast": true, "ultrafast": false});
+    for mode in ["apikey", "apiKey", "chatgpt"] {
+        let v = run_renderer(dir.path(), mode, r1215!("ipV4.js"));
+        assert_eq!(v["swapped"], json!(["ipV4", "laKk", "ay3C"]), "{mode}: {v}");
+        assert_eq!(v["state"]["patched"]["ipV4"], json!(1), "{mode}: {v}");
+        assert_eq!(v["state"]["mismatched"], json!({}), "{mode}: {v}");
+        // The speed menu on the local host: an API key like a ChatGPT
+        // sign-in.
+        assert_eq!(v["access"][LOCAL], fast, "{mode}: {v}");
+    }
+    // A remote host keeps the app's own answer.
+    let v = run_renderer(dir.path(), "apikey", r1215!("ipV4.js"));
+    assert_eq!(v["access"][REMOTE], json!(null), "{v}");
+    let v = run_renderer(dir.path(), "chatgpt", r1215!("ipV4.js"));
+    assert_eq!(v["access"][REMOTE], fast, "{v}");
 }

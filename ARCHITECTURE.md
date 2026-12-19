@@ -1511,9 +1511,11 @@ around without touching the app's files (`superba_appctl::speedmenu`):
    (`composer-speed-by-model`) and brings it back when the composer switches to that
    model only for those sign-ins; a fifth gate (`GateKind::ModelSpeed`) does the same
    for the API key, patched with the four where the build has it. The same access
-   decides the Speed row 26.1212 added to Settings › General. Plans last checked on
-   app 26.1212.21740 (Linux, macOS) and 26.1209.41427 (Linux); the window run on
-   both on Linux. A patch keeps the original
+   decides the Speed row 26.1212 added to Settings › General. App 26.1215 (plan
+   version 8) writes the hook's default host as the literal `"local"`
+   (`p=e?.hostId??"local"`, before an identifier), which the UI-access rule now
+   accepts. Plans last checked on app 26.1215.22330 and 26.1212.21740 (Linux); the
+   window run on 26.1215.22330 on Linux. A patch keeps the original
    condition and adds `|| globalThis.__superbaSpeedMenu.allow(host, method)`. The
    page policy is true only for host `local` with `apikey`/`apiKey`. Copilot checks
    stay in front. Anything unexpected means no plan, and the app runs unchanged.
@@ -1553,7 +1555,7 @@ same plan, script and attach as a second patch set (`speedmenu::PatchSet::Predic
 the cached plan holds both sets, a launch selects with `PatchSets`). The app's
 "predict the next message" (codename cumberbatch) is gated in the renderer by the
 hashed Statsig gate `4290031608`. Three checks are rewritten to `(check||gate(id))`,
-each on its own when it matches in exactly one module (app 26.1103 to 26.1212): the
+each on its own when it matches in exactly one module (app 26.1103 to 26.1215): the
 "Show predictions" Settings row (from 26.1201 an atom that reads the gate and then the
 `cumberbatch-availability` query), the request after each finished local turn (two
 checks in one function) and the composer's prediction atom. The cloud-task check is
@@ -1572,7 +1574,9 @@ nothing, answers the composer's own request (`generationTrigger: "catch_up"`, wh
 only runs while the composer shows predictions and the app's setting is on) itself:
 `thread/sample` through the window's app-server request client (its constructor
 registers it with the script; its dispatcher is `dispatchMessage` up to 26.1204,
-`transport` from 26.1209), with the prompt chatgpt.com serves
+`transport` from 26.1209; from 26.1215 it takes more parameters after the rejection
+getter, each stored as a field (`deleteCloudThread`), and registers after the last),
+with the prompt chatgpt.com serves
 (`speedmenu::PREDICTION_PROMPT`, `prompt_version` 5, effort `high`) plus the app's
 JSON-schema instruction, one request per turn (a newer turn cancels the older one
 with `thread/sample/cancel`), and returns the object the main process would (`text`,

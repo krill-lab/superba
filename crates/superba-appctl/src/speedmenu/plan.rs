@@ -17,13 +17,13 @@
 //! assigned, so they cannot be swapped, and a gate in one of them is not
 //! patched (app 26.1209 moved the module of `setAppServices` there).
 //!
-//! The gates (verified on app 26.1106 to 26.1212) all compare the
+//! The gates (verified on app 26.1106 to 26.1215) all compare the
 //! sign-in method with a fixed list (`chatgpt`, `personalAccessToken`,
 //! `amazonBedrock`), so an API-key sign-in never gets the speed tier:
 //!
 //! | Gate | What it decides |
 //! |---|---|
-//! | [`GateKind::UiAccess`] | the composer hook that yields `serviceTierAccess` (the speed menu, and the Speed row in Settings > General since 26.1212); from 26.1212 on the check is a function of the hook's module, called once per sign-in method |
+//! | [`GateKind::UiAccess`] | the composer hook that yields `serviceTierAccess` (the speed menu, and the Speed row in Settings > General since 26.1212); from 26.1212 on the check is a function of the hook's module, called once per sign-in method; 26.1215 writes the hook's default host as the literal `"local"` |
 //! | [`GateKind::Requirements`] | reading the service-tier requirements for a host |
 //! | [`GateKind::QueueDefault`] | `readServiceTier`: whether the configured tier applies to a turn (26.1120 adds the thread's model provider as an argument) |
 //! | [`GateKind::QueueExplicit`] | whether the tier chosen in the composer is sent with a turn |
@@ -39,7 +39,7 @@
 //! gates stay as they are. Each gate must match in exactly one module, and
 //! the first four go together: when one is missing none is patched.
 //!
-//! Composer predictions ("cumberbatch", verified on app 26.1103 to 26.1212:
+//! Composer predictions ("cumberbatch", verified on app 26.1103 to 26.1215:
 //! after an assistant reply the composer suggests the next message, Tab
 //! accepts it) are behind the Statsig gate [`PREDICTION_GATE`] (a hashed
 //! name) in the renderer, then behind the app's main process, which asks
@@ -117,7 +117,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 7;
+pub const PLAN_VERSION: u32 = 8;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -744,10 +744,11 @@ static UI_ACCESS: LazyLock<Regex> = LazyLock::new(|| {
 /// ...}`, see [`UI_ACCESS_CHECK`]), called once per sign-in method and
 /// memoized (`m[0]!==y?(l=s(y),m[0]=y,m[1]=l):l=m[1]`). The `gate` capture is
 /// where the hook takes that value (`E=l`), the host is the hook's own
-/// (`h=e?.hostId??p`).
+/// (`h=e?.hostId??p`; 26.1215: `p=e?.hostId??"local"`, the default written
+/// out).
 static UI_ACCESS_MEMO: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
-        r#"(?P<h>ID)=ID\?\.hostId\?\?ID,(?P<v>ID)=CALLEE\((?P<h2>ID)\),(?P<y>ID)=(?P<v2>ID)\?\.authMethod;"#,
+        r#"(?P<h>ID)=ID\?\.hostId\?\?(?:ID|"[a-z]+"),(?P<v>ID)=CALLEE\((?P<h2>ID)\),(?P<y>ID)=(?P<v2>ID)\?\.authMethod;"#,
         r#"(?P<c>ID)\[\d+\]!==(?P<y2>ID)\?\((?P<l>ID)=(?P<check>ID)\((?P<y3>ID)\),(?P<c2>ID)\[\d+\]=(?P<y4>ID),"#,
         r#"(?P<c3>ID)\[(?P<slot>\d+)\]=(?P<l2>ID)\):(?P<l3>ID)=(?P<c4>ID)\[(?P<slot2>\d+)\];"#,
         r#"let (?P<gate>(?P<e>ID)=(?P<l4>ID)),(?P<m>ID)=(?P<v3>ID)\?\.authMethod\?\?null[;,][^{}]{0,300}?\{authMethod:(?P<m2>ID),hostId:(?P<h3>ID)\}"#,
@@ -849,14 +850,32 @@ static PREDICTION_SERVICES_HOST: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The client's message dispatcher is `dispatchMessage` up to app 26.1204,
 /// `transport` from 26.1209 on (the same parameter, `null` when the client
-/// cannot send).
+/// cannot send). App 26.1215 adds parameters after the rejection getter, each
+/// stored as a field of its own (`a` and `this.deleteCloudThread=a`): the
+/// `gate` capture runs to the last of them, so the client registers itself
+/// once it is complete.
 static PREDICTION_CLIENT: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
-        r#"constructor\((?P<h>ID),(?P<d>ID)=null,(?P<u>ID)=!1,(?P<r>ID)=\(\)=>void 0,(?P<i>ID)\)\{"#,
+        r#"constructor\((?P<h>ID),(?P<d>ID)=null,(?P<u>ID)=!1,(?P<r>ID)=\(\)=>void 0,(?P<i>ID)(?P<more>(?:,ID)*)\)\{"#,
         r#"(?P<gate>this\.hostId=(?P<h2>ID),this\.(?:dispatchMessage|transport)=(?P<d2>ID),this\.useHostRequestScheduler=(?P<u2>ID),"#,
-        r#"this\.getThreadAccess=(?P<r2>ID),this\.getRequestRejection=(?P<i2>ID))\}"#,
+        r#"this\.getThreadAccess=(?P<r2>ID),this\.getRequestRejection=(?P<i2>ID)(?P<more2>(?:,this\.ID=ID)*))\}"#,
     ))
 });
+
+/// The parameters after the rejection getter (`more`, `,a,b`) are stored in
+/// the same order, each once (`more2`, `,this.x=a,this.y=b`), and are none of
+/// the first five.
+fn client_extra_fields(c: &Captures<'_>) -> bool {
+    let params: Vec<&str> = c["more"].split(',').filter(|p| !p.is_empty()).collect();
+    let stored: Vec<&str> = c["more2"]
+        .split(",this.")
+        .filter(|p| !p.is_empty())
+        .filter_map(|p| p.split_once('=').map(|(_, value)| value))
+        .collect();
+    let mut all = vec![&c["h"], &c["d"], &c["u"], &c["r"], &c["i"]];
+    all.extend(params.iter().copied());
+    params == stored && distinct(&all)
+}
 
 /// The renderer's language query keyed on the host connection's `revision$`
 /// (app 26.1123: `queryKey:["lsp-configured-languages",e,t(i.revision$)],
@@ -1223,7 +1242,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                 ["h", "d", "u", "r", "i"]
                     .iter()
                     .all(|k| c[*k] == c[format!("{k}2").as_str()])
-                    && distinct(&[&c["h"], &c["d"], &c["u"], &c["r"], &c["i"]])
+                    && client_extra_fields(c)
                     && window[..at].contains("sendConfigReadRequestMemoized=")
             },
             replace: |c, _, _| {
@@ -2866,6 +2885,101 @@ mod tests {
             by_id(&speed).keys().copied().collect::<Vec<_>>(),
             ["G4w3", "IVI3", "ipV4", "laKk"]
         );
+    }
+
+    /// A module of the 26.1215 renderer (Linux 26.1215.22330); see
+    /// `tests/fixtures/renderer-26.1215/`.
+    macro_rules! r1215 {
+        ($file:literal) => {
+            include_str!(concat!("../../tests/fixtures/renderer-26.1215/", $file)).trim_end()
+        };
+    }
+
+    /// The chunks of a 26.1215 renderer: the 26.1212 ones with the composer
+    /// hook that writes its default host as `"local"` and the request client
+    /// whose constructor takes a sixth parameter (`deleteCloudThread`).
+    fn chunks_1215() -> Vec<(&'static str, String)> {
+        chunks_1212()
+            .into_iter()
+            .map(|(path, text)| {
+                let text = text
+                    .replace(r1212!("ipV4.js"), r1215!("ipV4.js"))
+                    .replace(r1212!("x2vX.cut.js"), r1215!("FZea.cut.js"));
+                (path, text)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn plans_the_1215_shapes() {
+        let chunks = chunks_1215();
+        assert!(chunks.iter().any(|(_, t)| t.contains("hostId??\"local\"")));
+        let plan = plan_1212(&chunks).unwrap();
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        let m = by_id(&plan);
+        // The composer's speed menu: the host is the literal default.
+        assert_eq!(m["ipV4"].gates, [GateKind::UiAccess]);
+        assert!(m["ipV4"].source.contains(
+            "p=e?.hostId??\"local\",m=i.t(p),v=m?.authMethod;g[0]!==v?(l=d(v),g[0]=v,g[1]=l):l=g[1];let h=(l||globalThis.__superbaSpeedMenu?.allow?.(p,v)===!0),w=m?.authMethod??null;"
+        ), "{}", m["ipV4"].source);
+        // The client registers itself once its last field is stored.
+        assert_eq!(m["FZea"].gates, [GateKind::PredictionClient]);
+        assert!(m["FZea"].source.contains(
+            "this.getRequestRejection=i,this.deleteCloudThread=a,globalThis.__superbaSpeedMenu?.client?.(this)}"
+        ), "{}", m["FZea"].source);
+        assert_eq!(plan.settle_ids(), ["G4w3", "IVI3", "ipV4"]);
+    }
+
+    #[test]
+    fn the_1215_client_stores_each_extra_parameter() {
+        let changed = |from: &str, to: &str| -> Plan {
+            let chunks: Vec<_> = chunks_1215()
+                .into_iter()
+                .map(|(p, t)| (p, t.replace(from, to)))
+                .collect();
+            plan_1212(&chunks).unwrap()
+        };
+        let not_matched =
+            "prediction_services: needs prediction_client, prediction_client: 0 matches";
+        // A parameter stored under another value, not stored, stored twice or
+        // reusing a name of the first five: not the client.
+        for (from, to) in [
+            ("this.deleteCloudThread=a}", "this.deleteCloudThread=i}"),
+            (",this.deleteCloudThread=a}", "}"),
+            (
+                "this.deleteCloudThread=a}",
+                "this.deleteCloudThread=a,this.x=a}",
+            ),
+            ("r=()=>void 0,i,a){", "r=()=>void 0,i,a,b){"),
+            ("r=()=>void 0,i,a){", "r=()=>void 0,i,e){"),
+        ] {
+            let plan = changed(from, to);
+            assert_eq!(
+                plan.skipped.get(&PatchSet::Predictions).map(String::as_str),
+                Some(not_matched),
+                "{from} -> {to}"
+            );
+            assert!(plan.patches(GateKind::UiAccess), "{from} -> {to}");
+        }
+        // Two extra parameters, each stored in order: the client.
+        let chunks: Vec<_> = chunks_1215()
+            .into_iter()
+            .map(|(p, t)| {
+                (
+                    p,
+                    t.replace("r=()=>void 0,i,a){", "r=()=>void 0,i,a,b){")
+                        .replace(
+                            "this.deleteCloudThread=a}",
+                            "this.deleteCloudThread=a,this.other=b}",
+                        ),
+                )
+            })
+            .collect();
+        let plan = plan_1212(&chunks).unwrap();
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        assert!(by_id(&plan)["FZea"].source.contains(
+            "this.deleteCloudThread=a,this.other=b,globalThis.__superbaSpeedMenu?.client?.(this)}"
+        ));
     }
 
     #[test]
