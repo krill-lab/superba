@@ -1,17 +1,17 @@
 {
   "format": 1,
-  "serial": 26,
-  "generated": "2026-12-18",
+  "serial": 27,
+  "generated": "2026-12-19",
   "files": [
     {
       "path": "app-versions.json",
-      "size": 37348,
-      "sha256": "c2b3a24400e3f8935ae4d7bcaeca791ab94dbdfea7bdac40f95dc90c4ac825a4"
+      "size": 39705,
+      "sha256": "e5292833b5392f06987907e8ef610fe75429ff9b18d42f6cce5ca1ac3178fa33"
     },
     {
       "path": "codex-versions.json",
-      "size": 67938,
-      "sha256": "199660bdf7b8abd1e6605e62c9f1b0dc5aa51d963375be8d22492a2576a5e851"
+      "size": 67963,
+      "sha256": "af8789c940524199ead9e1dbb4fd2c363610f6beb777abe6b97a808caeebc168"
     },
     {
       "path": "models.json",

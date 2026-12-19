@@ -13,9 +13,9 @@ Feature stages from Codex 0.179.0 (linux).
 | | Entries | English (official) | English missing | with en_note | Chinese current | Chinese stale | Chinese missing |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | config | 947 | 623 | 324 | 0 | 947 | 0 | 0 |
-| feature | 257 | 4 | 253 | 0 | 257 | 0 | 0 |
+| feature | 258 | 4 | 254 | 0 | 257 | 0 | 1 |
 | value | 67 | 67 | 0 | 0 | 67 | 0 | 0 |
-| **all** | 1271 | 694 | 577 | 0 | 1271 | 0 | 0 |
+| **all** | 1272 | 694 | 578 | 0 | 1271 | 0 | 1 |
 
 Retired entries kept for their written text: 1.
 
@@ -28,8 +28,8 @@ Retired entries kept for their written text: 1.
 | stable | 85 | 0 | 85 | 0 | 85 | 0 | 0 |
 | deprecated | 4 | 0 | 4 | 0 | 4 | 0 | 0 |
 | removed | 52 | 0 | 52 | 0 | 52 | 0 | 0 |
-| unknown | 3 | 0 | 3 | 0 | 3 | 0 | 0 |
-| **all features** | 257 | 4 | 253 | 0 | 257 | 0 | 0 |
+| unknown | 4 | 0 | 4 | 0 | 3 | 0 | 1 |
+| **all features** | 258 | 4 | 254 | 0 | 257 | 0 | 1 |
 
 ## By overlay file
 
@@ -49,4 +49,4 @@ Retired entries kept for their written text: 1.
 | `overlay/config-storage.toml` | 18 | 14 | 4 | 0 | 18 | 0 | 0 |
 | `overlay/config-telemetry.toml` | 86 | 30 | 56 | 0 | 86 | 0 | 0 |
 | `overlay/config-tools.toml` | 72 | 13 | 59 | 0 | 72 | 0 | 0 |
-| `overlay/features.toml` | 257 | 4 | 253 | 0 | 257 | 0 | 0 |
+| `overlay/features.toml` | 258 | 4 | 254 | 0 | 257 | 0 | 1 |

@@ -504,6 +504,11 @@ zh_name = "延迟工具状态目录"
 zh = "依据源码推断，在模型可见的上下文状态中列出延迟加载的工具命名空间，同时从工具搜索的说明中省略这些来源。稳定，默认开启。"
 zh_basis = ""
 
+["feature:direct_tool_namespace_updates"]
+en = ""
+en_hash = ""
+zh = ""
+
 ["feature:elevated_windows_sandbox"]
 en = ""
 en_hash = ""
