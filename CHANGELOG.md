@@ -5,7 +5,9 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.15] - 2026-12-19
+
+0.1.2-alpha.13 and 0.1.2-alpha.14 were not published on their own; this release also brings their changes (below).
 
 ### Fixed
 - ChatGPT 26.1215: the speed menu (Fast, the lightning bolt) was gone again with an API key, and so were message predictions. App 26.1215 writes the composer hook's default host as `"local"` instead of a variable, and its app-server request client takes one more parameter (`deleteCloudThread`), so Superba no longer recognized either place and left the speed menu and predictions unchanged ("ui_access: 0 matches", "prediction_client: 0 matches"). Superba now reads both forms; a build planned before is planned again at the next start of ChatGPT from Superba (plan version 8). Translations and the browser and Computer Use features were not affected.
