@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.180.0-alpha.5",
+  "codex_version": "0.180.0-alpha.10",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.180.0-alpha.5",
-    "commit": "58db1030a834c38de5405f51aea4202bf8c7a221",
+    "tag": "rust-v0.180.0-alpha.10",
+    "commit": "347d001c03be3e1b5ca7abba3a6bfbf879688bf8",
     "prerelease": true,
     "files": {
-      "codex-rs/core/config.schema.json": "b55511f2400aa76354d1dcec1b493f6afb59b616",
+      "codex-rs/core/config.schema.json": "04ed652323ef4d68b39f2bdc03b7fe7f890e39b3",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "3c4a1f44269391d2705bc3abf1f5468fb5435735"
+      "codex-rs/features/src/lib.rs": "886caa1f2ed6aaddd31760946cb4af60de522a27"
     }
   },
   "config_keys": [
@@ -1858,6 +1858,13 @@
     },
     {
       "path": "features.deferred_tool_world_state",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.direct_tool_namespace_updates",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -12594,6 +12601,14 @@
       "stage": "stable",
       "default_enabled": true,
       "rustdoc": "Describe deferred tool namespaces in the model-visible world state."
+    },
+    {
+      "key": "direct_tool_namespace_updates",
+      "config_path": "features.direct_tool_namespace_updates",
+      "variant": "DirectToolNamespaceUpdates",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Withdraw and restore unchanged direct tool namespaces by name."
     },
     {
       "key": "elevated_windows_sandbox",

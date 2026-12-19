@@ -439,7 +439,7 @@ zh_basis = ""
 
 ["config:tools.image_generation.storage=codex_home"]
 en = "Save on the app server under CODEX_HOME."
-en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.180.0-alpha.10: codex-rs/core/config.schema.json"
 en_hash = "9026610a0759f6e1"
 zh_name = "保存到 CODEX_HOME"
 zh = "保存到 app-server 所在机器的 `CODEX_HOME/generated_images/<会话 ID>/` 下（默认）。"
@@ -447,7 +447,7 @@ zh_basis = "9026610a0759f6e1"
 
 ["config:tools.image_generation.storage=workspace"]
 en = "Save in the default executor's working directory using its filesystem permissions."
-en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.180.0-alpha.10: codex-rs/core/config.schema.json"
 en_hash = "575253ca921f6191"
 zh_name = "保存到工作目录"
 zh = "经默认执行环境的文件系统、按其文件权限保存到该环境工作目录的 `generated_images/` 下。"

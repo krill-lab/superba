@@ -590,7 +590,7 @@ zh_basis = "90d75ee549d57f0a"
 
 ["config:features.guardianv3.shadow_variant_split"]
 en = "Percentages of eligible shadow roots. Must total 100. Defaults to all dedicated turns. Ignored in project config. Does not enable shadow reviews."
-en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.180.0-alpha.10: codex-rs/core/config.schema.json"
 en_hash = "93a98573a67e1918"
 zh_name = "影子审查方式比例"
 zh = "依据源码推断，设置影子审查（`shadow_enabled`）中两种审查方式各占的根会话百分比：`dedicated_turn` 为每次审查单独运行一个审查轮次，`persistent` 为审查唤醒一个常驻的影子审查会话，订阅的证据更新排队送入该会话。两项都必须填写且相加等于 100，否则配置加载失败；不设置时全部使用 `dedicated_turn`。每个根会话按其 ID 的哈希分组，重启后分组不变，调高 `persistent` 只会把更多根会话移入该组。本项不会开启影子审查，项目内 `.codex/config.toml` 中的该项会被忽略。0.180.0-alpha.5 新增。"
