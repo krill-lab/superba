@@ -11,9 +11,9 @@
 //! the window over the loopback debugging port before the first document runs
 //! ([`attach`]) and registers a document-start script ([`document_script`]).
 //! That script swaps the module factories of the renderer bundle that hold
-//! the speed-tier checks for copies whose checks also accept the local host
-//! signed in with an API key ([`plan`]). Which factories, and the copies, are computed once per app
-//! build from its `app.asar` and cached ([`cached_plan`]).
+//! the speed-tier checks for copies that also accept API-key sessions on
+//! local and SSH hosts ([`plan`]). The plan is computed once per app build
+//! from the renderer archive and cached ([`cached_plan`]).
 //!
 //! When anything does not match (a new app build changed the checks, a module
 //! registered with other source), nothing is replaced and the app behaves as

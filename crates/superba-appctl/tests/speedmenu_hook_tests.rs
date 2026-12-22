@@ -560,9 +560,9 @@ macro_rules! r1215 {
 /// The patched 26.1212 modules in a stubbed window: the runtime assigns the
 /// shipped factories to its table (`table[id] = factory`), as the entry
 /// chunk does, and runs them with stubbed imports. `mode` is the sign-in
-/// method of every host. The composer hook (`ipV4.B`), the speed
-/// remembered per model (`laKk.r`) and the start-up that stores the app
-/// services (`ay3C.K`) report what they gave. The 26.1215 composer hook
+/// method of every host. Exercise the composer (`ipV4.B`), per-model speed
+/// (`laKk.r`), requirements (`G4w3.q`), queued submissions (`IVI3`) and the
+/// start-up that stores app services (`ay3C.K`). The 26.1215 composer hook
 /// runs in it too (its imports `tB0X` and `kwco` are stubbed as well).
 const HARNESS_1212: &str = r#"
 import fs from "node:fs";
@@ -576,8 +576,10 @@ const hook = globalThis.__superbaSpeedMenu;
 const shipped = (0, eval)("({" + fs.readFileSync(shippedFile, "utf8") + "})");
 const table = {};
 for (const id of Object.keys(shipped)) table[id] = shipped[id];
-const signIn = { local: mode, "remote-ssh-config:box": mode };
-const requirements = { fast: true, ultrafast: false };
+const discovered = "remote-ssh-discovered:dev%20box";
+const managed = "remote-ssh-codex-managed:11111111-2222-4333-8444-555555555555";
+const signIn = { local: mode, "remote-ssh-config:box": mode, [discovered]: mode, [managed]: mode };
+let requirements = { fast: true, ultrafast: false };
 const sentinel = Symbol.for("react.memo_cache_sentinel");
 const filtered = [];
 let stored = null;
@@ -592,7 +594,8 @@ const stubs = {
   eWgO: { W: (x) => x, D: (model, tier) => tier, u: (tier, req) => req?.[tier] === true },
   Biv6: { D: "default-host" },
   h6fL: { t: (host) => ({ authMethod: signIn[host] ?? null, isLoading: false }) },
-  B81s: { b: "requirements" },
+  B81s: { b: "requirements", G: async () => requirements },
+  mGK9: { s: async (_, host) => signIn[host] },
   kwco: { b: "requirements" },
   Wuyk: { k: () => false },
   RqCy: { T: (scope, family) => ({ family }) },
@@ -631,14 +634,47 @@ const scope = {
     }
     return token === "requirements" ? { isLoading: false, data: requirements } : null;
   },
-  query: { getOrFetch: async () => requirements },
+  query: { getOrFetch: async () => requirements, setData() {} },
+};
+const remembered = (host) => {
+  const auth = { authMethod: signIn[host], isLoading: false, userId: "u1" };
+  return req("laKk").r(scope, auth, host, null, { model: "gpt-x" }, { get: () => "fast" })?.tier ?? null;
 };
 const out = { swapped: Object.keys(shipped).filter((id) => table[id] !== shipped[id]), access: {}, speed: {} };
 for (const host of Object.keys(signIn)) {
   out.access[host] = req("ipV4").B({ hostId: host }).serviceTierAccess;
-  const auth = { authMethod: signIn[host], isLoading: false, userId: "u1" };
-  out.speed[host] = req("laKk").r(scope, auth, host, null, { model: "gpt-x" }, { get: () => "fast" })?.tier ?? null;
+  out.speed[host] = remembered(host);
 }
+// The queue fixture omits the interactive-preparation helper.
+globalThis.uy = { X: () => false };
+const queued = (host, executionHostId, copilot = false) => {
+  const manager = { getHostId: () => host, getAccount: async () => ({ account: { type: mode } }) };
+  const runtime = { isUsingCopilotInference: async () => copilot };
+  const prepare = req("IVI3").y.prepare(manager, { runtime });
+  return prepare("thread", { context: {}, submissionOptions: { executionHostId, serviceTier: "priority" } });
+};
+out.ssh = {};
+for (const host of [discovered, managed]) {
+  out.ssh[host] = {
+    access: out.access[host], remembered: out.speed[host],
+    requirements: await req("G4w3").q(scope, host), queued: await queued(host, host),
+  };
+}
+out.queue = {
+  local: await queued("local"), implicitHost: await queued(discovered),
+  otherSsh: await queued(discovered, managed), toSsh: await queued("local", managed),
+  toLocal: await queued(managed, "local"), copilot: await queued(managed, managed, true),
+};
+// A saved choice must not override a host that disables Fast.
+requirements = { fast: false, ultrafast: false };
+out.restricted = {
+  access: req("ipV4").B({ hostId: discovered }).serviceTierAccess,
+  remembered: remembered(discovered),
+};
+out.unrelated = ["remote-wsl:box", "remote-control:device", "durable", "chatgpt:account:user",
+  "remote-ssh-discovered:", "remote-ssh-codex-managed:", "remote-ssh-discovered:bad id",
+  "remote-ssh-discovered:a:b", "ssh:" + discovered, null, 42]
+  .filter(host => hook.allow(host, mode));
 await req("ay3C").K();
 out.services = {
   swapped: stored !== appServices,
@@ -675,12 +711,22 @@ fn script_1212(composer_hook: &str) -> (String, String) {
     for gate in [
         GateKind::UiAccess,
         GateKind::ModelSpeed,
+        GateKind::Requirements,
+        GateKind::QueueDefault,
+        GateKind::QueueExplicit,
         GateKind::PredictionServices,
     ] {
         assert!(plan.patches(gate), "{gate:?}: {:?}", plan.skipped);
     }
     let sets = PatchSets::for_launch(true, true, false);
-    let shipped = [composer_hook, r1212!("laKk.js"), r1212!("ay3C.js")].join(",");
+    let shipped = [
+        composer_hook,
+        r1212!("laKk.js"),
+        r1212!("ay3C.js"),
+        r1212!("G4w3.js"),
+        r1212!("IVI3.cut.js"),
+    ]
+    .join(",");
     (document_script(&plan, sets), shipped)
 }
 
@@ -713,6 +759,50 @@ fn run_renderer(dir: &Path, mode: &str, composer_hook: &str) -> Value {
 }
 
 #[test]
+fn ssh_api_keys_respect_host_speed_choices_and_queued_tiers() {
+    if node().is_none() {
+        eprintln!("node not found: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let access = json!({"fast": true, "ultrafast": false});
+    for composer in [r1212!("ipV4.js"), r1215!("ipV4.js")] {
+        for mode in ["apikey", "apiKey"] {
+            let v = run_renderer(dir.path(), mode, composer);
+            let hosts = v["ssh"].as_object().unwrap();
+            assert_eq!(hosts.len(), 2);
+            for (host, result) in hosts {
+                assert_eq!(result["access"], access, "{host}: {v}");
+                assert_eq!(result["requirements"], access, "{host}: {v}");
+                assert_eq!(result["remembered"], "fast", "{host}: {v}");
+                assert_eq!(result["queued"], "priority", "{host}: {v}");
+            }
+            assert_eq!(
+                v["queue"],
+                json!({
+                    "local": "priority", "implicitHost": "priority",
+                    "otherSsh": null, "toSsh": null, "toLocal": null, "copilot": null
+                }),
+                "{v}"
+            );
+            assert_eq!(
+                v["restricted"],
+                json!({"access": {"fast": false, "ultrafast": false}, "remembered": null}),
+                "{v}"
+            );
+            assert_eq!(v["unrelated"], json!([]), "{v}");
+        }
+        let v = run_renderer(dir.path(), "unknown", composer);
+        for result in v["ssh"].as_object().unwrap().values() {
+            assert!(
+                result.as_object().unwrap().values().all(Value::is_null),
+                "{v}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_1212_modules_run_patched() {
     if node().is_none() {
         eprintln!("node not found: skipped");
@@ -724,10 +814,14 @@ fn the_1212_modules_run_patched() {
     for mode in ["apikey", "apiKey", "chatgpt"] {
         let v = run_1212(dir.path(), mode);
         // Every shipped factory was swapped for its patched copy.
-        assert_eq!(v["swapped"], json!(["ipV4", "laKk", "ay3C"]), "{mode}: {v}");
+        assert_eq!(
+            v["swapped"],
+            json!(["ipV4", "laKk", "ay3C", "G4w3", "IVI3"]),
+            "{mode}: {v}"
+        );
         assert_eq!(
             v["state"]["patched"],
-            json!({"ipV4": 1, "laKk": 1, "ay3C": 1}),
+            json!({"ipV4": 1, "laKk": 1, "ay3C": 1, "G4w3": 1, "IVI3": 1}),
             "{mode}: {v}"
         );
         assert_eq!(v["state"]["mismatched"], json!({}), "{mode}: {v}");
@@ -748,7 +842,7 @@ fn the_1212_modules_run_patched() {
         );
         assert_eq!(v["state"]["predictions"], json!(1), "{mode}: {v}");
     }
-    // A remote host keeps the app's own answer for an API key.
+    // An unrecognized host ID keeps the app's own answer for an API key.
     let v = run_1212(dir.path(), "apikey");
     assert_eq!(v["access"][REMOTE], json!(null), "{v}");
     assert_eq!(v["speed"][REMOTE], json!(null), "{v}");
@@ -773,14 +867,18 @@ fn the_1215_composer_hook_runs_patched() {
     let fast = json!({"fast": true, "ultrafast": false});
     for mode in ["apikey", "apiKey", "chatgpt"] {
         let v = run_renderer(dir.path(), mode, r1215!("ipV4.js"));
-        assert_eq!(v["swapped"], json!(["ipV4", "laKk", "ay3C"]), "{mode}: {v}");
+        assert_eq!(
+            v["swapped"],
+            json!(["ipV4", "laKk", "ay3C", "G4w3", "IVI3"]),
+            "{mode}: {v}"
+        );
         assert_eq!(v["state"]["patched"]["ipV4"], json!(1), "{mode}: {v}");
         assert_eq!(v["state"]["mismatched"], json!({}), "{mode}: {v}");
         // The speed menu on the local host: an API key like a ChatGPT
         // sign-in.
         assert_eq!(v["access"][LOCAL], fast, "{mode}: {v}");
     }
-    // A remote host keeps the app's own answer.
+    // An unrecognized host ID keeps the app's own answer.
     let v = run_renderer(dir.path(), "apikey", r1215!("ipV4.js"));
     assert_eq!(v["access"][REMOTE], json!(null), "{v}");
     let v = run_renderer(dir.path(), "chatgpt", r1215!("ipV4.js"));
