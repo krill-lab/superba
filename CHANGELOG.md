@@ -5,7 +5,7 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.16] - 2026-12-24
 
 ### Added
 - The Sound app of a Krill relay in Codex, through the local router. It needs a relay that offers Sound, a Krill provider that uses a personal access token (Providers → Connection → Auth) and router mode. Codex sends its hosted apps server no credential outside chatgpt.com; the router adds the Krill provider's own key. A sound is asked for once: when the answer is lost, Codex is told to look at the list of generations instead of generating it again. With a relay without Sound nothing changes. Sound does not work over the domestic fast line (国内极速), so its requests use the CDN line of the same relay instead; model traffic stays on your line.
