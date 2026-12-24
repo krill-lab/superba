@@ -1575,11 +1575,20 @@ impl Switcher {
         let Some(resolved) = dest.resolved.as_mut() else {
             return;
         };
+        let has_limit_overrides = profile
+            .model_overrides
+            .values()
+            .any(|o| o.context_window.is_some() || o.auto_compact.is_some());
         if dest.routed {
             // Router entries already contain the profile defaults and L4.
             // Global config keys would otherwise override every model entry.
             resolved.model.context_window = None;
             resolved.model.auto_compact = None;
+            resolved.clear_global_model_limits = true;
+        } else if profile.model.context_window.is_some() || profile.model.auto_compact.is_some() {
+            // Clear stale unmanaged global counterparts (e.g. an old
+            // `model_auto_compact_token_limit` when only context window is set).
+            resolved.clear_global_model_limits = true;
         }
         resolved.model.speed = match too_old {
             Some((consumer, version)) if tier != superba_core::SpeedTier::Fast => {
@@ -1605,6 +1614,9 @@ impl Switcher {
                 if cp.folded_globals {
                     resolved.model.context_window = None;
                     resolved.model.auto_compact = None;
+                    resolved.clear_global_model_limits = true;
+                } else if has_limit_overrides {
+                    resolved.clear_global_model_limits = true;
                 }
                 draft.info(
                     text("switch.models.catalog_written")
@@ -1771,6 +1783,7 @@ impl Switcher {
                 RestoreTarget::Generation { generation } => {
                     let resolved = ResolvedProfile {
                         model_catalog: None,
+                        clear_global_model_limits: false,
                         profile_id: None,
                         site_id: None,
                         line_id: None,
@@ -2129,6 +2142,7 @@ impl Switcher {
             }
             ResolvedProfile {
                 model_catalog: None,
+                clear_global_model_limits: false,
                 profile_id: Some(profile.id.clone()),
                 site_id: Some(site.id.clone()),
                 line_id: None,
@@ -2451,6 +2465,7 @@ impl Switcher {
         Dest {
             resolved: Some(ResolvedProfile {
                 model_catalog: None,
+                clear_global_model_limits: false,
                 profile_id: profile_id
                     .clone()
                     .or_else(|| Some(ProfileId::new(PROFILE_OFFICIAL))),
@@ -2526,6 +2541,7 @@ impl Switcher {
         Dest {
             resolved: Some(ResolvedProfile {
                 model_catalog: None,
+                clear_global_model_limits: false,
                 profile_id: Some(ProfileId::new(PROFILE_ORIGINAL)),
                 site_id: None,
                 line_id: None,
