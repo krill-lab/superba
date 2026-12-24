@@ -79,6 +79,7 @@ fn krill_offers_its_line_for_all_three_protocols() {
     let declared = ProviderProtocols {
         chat: Some(u("https://chat.example/v1")),
         anthropic: None,
+        gemini: Some(u("https://gemini.example")),
     };
     let eps = provider_endpoints(&site, &profile(), &origin, &origin, Some(&declared));
     let chat = eps
@@ -87,6 +88,12 @@ fn krill_offers_its_line_for_all_three_protocols() {
         .unwrap();
     assert_eq!(chat.base_text(), "https://chat.example/v1");
     assert_eq!(chat.source, EndpointSource::Declared);
+    let gemini = eps
+        .iter()
+        .find(|e| e.protocol == HarnessProtocol::Gemini)
+        .unwrap();
+    assert_eq!(gemini.base_text(), "https://gemini.example");
+    assert_eq!(gemini.source, EndpointSource::Declared);
 }
 
 #[test]
@@ -108,6 +115,7 @@ fn compatible_sites_offer_their_responses_base_and_what_was_declared() {
     let declared = ProviderProtocols {
         chat: None,
         anthropic: Some(u("https://api.example.com/anthropic")),
+        gemini: Some(u("https://api.example.com/gemini")),
     };
     let eps = provider_endpoints(
         &site,
@@ -118,8 +126,18 @@ fn compatible_sites_offer_their_responses_base_and_what_was_declared() {
     );
     assert_eq!(
         eps.iter().map(|e| e.protocol).collect::<Vec<_>>(),
-        [HarnessProtocol::Responses, HarnessProtocol::Anthropic]
+        [
+            HarnessProtocol::Responses,
+            HarnessProtocol::Anthropic,
+            HarnessProtocol::Gemini,
+        ]
     );
+    let gemini = eps
+        .iter()
+        .find(|e| e.protocol == HarnessProtocol::Gemini)
+        .unwrap();
+    assert_eq!(gemini.base_text(), "https://api.example.com/gemini");
+    assert_eq!(gemini.source, EndpointSource::Declared);
 }
 
 #[test]
@@ -150,6 +168,7 @@ fn anthropic_uses_the_shared_preset_and_provider_override() {
         let declared = ProviderProtocols {
             chat: None,
             anthropic: Some(u("https://explicit.example.com/messages")),
+            gemini: None,
         };
         let eps = provider_endpoints(&site, &p, &origin, &origin, Some(&declared));
         let anthropic = eps
