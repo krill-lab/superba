@@ -1,15 +1,15 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.180.0-alpha.5",
+  "codex_version": "0.181.0-alpha.15",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.180.0-alpha.5",
-    "commit": "58db1030a834c38de5405f51aea4202bf8c7a221",
+    "tag": "rust-v0.181.0-alpha.15",
+    "commit": "62279012702d49d41e4328aea02c0404ed4af7a8",
     "prerelease": true,
     "files": {
-      "codex-rs/core/config.schema.json": "b55511f2400aa76354d1dcec1b493f6afb59b616",
+      "codex-rs/core/config.schema.json": "6398bd9b22ab1b1aed16230647aa8bc0d063a133",
       "codex-rs/features/src/legacy.rs": "3e6df58ed1852665c58c3173550d18dbe43f2d06",
-      "codex-rs/features/src/lib.rs": "3c4a1f44269391d2705bc3abf1f5468fb5435735"
+      "codex-rs/features/src/lib.rs": "2705b82abb2f2c131d0be87140925254584c814b"
     }
   },
   "config_keys": [
@@ -1183,6 +1183,13 @@
       "description": "Centralized feature flags (new). Prefer this over individual toggles."
     },
     {
+      "path": "features.additional_context_getter",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.agent_message_board",
       "kind": "boolean",
       "types": [
@@ -1282,6 +1289,13 @@
       ]
     },
     {
+      "path": "features.apps_resource_links",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.async_compaction",
       "kind": "bool_or_table",
       "types": [
@@ -1317,6 +1331,13 @@
     },
     {
       "path": "features.auth_elicitation",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.backend_first_thread_delete",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -1864,6 +1885,13 @@
       ]
     },
     {
+      "path": "features.direct_tool_namespace_updates",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.elevated_windows_sandbox",
       "kind": "boolean",
       "types": [
@@ -1927,6 +1955,13 @@
       ]
     },
     {
+      "path": "features.executor_plugin_reconciliation",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.experimental_use_unified_exec_tool",
       "kind": "boolean",
       "types": [
@@ -1963,6 +1998,13 @@
     },
     {
       "path": "features.file_backed_tool_audio",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.file_image_token_accounting",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -2694,6 +2736,20 @@
     },
     {
       "path": "features.image_generation_animation",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.image_generation_minimal_rewrite",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.image_generation_prompt_guidance",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -3582,6 +3638,13 @@
       ]
     },
     {
+      "path": "features.proactive_audio_history_trimming",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
       "path": "features.psp",
       "kind": "boolean",
       "types": [
@@ -4237,6 +4300,20 @@
     },
     {
       "path": "features.transcript_v2",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.truncate_mcp_arguments",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ]
+    },
+    {
+      "path": "features.truthful_environment_status",
       "kind": "boolean",
       "types": [
         "boolean"
@@ -6130,7 +6207,7 @@
       "types": [
         "object"
       ],
-      "description": "Gateway access token from OAuth or a credential export command.",
+      "description": "OAuth settings, a table of named OAuth sign-ins, or a credential export command. Named sign-ins send distinct headers for model discovery and inference. When usage_url is configured, name the gateway's own sign-in gateway_sso.",
       "definition": "GatewayOAuthConfig",
       "under_map": true,
       "discriminator": "<branch>"
@@ -6198,7 +6275,7 @@
       "discriminator": "kind",
       "variant_of": [
         "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6273,7 +6350,7 @@
       "under_map": true,
       "variant_of": [
         "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6290,7 +6367,7 @@
       "under_map": true,
       "variant_of": [
         "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6302,7 +6379,7 @@
       "under_map": true,
       "variant_of": [
         "model_providers.<name>.gateway_oauth:#0",
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6364,7 +6441,7 @@
       "definition": "CredentialExportConfig",
       "under_map": true,
       "variant_of": [
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6379,7 +6456,7 @@
       "description": "Arguments passed to the credential export command.",
       "under_map": true,
       "variant_of": [
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6391,7 +6468,7 @@
       "description": "Executable to invoke directly, without a shell.",
       "under_map": true,
       "variant_of": [
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
     },
     {
@@ -6407,8 +6484,196 @@
       "description": "Maximum time to wait for the credential export command to complete.",
       "under_map": true,
       "variant_of": [
-        "model_providers.<name>.gateway_oauth:#1"
+        "model_providers.<name>.gateway_oauth:#2"
       ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>",
+      "kind": "table",
+      "types": [
+        "object"
+      ],
+      "definition": "GatewayOAuthSettings",
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.authorization_url",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.client_id",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.credentials_store",
+      "kind": "enum",
+      "types": [
+        "string"
+      ],
+      "enum_values": [
+        {
+          "value": "keyring",
+          "description": "Encrypt credentials using a passphrase kept in the OS keyring."
+        },
+        {
+          "value": "file",
+          "description": "Store credentials in plaintext in `$CODEX_HOME/secrets/gateway_oauth.json`."
+        }
+      ],
+      "description": "Where Codex stores this gateway's OAuth credentials. Defaults to the keyring-backed store.",
+      "definition": "OAuthCredentialsStore",
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.delivery",
+      "kind": "union",
+      "types": [
+        "object"
+      ],
+      "default": {
+        "kind": "header",
+        "name": "Authorization",
+        "scheme": "Bearer"
+      },
+      "default_source": "schema",
+      "description": "Omit to send the gateway token via the Authorization header",
+      "definition": "GatewayOAuthDelivery",
+      "under_map": true,
+      "discriminator": "kind"
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.delivery.kind",
+      "kind": "enum",
+      "types": [
+        "string"
+      ],
+      "enum_values": [
+        {
+          "value": "header"
+        },
+        {
+          "value": "cookie"
+        }
+      ],
+      "default": "header",
+      "default_source": "parent",
+      "under_map": true,
+      "variant_of": [
+        "model_providers.<name>.gateway_oauth.<name>.delivery:kind=header",
+        "model_providers.<name>.gateway_oauth.<name>.delivery:kind=cookie"
+      ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.delivery.name",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "default": "Authorization",
+      "default_source": "parent",
+      "under_map": true,
+      "variant_of": [
+        "model_providers.<name>.gateway_oauth.<name>.delivery:kind=header",
+        "model_providers.<name>.gateway_oauth.<name>.delivery:kind=cookie"
+      ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.delivery.scheme",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "default": "Bearer",
+      "default_source": "schema",
+      "under_map": true,
+      "variant_of": [
+        "model_providers.<name>.gateway_oauth.<name>.delivery:kind=header"
+      ]
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.device_authorization_url",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "description": "Optional device endpoint used when the terminal cannot open a browser for gateway sign-in.",
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.openai_delivery",
+      "kind": "table",
+      "types": [
+        "object"
+      ],
+      "description": "Custom header for the model provider's selected credential when the gateway uses Authorization.",
+      "definition": "OpenAiDelivery",
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.openai_delivery.kind",
+      "kind": "enum",
+      "types": [
+        "string"
+      ],
+      "enum_values": [
+        {
+          "value": "header"
+        }
+      ],
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.openai_delivery.name",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.redirect_port",
+      "kind": "integer",
+      "types": [
+        "integer"
+      ],
+      "format": "uint16",
+      "minimum": 0.0,
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.resource",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.scopes",
+      "kind": "array",
+      "types": [
+        "array"
+      ],
+      "items": "string",
+      "default": [],
+      "default_source": "schema",
+      "under_map": true
+    },
+    {
+      "path": "model_providers.<name>.gateway_oauth.<name>.token_url",
+      "kind": "string",
+      "types": [
+        "string"
+      ],
+      "under_map": true
     },
     {
       "path": "model_providers.<name>.http_headers",
@@ -6512,7 +6777,7 @@
       ],
       "format": "uint64",
       "minimum": 0.0,
-      "description": "Idle timeout (in milliseconds) to wait for activity on a streaming response before treating the connection as lost.",
+      "description": "Maximum time (in milliseconds) to wait for activity on a streaming response. For Responses over HTTP, this also limits the total time per attempt to upload the request, wait for headers, and read any error body.",
       "under_map": true
     },
     {
@@ -8723,6 +8988,14 @@
       "default_source": "schema"
     },
     {
+      "path": "tools.history",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ],
+      "description": "Expose History tools and request history ingestion."
+    },
+    {
       "path": "tools.image_generation",
       "kind": "table",
       "types": [
@@ -8749,6 +9022,45 @@
       "default": "codex_home",
       "default_source": "schema",
       "definition": "ImageGenerationStorage"
+    },
+    {
+      "path": "tools.notes",
+      "kind": "table",
+      "types": [
+        "object"
+      ],
+      "definition": "NotesToolConfig"
+    },
+    {
+      "path": "tools.notes.enabled",
+      "kind": "boolean",
+      "types": [
+        "boolean"
+      ],
+      "description": "Expose Notes tools for reading and writing notes on demand."
+    },
+    {
+      "path": "tools.notes.recent",
+      "kind": "enum",
+      "types": [
+        "string"
+      ],
+      "enum_values": [
+        {
+          "value": "none",
+          "description": "Skip the recent notes lookup."
+        },
+        {
+          "value": "names",
+          "description": "List paths and metadata."
+        },
+        {
+          "value": "content",
+          "description": "Include bounded note text where supported, otherwise list paths and metadata."
+        }
+      ],
+      "description": "What to preload when opening a window, independent of tool access. If omitted, preload only when Notes tools are enabled.",
+      "definition": "RecentNotes"
     },
     {
       "path": "tools.update_plan",
@@ -9193,6 +9505,7 @@
           "yank": null
         },
         "global": {
+          "back": null,
           "change_host": null,
           "choose_cloud_environment": null,
           "clear_terminal": null,
@@ -9206,6 +9519,7 @@
           "focus_pane_right": null,
           "focus_sidebar_content": null,
           "focus_sidebar_tabs": null,
+          "forward": null,
           "hide_all_sidebars": null,
           "hide_pane": null,
           "leader": null,
@@ -9293,6 +9607,7 @@
           "substitute_line": null,
           "till_backward": null,
           "till_forward": null,
+          "toggle_case": null,
           "undo": null,
           "yank_line": null
         },
@@ -10045,6 +10360,7 @@
         "object"
       ],
       "schema_default": {
+        "back": null,
         "change_host": null,
         "choose_cloud_environment": null,
         "clear_terminal": null,
@@ -10058,6 +10374,7 @@
         "focus_pane_right": null,
         "focus_sidebar_content": null,
         "focus_sidebar_tabs": null,
+        "forward": null,
         "hide_all_sidebars": null,
         "hide_pane": null,
         "leader": null,
@@ -10082,6 +10399,16 @@
         "toggle_vim_mode": null
       },
       "definition": "TuiGlobalKeymap"
+    },
+    {
+      "path": "tui.keymap.global.back",
+      "kind": "union",
+      "types": [
+        "string",
+        "array"
+      ],
+      "description": "Return to the previous main view.",
+      "definition": "KeybindingsSpec"
     },
     {
       "path": "tui.keymap.global.change_host",
@@ -10211,6 +10538,16 @@
         "array"
       ],
       "description": "Open the sidebar tab chooser.",
+      "definition": "KeybindingsSpec"
+    },
+    {
+      "path": "tui.keymap.global.forward",
+      "kind": "union",
+      "types": [
+        "string",
+        "array"
+      ],
+      "description": "Revisit the next main view after going back.",
       "definition": "KeybindingsSpec"
     },
     {
@@ -10739,6 +11076,7 @@
         "substitute_line": null,
         "till_backward": null,
         "till_forward": null,
+        "toggle_case": null,
         "undo": null,
         "yank_line": null
       },
@@ -11112,6 +11450,16 @@
         "array"
       ],
       "description": "Stop before the next character on the current line (`t`).",
+      "definition": "KeybindingsSpec"
+    },
+    {
+      "path": "tui.keymap.vim_normal.toggle_case",
+      "kind": "union",
+      "types": [
+        "string",
+        "array"
+      ],
+      "description": "Toggle the case of the character under the cursor and move right (`~`).",
       "definition": "KeybindingsSpec"
     },
     {
@@ -12035,6 +12383,14 @@
   ],
   "features": [
     {
+      "key": "additional_context_getter",
+      "config_path": "features.additional_context_getter",
+      "variant": "AdditionalContextGetter",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Defer WorldState sections and additional context to a turn-scoped getter."
+    },
+    {
       "key": "agent_message_board",
       "config_path": "features.agent_message_board",
       "variant": "AgentMessageBoard",
@@ -12131,6 +12487,14 @@
       "rustdoc": "Removed compatibility flag for the legacy Apps MCP path override."
     },
     {
+      "key": "apps_resource_links",
+      "config_path": "features.apps_resource_links",
+      "variant": "AppsResourceLinks",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Route hosted resource links through the app account that returned them."
+    },
+    {
       "key": "artifact",
       "config_path": "features.artifact",
       "variant": "Artifact",
@@ -12162,6 +12526,14 @@
       "stage": "stable",
       "default_enabled": true,
       "rustdoc": "Prompt Codex Apps connector auth failures through MCP URL elicitations."
+    },
+    {
+      "key": "backend_first_thread_delete",
+      "config_path": "features.backend_first_thread_delete",
+      "variant": "BackendFirstThreadDelete",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Require a backend acknowledgment before deleting an eligible local thread."
     },
     {
       "key": "background_paginated_rollout_migration",
@@ -12596,6 +12968,14 @@
       "rustdoc": "Describe deferred tool namespaces in the model-visible world state."
     },
     {
+      "key": "direct_tool_namespace_updates",
+      "config_path": "features.direct_tool_namespace_updates",
+      "variant": "DirectToolNamespaceUpdates",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Withdraw and restore unchanged direct tool namespaces by name."
+    },
+    {
       "key": "elevated_windows_sandbox",
       "config_path": "features.elevated_windows_sandbox",
       "variant": "WindowsSandboxElevated",
@@ -12660,6 +13040,14 @@
       "rustdoc": "Acquire V2 executor inventories without publishing or activating their capabilities."
     },
     {
+      "key": "executor_plugin_reconciliation",
+      "config_path": "features.executor_plugin_reconciliation",
+      "variant": "ExecutorPluginReconciliation",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Ask supported remote executors to sync cloud plugins before DiscoveryV2."
+    },
+    {
       "key": "experimental_windows_sandbox",
       "config_path": "features.experimental_windows_sandbox",
       "variant": "WindowsSandbox",
@@ -12698,6 +13086,14 @@
       "stage": "under_development",
       "default_enabled": false,
       "rustdoc": "Allow this host's attachment store to prepare fresh tool audio before persistence."
+    },
+    {
+      "key": "file_image_token_accounting",
+      "config_path": "features.file_image_token_accounting",
+      "variant": "FileImageTokenAccounting",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Use prepared dimensions for original-detail file images pending server usage."
     },
     {
       "key": "gateway_setup_wizard",
@@ -12930,6 +13326,22 @@
       "stage": "under_development",
       "default_enabled": false,
       "rustdoc": "Allow the image-generation tool to request a backend-assembled GIF."
+    },
+    {
+      "key": "image_generation_minimal_rewrite",
+      "config_path": "features.image_generation_minimal_rewrite",
+      "variant": "ImageGenerationMinimalRewrite",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Select the minimal rewrite variant when deferred prompt guidance is enabled."
+    },
+    {
+      "key": "image_generation_prompt_guidance",
+      "config_path": "features.image_generation_prompt_guidance",
+      "variant": "ImageGenerationPromptGuidance",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Guide prompt writing in the deferred image generation tool description."
     },
     {
       "key": "image_resize_notice",
@@ -13402,6 +13814,14 @@
       "rustdoc": "Prevent idle system sleep while a turn is actively running."
     },
     {
+      "key": "proactive_audio_history_trimming",
+      "config_path": "features.proactive_audio_history_trimming",
+      "variant": "ProactiveAudioHistoryTrimming",
+      "stage": "stable",
+      "default_enabled": true,
+      "rustdoc": "Trim older audio proactively before sending a request."
+    },
+    {
       "key": "psp",
       "config_path": "features.psp",
       "variant": "Psp",
@@ -13865,6 +14285,22 @@
       "stage": "removed",
       "default_enabled": false,
       "rustdoc": "Removed no-op; use `tui.fullscreen_transcript` instead."
+    },
+    {
+      "key": "truncate_mcp_arguments",
+      "config_path": "features.truncate_mcp_arguments",
+      "variant": "TruncateMcpArguments",
+      "stage": "stable",
+      "default_enabled": true,
+      "rustdoc": "Save MCP arguments over 256 KiB as null in paginated thread history."
+    },
+    {
+      "key": "truthful_environment_status",
+      "config_path": "features.truthful_environment_status",
+      "variant": "TruthfulEnvironmentStatus",
+      "stage": "under_development",
+      "default_enabled": false,
+      "rustdoc": "Report live environment readiness when tools use it, keeping the prompt stable."
     },
     {
       "key": "tui_app_server",

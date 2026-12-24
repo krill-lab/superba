@@ -398,7 +398,7 @@ en = "Nested tools section for feature toggles"
 en_source = "openai/codex rust-v0.155.0: codex-rs/core/config.schema.json"
 en_hash = "59ee1c2298648b51"
 zh_name = "工具设置"
-zh = "内置工具的细项设置：联网搜索参数（`tools.web_search`）、向用户提问工具 `request_user_input` 和计划工具 `update_plan` 的开关，以及 0.180.0-alpha.5 起图像生成工具的保存位置（`tools.image_generation`）。"
+zh = "内置工具的细项设置：联网搜索参数（`tools.web_search`）、向用户提问工具 `request_user_input` 和计划工具 `update_plan` 的开关，以及 0.180.0-alpha.5.1 起图像生成工具的保存位置（`tools.image_generation`），0.181.0-alpha.15 起历史工具（`tools.history`）和笔记工具（`tools.notes`）的开关。"
 zh_basis = "59ee1c2298648b51"
 
 ["config:tools.client_search_provider"]
@@ -423,11 +423,19 @@ zh_name = "启用提问工具"
 zh = "是否向模型提供 `request_user_input` 提问工具，默认 `true`。设为 `false` 后模型无法在轮次中途向用户提问。"
 zh_basis = ""
 
+["config:tools.history"]
+en = "Expose History tools and request history ingestion."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "6d3a55ae4410a7e5"
+zh_name = "历史工具"
+zh = "依据源码推断，是否向模型提供历史工具（列出、读取和搜索压缩前的上下文窗口），并请求后端收录会话历史。仅在使用 OpenAI 供应商并以 ChatGPT 登录时可用；不设置时跟随 `features.token_budget.use_history_notes_extension`。"
+zh_basis = "6d3a55ae4410a7e5"
+
 ["config:tools.image_generation"]
 en = ""
 en_hash = ""
 zh_name = "图像生成工具设置"
-zh = "依据源码推断，内置图像生成工具的设置，目前只有 `storage`（生成的图片保存在哪里）。0.180.0-alpha.5 新增。"
+zh = "依据源码推断，内置图像生成工具的设置，目前只有 `storage`（生成的图片保存在哪里）。0.180.0-alpha.5.1 新增。"
 zh_basis = ""
 
 ["config:tools.image_generation.storage"]
@@ -439,7 +447,7 @@ zh_basis = ""
 
 ["config:tools.image_generation.storage=codex_home"]
 en = "Save on the app server under CODEX_HOME."
-en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.180.0-alpha.5.1: codex-rs/core/config.schema.json"
 en_hash = "9026610a0759f6e1"
 zh_name = "保存到 CODEX_HOME"
 zh = "保存到 app-server 所在机器的 `CODEX_HOME/generated_images/<会话 ID>/` 下（默认）。"
@@ -447,11 +455,58 @@ zh_basis = "9026610a0759f6e1"
 
 ["config:tools.image_generation.storage=workspace"]
 en = "Save in the default executor's working directory using its filesystem permissions."
-en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.180.0-alpha.5.1: codex-rs/core/config.schema.json"
 en_hash = "575253ca921f6191"
 zh_name = "保存到工作目录"
 zh = "经默认执行环境的文件系统、按其文件权限保存到该环境工作目录的 `generated_images/` 下。"
 zh_basis = "575253ca921f6191"
+
+["config:tools.notes"]
+en = ""
+en_hash = ""
+zh_name = "笔记工具设置"
+zh = "依据源码推断，笔记工具的设置：`enabled` 决定是否向模型提供读写笔记的工具，`recent` 决定打开新的上下文窗口时预先载入哪些笔记。仅在使用 OpenAI 供应商并以 ChatGPT 登录时可用。"
+zh_basis = ""
+
+["config:tools.notes.enabled"]
+en = "Expose Notes tools for reading and writing notes on demand."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "3a9528401e7a92c8"
+zh_name = "启用笔记工具"
+zh = "是否向模型提供笔记工具，用于按需列出、读取、搜索、追加和写入笔记文件。不设置时跟随 `features.token_budget.use_history_notes_extension`。"
+zh_basis = "3a9528401e7a92c8"
+
+["config:tools.notes.recent"]
+en = "What to preload when opening a window, independent of tool access. If omitted, preload only when Notes tools are enabled."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "2d7a07c2cb745913"
+zh_name = "预载近期笔记"
+zh = "打开新的上下文窗口时预先载入哪些近期笔记，与是否提供笔记工具无关：`none` 不载入，`names` 只列路径和元数据，`content` 附带有限长度的正文。不设置时，启用了笔记工具则按 `content`，否则不载入。"
+zh_basis = "2d7a07c2cb745913"
+
+["config:tools.notes.recent=content"]
+en = "Include bounded note text where supported, otherwise list paths and metadata."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "da30e445ab17b9e1"
+zh_name = "附带笔记正文"
+zh = "在支持时附带有限长度的笔记正文，否则只列出路径和元数据。启用笔记工具且未设置 `recent` 时采用此方式。"
+zh_basis = "da30e445ab17b9e1"
+
+["config:tools.notes.recent=names"]
+en = "List paths and metadata."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "3bf7359b28791169"
+zh_name = "只列笔记名称"
+zh = "只列出近期笔记的路径和元数据，不附带正文。"
+zh_basis = "3bf7359b28791169"
+
+["config:tools.notes.recent=none"]
+en = "Skip the recent notes lookup."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "2425d11752c08a1c"
+zh_name = "不预载笔记"
+zh = "打开新的上下文窗口时不查询近期笔记。"
+zh_basis = "2425d11752c08a1c"
 
 ["config:tools.update_plan"]
 en = ""

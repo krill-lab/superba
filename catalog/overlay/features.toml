@@ -14,6 +14,13 @@
 
 format = 1
 
+["feature:additional_context_getter"]
+en = ""
+en_hash = ""
+zh_name = "按需读取附加上下文"
+zh = "依据源码推断，把客户端附带的附加上下文和部分世界状态内容改为按需读取：模型平时只看到这些内容的索引，需要时调用 `get_additional_context` 工具取回正文。模型目录指定必须直接注入的键不受影响。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:agent_message_board"]
 en = ""
 en_hash = ""
@@ -32,7 +39,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "分析页套餐历史"
-zh = "在终端界面（TUI）的 `/analytics` 页面中预览 ChatGPT 个人账号的 5 小时额度与每周额度使用历史。0.179.0 及更早为实验性功能，默认关闭，只影响 TUI 中的显示；0.180.0-alpha.5 起已移除该开关，套餐历史始终显示，设置后被忽略，也不再出现在 `/experimental` 菜单中。"
+zh = "在终端界面（TUI）的 `/analytics` 页面中预览 ChatGPT 个人账号的 5 小时额度与每周额度使用历史。0.179.0 及更早为实验性功能，默认关闭，只影响 TUI 中的显示；0.180.0-alpha.5.1 起已移除该开关，套餐历史始终显示，设置后被忽略，也不再出现在 `/experimental` 菜单中。"
 zh_basis = ""
 
 ["feature:api_key_cyber_access_programs"]
@@ -98,6 +105,13 @@ zh_name = "Apps MCP 路径覆盖"
 zh = "已移除。曾用于让内置的 Apps MCP 服务器改用新的访问路径；该过渡开关已删除，设置后被忽略。"
 zh_basis = ""
 
+["feature:apps_resource_links"]
+en = ""
+en_hash = ""
+zh_name = "应用资源链接归属"
+zh = "依据源码推断，为托管应用连接器（Codex Apps）的工具所返回的资源链接标注来源调用（`origin_call_id`），模型之后读取该链接时沿用当时返回它的应用账户；链接缺失或过期时报错，不会换用其他账户。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:artifact"]
 en = ""
 en_hash = ""
@@ -124,6 +138,13 @@ en = ""
 en_hash = ""
 zh_name = "连接器授权提示"
 zh = "Codex Apps 应用连接器因未授权或授权失效而调用失败时，通过 MCP URL elicitation 向用户弹出授权或安装链接，而不是把错误直接交给模型；同时向 MCP 服务器声明客户端支持表单和 URL 两种 elicitation。审批策略为 `never` 时不会弹出。默认开启。"
+zh_basis = ""
+
+["feature:backend_first_thread_delete"]
+en = ""
+en_hash = ""
+zh_name = "先经后端确认再删除"
+zh = "依据源码推断，经 app-server 删除本地会话前，先把删除请求登记到 ChatGPT 后端，收到确认后才删除本地数据；5 秒内未完成或登记失败时报错，会话保留。只涉及由当前登录账户创建的会话，未使用 ChatGPT 登录时跳过这一步。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:background_paginated_rollout_migration"]
@@ -179,7 +200,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "多 ChatGPT 账户切换"
-zh = "依据源码推断，允许 app-server 在本机凭据中保存多个 ChatGPT 登录：可经浏览器登录添加账户、列出已保存的账户并在它们之间切换，所在工作区不允许切换账户（如政府工作区或管理员关闭了该选项）时拒绝。只在使用 ChatGPT 登录且凭据不是仅存于内存（`ephemeral`）时生效，app-server 的客户端（如桌面 app）可在运行中开关；截至 0.180.0-alpha.5，账户列表仍向客户端报告不支持跨账户切换。开发中，默认关闭。"
+zh = "依据源码推断，允许 app-server 在本机凭据中保存多个 ChatGPT 登录：可经浏览器登录添加账户、列出已保存的账户并在它们之间切换，所在工作区不允许切换账户（如政府工作区或管理员关闭了该选项）时拒绝。只在使用 ChatGPT 登录且凭据不是仅存于内存（`ephemeral`）时生效，app-server 的客户端（如桌面 app）可在运行中开关；截至 0.181.0-alpha.15，账户列表仍向客户端报告不支持跨账户切换。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:chronicle"]
@@ -504,6 +525,13 @@ zh_name = "延迟工具状态目录"
 zh = "依据源码推断，在模型可见的上下文状态中列出延迟加载的工具命名空间，同时从工具搜索的说明中省略这些来源。稳定，默认开启。"
 zh_basis = ""
 
+["feature:direct_tool_namespace_updates"]
+en = ""
+en_hash = ""
+zh_name = "工具命名空间增量更新"
+zh = "依据源码推断，配合增量工具定义使用：直接提供给模型的工具命名空间被撤下或恢复、而定义没有变化时，只按名称告知模型，不再重复发送整份定义。模型目录自带相应提示文字（`removed_namespaces_header`）时本开关不起作用。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:elevated_windows_sandbox"]
 en = ""
 en_hash = ""
@@ -560,6 +588,13 @@ zh_name = "执行器能力发现 v2"
 zh = "通过 V2 发现协议获取并缓存所选执行环境（执行器）的能力清单，但不发布、也不启用其中的能力；开启后每个轮次开始时，MCP 相关组件会按新清单重新计算。开发中，默认关闭。"
 zh_basis = ""
 
+["feature:executor_plugin_reconciliation"]
+en = ""
+en_hash = ""
+zh_name = "执行器插件同步"
+zh = "依据源码推断，执行 V2 能力发现前，先让支持此功能的远程执行环境（执行器）同步云端插件：环境预热时等待同步完成，会话中在后台进行。需同时启用 `plugins`，不支持的执行环境不受影响。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:experimental_windows_sandbox"]
 en = ""
 en_hash = ""
@@ -593,6 +628,13 @@ en = ""
 en_hash = ""
 zh_name = "工具音频文件化存储"
 zh = "依据源码推断，工具结果中新产生的内联音频先按历史的 token 预算校验、计量和截断，再交给宿主的附件存储上传，历史中改为保存文件引用而不是 base64 数据；上传后端出错时退回内联音频，被存储拒绝的片段换成说明文字。关闭时仍按原方式内联处理音频；开发中，默认关闭。"
+zh_basis = ""
+
+["feature:file_image_token_accounting"]
+en = ""
+en_hash = ""
+zh_name = "文件图片用量估算"
+zh = "依据源码推断，判断是否需要自动压缩时，对服务器尚未返回用量的文件形式图片（保留原始细节），按处理后的实际尺寸估算 token；关闭时不使用这些尺寸。只影响本地估算，不改变发送的图片。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:gateway_setup_wizard"]
@@ -805,6 +847,20 @@ zh_name = "图片生成动画"
 zh = "依据源码推断，在图片生成工具中开放 `gif` 参数和动画说明，将 GIF 输出请求交给后端处理；关闭时隐藏该参数并拒绝包含它的调用。开发中，默认关闭，仍需图片生成工具本身可用。"
 zh_basis = ""
 
+["feature:image_generation_minimal_rewrite"]
+en = ""
+en_hash = ""
+zh_name = "生图提示词少改写"
+zh = "依据源码推断，与 `image_generation_prompt_guidance` 同时开启时，改用“尽量少改写”的写法说明：要求模型以用户原话为主，只补充必要的上下文，不自行规定构图、字体、颜色等细节。单独开启没有效果。开发中，默认关闭。"
+zh_basis = ""
+
+["feature:image_generation_prompt_guidance"]
+en = ""
+en_hash = ""
+zh_name = "生图提示词写法说明"
+zh = "依据源码推断，在按需加载的图像生成工具说明中加入提示词写法：保留用户原话、补足必要的上下文，并避免编造用户没有提供的真实信息。图像生成工具直接提供（未按需加载）时不起作用。开发中，默认关闭。"
+zh_basis = ""
+
 ["feature:image_resize_notice"]
 en = ""
 en_hash = ""
@@ -858,7 +914,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "执行工具增量目录"
-zh = "依据源码推断，在仅代码模式（CodeModeOnly）下把 `exec` 工具内嵌的工具定义也纳入增量工具目录，变化时只发送差异，不再每次重复整份定义；需模型使用 Responses Lite 格式并启用 `incremental_tools`。0.167 各版本仅登记开关、不起作用；0.180.0-alpha.5 起为稳定功能并默认开启，此前为开发中、默认关闭。"
+zh = "依据源码推断，在仅代码模式（CodeModeOnly）下把 `exec` 工具内嵌的工具定义也纳入增量工具目录，变化时只发送差异，不再每次重复整份定义；需模型使用 Responses Lite 格式并启用 `incremental_tools`。0.167 各版本仅登记开关、不起作用；0.180.0-alpha.5.1 起为稳定功能并默认开启，此前为开发中、默认关闭。"
 zh_basis = ""
 
 ["feature:incremental_tools"]
@@ -879,7 +935,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "Google Cloud 增量工具定义"
-zh = "依据源码推断，对不使用 Responses Lite 格式的模型，在内置 Google Cloud 供应商（`gcp`）上像 `incremental_tools` 一样跟踪工具定义，新的上下文窗口只发送工具变化的增量更新。稳定，默认开启；设为 `false` 可让 `gcp` 每次发送完整的工具定义，其他供应商不受影响。0.168.0 中没有此开关；0.180.0-alpha.5 起已移除该开关，`gcp` 改由 `incremental_tools` 控制，设置后只记录一条“未知功能”警告并被忽略。"
+zh = "依据源码推断，对不使用 Responses Lite 格式的模型，在内置 Google Cloud 供应商（`gcp`）上像 `incremental_tools` 一样跟踪工具定义，新的上下文窗口只发送工具变化的增量更新。稳定，默认开启；设为 `false` 可让 `gcp` 每次发送完整的工具定义，其他供应商不受影响。0.168.0 中没有此开关；0.180.0-alpha.5.1 起已移除该开关，`gcp` 改由 `incremental_tools` 控制，设置后只记录一条“未知功能”警告并被忽略。"
 zh_basis = ""
 
 ["feature:instant_interrupt"]
@@ -1217,6 +1273,13 @@ zh_name = "运行时防止休眠"
 zh = "Codex 正在执行轮次时阻止电脑进入空闲休眠，轮次结束后恢复。实验性功能，默认关闭；由终端界面（TUI）实现。"
 zh_basis = "f8e5c9637945aeb9"
 
+["feature:proactive_audio_history_trimming"]
+en = ""
+en_hash = ""
+zh_name = "提前裁剪历史音频"
+zh = "依据源码推断，发送请求前先估算历史音频解码后的总大小，超过 64 MiB 时从较早的录音开始移除，优先保留本轮新增的音频，避免请求因音频过多被拒绝。只对 OpenAI 供应商上支持音频输入的模型生效。稳定，默认开启；关闭后只在服务器报告超限时再裁剪重试。"
+zh_basis = ""
+
 ["feature:psp"]
 en = ""
 en_hash = ""
@@ -1517,7 +1580,7 @@ zh_basis = ""
 en = ""
 en_hash = ""
 zh_name = "Statsig 功能门控"
-zh = "依据源码推断，为当前进程启用 Statsig：使用构建时内置的客户端密钥，按 ChatGPT 账户或安装 ID 从 ChatGPT 后端获取功能门控（gate）和动态配置的判定结果，只在开启使用统计时上报曝光记录；未内置密钥的构建中不起作用。0.174.0 至 0.177.4 中尚未见读取这些判定结果的功能代码；0.178.0-alpha.5 起 Linux 沙箱按门控 `codex_linux_pin_sandbox_helpers` 决定是否经 `/proc/self/exe` 固定启动沙箱辅助程序，截至 0.180.0-alpha.5 这仍是唯一读取的门控。0.180.0-alpha.5 起为稳定功能，官方发布的构建（发布流程内置密钥）默认开启；此前为开发中，默认关闭。"
+zh = "依据源码推断，为当前进程启用 Statsig：使用构建时内置的客户端密钥，按 ChatGPT 账户或安装 ID 从 ChatGPT 后端获取功能门控（gate）和动态配置的判定结果，只在开启使用统计时上报曝光记录；未内置密钥的构建中不起作用。0.174.0 至 0.177.4 中尚未见读取这些判定结果的功能代码；0.178.0-alpha.5 起 Linux 沙箱按门控 `codex_linux_pin_sandbox_helpers` 决定是否经 `/proc/self/exe` 固定启动沙箱辅助程序，截至 0.180.0 这仍是唯一读取的门控；0.181.0-alpha.15 起还有终端界面的用量提示与语音、网络安全拒答后的自动回退等门控。0.180.0-alpha.5.1 起为稳定功能，官方发布的构建（发布流程内置密钥）默认开启；此前为开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:steer"]
@@ -1616,6 +1679,20 @@ en = ""
 en_hash = ""
 zh_name = "全屏对话记录（旧）"
 zh = "已移除。曾用于开启全屏对话记录，设置后无效果并会给出提示；请改用 `[tui].fullscreen_transcript`。"
+zh_basis = ""
+
+["feature:truncate_mcp_arguments"]
+en = ""
+en_hash = ""
+zh_name = "截断过大的 MCP 参数"
+zh = "依据源码推断，在分页会话记录中保存 MCP 工具调用时，参数超过 256 KiB 就存为 `null`，避免会话记录文件过大；实际发给 MCP 服务器的参数不受影响。稳定，默认开启；设为 `false` 会保存完整参数。"
+zh_basis = ""
+
+["feature:truthful_environment_status"]
+en = ""
+en_hash = ""
+zh_name = "执行环境实时状态"
+zh = "依据源码推断，不再把执行环境的就绪状态写进提示词，而是在工具用到该环境时报告当时的真实状态（启动中、不可用等），使提示词保持稳定。开发中，默认关闭。"
 zh_basis = ""
 
 ["feature:tui_app_server"]

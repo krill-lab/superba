@@ -983,6 +983,14 @@ zh_name = "全局快捷键"
 zh = "在任何界面都可用的快捷键；具体上下文（如 `composer`）没有覆盖同名动作时使用这里的绑定。每项可设为单个按键、按键列表，或用空列表解除绑定。"
 zh_basis = ""
 
+["config:tui.keymap.global.back"]
+en = "Return to the previous main view."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "ab6a2c04d6b9b4bd"
+zh_name = "返回上一视图键"
+zh = "返回之前查看的主视图（会话或页面）。默认 `alt-shift-left` 和 `alt-h`。"
+zh_basis = "ab6a2c04d6b9b4bd"
+
 ["config:tui.keymap.global.change_host"]
 en = "Change where a new conversation runs."
 en_source = "openai/codex rust-v0.167.0-alpha.4.1: codex-rs/core/config.schema.json"
@@ -1086,6 +1094,14 @@ en_hash = "7ee60ad500ff87da"
 zh_name = "侧边标签选择键"
 zh = "依据源码推断，自定义在终端工作区中打开侧边会话标签选择器的快捷键，用于在侧边会话间挑选要显示的一个。只有侧边标签选择器可用时才响应；未自定义时默认先按前导键（默认 `Ctrl+X`）再按 `t`。"
 zh_basis = "7ee60ad500ff87da"
+
+["config:tui.keymap.global.forward"]
+en = "Revisit the next main view after going back."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "90fb57a7f83c378a"
+zh_name = "前进到下一视图键"
+zh = "返回上一视图后，再次前进到之后的主视图。默认 `alt-shift-right` 和 `alt-l`。"
+zh_basis = "90fb57a7f83c378a"
 
 ["config:tui.keymap.global.hide_all_sidebars"]
 en = "Hide Command Center and the sidebar with a key chord (default `leader o`)."
@@ -1755,6 +1771,14 @@ en_hash = "73f2ede370e69139"
 zh_name = "向右移到字符前"
 zh = "在当前行向右查找下一个输入的字符，停在它的前一位（Vim 的 `t`）。默认 `t`。"
 zh_basis = "73f2ede370e69139"
+
+["config:tui.keymap.vim_normal.toggle_case"]
+en = "Toggle the case of the character under the cursor and move right (`~`)."
+en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_hash = "0ee6596da7ee8d74"
+zh_name = "切换字符大小写"
+zh = "切换光标下字符的大小写并右移一位（Vim 的 `~`）。默认 `~`。"
+zh_basis = "0ee6596da7ee8d74"
 
 ["config:tui.keymap.vim_normal.undo"]
 en = "Undo the last complete edit (`u`)."

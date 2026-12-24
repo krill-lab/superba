@@ -11,7 +11,11 @@ number; the minor number changes only for breaking changes.
 - The Sound app of a Krill relay in Codex, through the local router. It needs a relay that offers Sound, a Krill provider that uses a personal access token (Providers → Connection → Auth) and router mode. Codex sends its hosted apps server no credential outside chatgpt.com; the router adds the Krill provider's own key. A sound is asked for once: when the answer is lost, Codex is told to look at the list of generations instead of generating it again. With a relay without Sound nothing changes. Sound does not work over the domestic fast line (国内极速), so its requests use the CDN line of the same relay instead; model traffic stays on your line.
 
 ### Changed
+- Codex settings catalog up to Codex 0.180.0 and the 0.181.0-alpha.15 prerelease, and the Codex bundled in ChatGPT 26.1218 (0.180.0-alpha.5.1) is in it (catalog serial 52, feeds serial 27). New are the history and notes tools (`tools.history`, `tools.notes`), several named sign-ins for a provider's gateway (`model_providers.<name>.gateway_oauth.<name>`), three TUI keys (back, forward, toggle case) and eleven feature flags, all with Chinese names and explanations.
 - A provider that uses a personal access token keeps it through the local router. Until now router mode used an API key for it. ChatGPT then signs in to the router, over TLS with a certificate only Codex trusts (`CODEX_CA_CERTIFICATE`; your own certificates in that variable are kept, and the variable is restored when you leave this mode). Such a provider restarts ChatGPT once at its next switch. WSL and remote hosts still use the API key.
+
+### Known issues
+- In a ChatGPT chat a generated sound is a download link: the app shows its audio player only for files on this computer. The step reads "Generate audio" without the Sound name or icon; Settings → Plugins shows both. Checked on Linux only.
 
 ## [0.1.2-alpha.15] - 2026-12-19
 

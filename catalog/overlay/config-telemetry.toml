@@ -414,10 +414,10 @@ zh_basis = "366a344b1c067f22"
 
 ["config:otel.resource_attributes"]
 en = "Resource attributes for explicitly configured OTLP logs, traces, and metrics. Codex-owned attributes take precedence. Not sent to built-in analytics."
-en_source = "openai/codex rust-v0.180.0-alpha.5: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.180.0-alpha.5.1: codex-rs/core/config.schema.json"
 en_hash = "47100eec5f1f60ab"
 zh_name = "OTel 资源属性"
-zh = '依据源码推断，为显式配置的 OTLP 导出器（`exporter`、`trace_exporter` 或 `metrics_exporter` 设为 `otlp-http` 或 `otlp-grpc`）导出的日志、追踪和指标添加资源（resource）属性，例如 `{ team = "infra" }`。Codex 自己的属性优先：`service.name`、`service.version`、`env`、`host.name` 和其他同名内置属性不会被覆盖；这些属性不发送给内置的使用统计。键不能为空，无效的项会在启动时给出警告并被忽略。0.180.0-alpha.5 新增。'
+zh = '依据源码推断，为显式配置的 OTLP 导出器（`exporter`、`trace_exporter` 或 `metrics_exporter` 设为 `otlp-http` 或 `otlp-grpc`）导出的日志、追踪和指标添加资源（resource）属性，例如 `{ team = "infra" }`。Codex 自己的属性优先：`service.name`、`service.version`、`env`、`host.name` 和其他同名内置属性不会被覆盖；这些属性不发送给内置的使用统计。键不能为空，无效的项会在启动时给出警告并被忽略。0.180.0-alpha.5.1 新增。'
 zh_basis = "47100eec5f1f60ab"
 
 ["config:otel.resource_attributes.<name>"]
