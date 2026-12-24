@@ -1066,15 +1066,26 @@ impl Switcher {
                 extras.env = snapshots(&r);
                 extras.legacy_env_lines = r.legacy_lines;
             }
-            // The router no longer serves Codex over TLS (user bug 139): the
-            // CA bundle Superba persisted for it before goes.
-            let managed = d
-                .env
-                .inspect(superba_router::tls::CERT_ENV)
-                .await
-                .ok()
-                .is_some_and(|r| r.superba_value.is_some());
-            let certificate_op = managed.then_some(EnvOp::Clear);
+            // With a personal access token the router serves Codex over TLS
+            // too; any other destination needs no CA bundle of ours.
+            let certificate_op = if dest.routed && dest.auth == Some(AuthMode::Pat) {
+                let path =
+                    superba_router::RouterPaths::new(&d.ctx.data_dir).client_certificate_pem();
+                Some(EnvOp::Set {
+                    value: path.to_string_lossy().into_owned(),
+                    // The user's own CA roots are merged into the bundle before
+                    // this edit, and Clear restores their lines.
+                    take_over_foreign: true,
+                })
+            } else {
+                let managed = d
+                    .env
+                    .inspect(superba_router::tls::CERT_ENV)
+                    .await
+                    .ok()
+                    .is_some_and(|r| r.superba_value.is_some());
+                managed.then_some(EnvOp::Clear)
+            };
             if let Some(op) = certificate_op {
                 match d.env.plan(superba_router::tls::CERT_ENV, op).await {
                     Ok(p) if !p.is_noop() => certificate_env = Some(p),
@@ -1973,10 +1984,19 @@ impl Switcher {
 
         // Direct mode for the local home, and for remote hosts in router mode.
         let need_direct = !router_on || !request.targets.remotes.is_empty();
+        let mut router_pat = false;
         let wanted = match auth_override.unwrap_or(profile.auth_mode) {
             AuthMode::Pat if !router_on && request.targets.local => AuthMode::Pat,
             AuthMode::Pat => {
-                draft.info(text("switch.warn.pat_api_key_elsewhere"));
+                // Through the router: Codex on this computer signs in to the
+                // router. In WSL ("Run Codex in WSL") it could not trust the
+                // router's certificate.
+                router_pat = router_on
+                    && request.targets.local
+                    && self.legacy_wsl(&d.ctx.codex_home()).await.is_none();
+                if !router_pat {
+                    draft.info(text("switch.warn.pat_api_key_elsewhere"));
+                }
                 AuthMode::ApiKey
             }
             _ => AuthMode::ApiKey,
@@ -2152,8 +2172,15 @@ impl Switcher {
                 r.line_id = dest.line.as_ref().map(|l| l.id.clone());
                 dest.remote_resolved = Some(r);
             }
-            self.route_through_router(profile, &site, &router_settings, &mut dest, draft)
-                .await;
+            self.route_through_router(
+                profile,
+                &site,
+                router_pat,
+                &router_settings,
+                &mut dest,
+                draft,
+            )
+            .await;
             if !request.targets.local {
                 // Only the distributions are written: the router's members stay.
                 dest.router_update = None;
@@ -2234,12 +2261,14 @@ impl Switcher {
         }
     }
 
-    /// Point the local destination at the router: its endpoint and local API
-    /// key, and the router's member order with `profile` first.
+    /// Point the local destination at the router: its endpoint and local token
+    /// (an API key, or with `pat` a personal access token), and the router's
+    /// member order with `profile` first.
     async fn route_through_router(
         &self,
         profile: &Profile,
         site: &Site,
+        pat: bool,
         router: &superba_core::RouterSettings,
         dest: &mut Dest,
         draft: &mut Draft,
@@ -2322,13 +2351,31 @@ impl Switcher {
                     .arg("port", endpoint.port),
             ),
         }
-        match ResolvedEndpoints::for_base_url(&endpoint.base_url) {
+        let pat = pat && official.is_none();
+        let endpoints = if pat {
+            let chatgpt = superba_router::token::backend_url(
+                endpoint.token.expose().as_bytes(),
+                &endpoint.base_url,
+            );
+            ResolvedEndpoints::for_pat_router(&endpoint.base_url, &chatgpt)
+        } else {
+            ResolvedEndpoints::for_base_url(&endpoint.base_url)
+        };
+        match endpoints {
             Ok(e) => {
                 // Mixed login: auth.json keeps the official login and
                 // chatgpt_base_url stays chatgpt.com; only model traffic is
                 // routed. Otherwise Codex sends the router's local key as an
                 // API key over HTTP loopback. Neither needs an auth address.
-                if official.is_some() {
+                // With a personal access token Codex asks the router who it
+                // is, and gets the hosted apps (Sound) from it.
+                if let (true, Some(origin)) = (pat, &e.authapi_origin) {
+                    dest.auth = Some(AuthMode::Pat);
+                    dest.env_op = Some(EnvOp::Set {
+                        value: origin.to_string(),
+                        take_over_foreign: false,
+                    });
+                } else if official.is_some() {
                     dest.auth = Some(AuthMode::MixedOfficial);
                     dest.env_op = Some(EnvOp::Clear);
                 } else if self.authapi_persisted().await {
@@ -2888,6 +2935,23 @@ impl Switcher {
         };
         if self.matches_router_endpoint(base.as_str()) {
             dest.routed = true;
+            // A generation from router mode with a personal access token.
+            if auth == AuthMode::Pat
+                && let Some(chatgpt) = rendered_state
+                    .chatgpt_base_url
+                    .as_deref()
+                    .and_then(|s| url::Url::parse(s).ok())
+                && let Ok(e) = ResolvedEndpoints::for_pat_router(&base, &chatgpt)
+            {
+                if let Some(origin) = &e.authapi_origin {
+                    dest.env_op = Some(EnvOp::Set {
+                        value: origin.to_string(),
+                        take_over_foreign: false,
+                    });
+                }
+                dest.endpoints = Some(e);
+                return Ok(());
+            }
         }
         // Only a configured site that owns the restored API origin may receive
         // this key.

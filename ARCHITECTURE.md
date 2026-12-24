@@ -163,9 +163,14 @@ profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
   personal access token instead (`AuthMode::Pat`, serialized
   `"personal_access_token"`; again from 0.1.2-alpha.7: desktop app 26.1106 never
   confirmed an account for one, user bug 139, and 26.1123 does). PAT applies to
-  direct switches of this computer only: router mode, WSL distributions and
-  remote hosts get the key as an API key (`remote_resolution`, a plan info
-  line). `key_auth_for(site, caps, wanted)` (`superba-core`) says whether the
+  this computer only: WSL distributions (also "Run Codex in WSL") and remote
+  hosts get the key as an API key (`remote_resolution`, a plan info line).
+  Through the router Codex holds the router token as its PAT
+  (`ResolvedEndpoints::for_pat_router`): model traffic stays on HTTP loopback,
+  `chatgpt_base_url` is `https://127.0.0.1:<port>/<backend token>/backend-api/`
+  on the same listener, and `CODEX_CA_CERTIFICATE` names a bundle of the
+  router's certificate and the user's own roots (cleared, and the user's value
+  restored, by any other switch). `key_auth_for(site, caps, wanted)` (`superba-core`) says whether the
   site and the probed line take the key in that mode (`AuthReason::
   LineUnavailable` / `NoKeyMode` / `NoPat`: only Krill-kind sites take a
   token); `key_auth` is the API-key case. Before a PAT switch the planner checks
@@ -176,6 +181,14 @@ profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
   migration (`superba-switch::pat_migration`, remove with
   `Settings::pat_migration`) leaves a token alone when the applied generation
   or the profile asks for one.
+- Hosted apps (Sound) through the router (`superba-router::hosted_apps`): Codex
+  sends `<chatgpt_base_url>/ps/mcp` no credential outside chatgpt.com, so the
+  backend token in the address (an HMAC of the router token) shows whose request
+  it is. With it the MCP server, `ps/apps/batch` and the plugin entries go to
+  the first Krill member with its key, never to another member or a custom site.
+  `tools/call` is sent once (another line only when it was not delivered); a
+  relay without Sound leaves the local empty answers. `server/discover` must be
+  answered -32601, or Codex never sends `initialize`.
 - PAT restarts (`rules::decide_local`): API key <-> PAT is a full restart
   (`FullRestartReason::AuthModeChanged`: the app signs in to the token's account,
   confirms it and replaces its window); a PAT destination whose auth address the
@@ -229,6 +242,7 @@ profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
 |---|---|---|---|
 | Krill API key | `model_provider="openai"`, `openai_base_url` (`/backend-api/codex` or `/codex/v1` per `LineCaps`), `chatgpt_base_url` restored, the profile's Codex settings | `{"auth_mode":"apikey","OPENAI_API_KEY":K}` | none; a `CODEX_AUTHAPI_BASE_URL` Superba persisted for a PAT is cleared |
 | Krill PAT | `model_provider="openai"`, `openai_base_url=<line>/backend-api/codex`, `chatgpt_base_url=<line>/backend-api/` (https only), the profile's Codex settings | `{"personal_access_token":K,"OPENAI_API_KEY":K}` | `CODEX_AUTHAPI_BASE_URL=<line origin>`: in the app's launch environment, and persisted for terminals (`EnvOp::Set`) |
+| Krill PAT through the router | `model_provider="openai"`, `openai_base_url=http://127.0.0.1:<port>/backend-api/codex`, `chatgpt_base_url=https://127.0.0.1:<port>/<backend token>/backend-api/` | the PAT form with the router token | `CODEX_AUTHAPI_BASE_URL=https://127.0.0.1:<port>` and `CODEX_CA_CERTIFICATE=<router>/codex-ca.pem`, both like a PAT's auth address |
 | Compatible site | `model_provider="openai"`, `openai_base_url=<base>`, the profile's Codex settings | API key form | none |
 | Official | owned keys removed | stashed ChatGPT login restored | may stay |
 

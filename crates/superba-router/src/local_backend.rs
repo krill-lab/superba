@@ -10,7 +10,8 @@
 //! configuration (`/wham/config/bundle`) and more. None of them is a member's
 //! business: a relay answers them with errors or rate limits (429), and its
 //! pooled accounts' data would not describe this computer anyway. They are
-//! answered here and never forwarded:
+//! answered here and never forwarded, except the hosted apps of a Krill member
+//! when the address carries the backend token ([`crate::hosted_apps`]):
 //!
 //! - endpoints with a known shape get minimal valid JSON: empty lists, zeroed
 //!   or absent usage, and the router's own identity ([`crate::account`]);
@@ -292,7 +293,14 @@ pub(crate) async fn answer(
     let limit = shared.current().config.tuning.max_body_bytes;
     let (parts, body) = req.into_parts();
     let mut resp = match route.answer {
-        Mcp => mcp(&parts.method, body, limit).await,
+        Mcp if parts.method != Method::POST => {
+            crate::server::drain(body, limit).await;
+            mcp(&parts.method, &Bytes::new())
+        }
+        Mcp => match Limited::new(body, MCP_BODY_LIMIT).collect().await {
+            Ok(b) => mcp(&parts.method, &b.to_bytes()),
+            Err(_) => mcp(&parts.method, &Bytes::new()),
+        },
         Json(make) => {
             crate::server::drain(body, limit).await;
             json(StatusCode::OK, &make(parts.uri.query()))
@@ -302,10 +310,32 @@ pub(crate) async fn answer(
             json(StatusCode::NOT_FOUND, &json!({"detail": "Not Found"}))
         }
     };
+    mark(&mut resp);
+    resp
+}
+
+/// The local answer for a request whose body was read already
+/// ([`crate::hosted_apps`]).
+pub(crate) fn reply(
+    shared: &Shared,
+    parts: &http::request::Parts,
+    body: Bytes,
+    route: Route,
+) -> Response<RespBody> {
+    note(shared, route.label);
+    let mut resp = match route.answer {
+        Mcp => mcp(&parts.method, &body),
+        Json(make) => json(StatusCode::OK, &make(parts.uri.query())),
+        NotFound => json(StatusCode::NOT_FOUND, &json!({"detail": "Not Found"})),
+    };
+    mark(&mut resp);
+    resp
+}
+
+fn mark(resp: &mut Response<RespBody>) {
     set_route(resp.headers_mut(), LOCAL_ROUTE);
     resp.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    resp
 }
 
 /// Count a local answer; the first of each route is logged at info level.
@@ -363,19 +393,15 @@ fn json(status: StatusCode, value: &Value) -> Response<RespBody> {
 /// resources or prompts: it initializes, answers pings and lists nothing.
 /// No session id is issued and no server stream is offered (GET and DELETE
 /// get 405, as the transport allows).
-async fn mcp(method: &Method, body: Incoming, limit: usize) -> Response<RespBody> {
+fn mcp(method: &Method, body: &Bytes) -> Response<RespBody> {
     if method != Method::POST {
-        crate::server::drain(body, limit).await;
         let mut resp = Response::new(empty());
         *resp.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
         resp.headers_mut()
             .insert(ALLOW, HeaderValue::from_static("POST"));
         return resp;
     }
-    let message = match Limited::new(body, MCP_BODY_LIMIT).collect().await {
-        Ok(collected) => serde_json::from_slice::<Value>(&collected.to_bytes()).ok(),
-        Err(_) => None,
-    };
+    let message = serde_json::from_slice::<Value>(body).ok();
     let Some(message) = message.filter(Value::is_object) else {
         return json(
             StatusCode::BAD_REQUEST,

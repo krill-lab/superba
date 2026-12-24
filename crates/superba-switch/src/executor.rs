@@ -1023,6 +1023,17 @@ impl Run<'_> {
             }
         }
 
+        // The CA bundle exists before the environment names it.
+        if self.pc.auth == Some(AuthMode::Pat)
+            && self
+                .pc
+                .endpoints
+                .as_ref()
+                .is_some_and(|e| self.sw.matches_router_endpoint(e.openai_base_url.as_str()))
+        {
+            self.sw.prepare_router_certificate().await?;
+        }
+
         // The model catalog file exists before config.toml names it
         // (content-addressed: never rewritten under a running app-server).
         // Also when config.toml already names it: a file removed by hand is put

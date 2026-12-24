@@ -1883,6 +1883,32 @@ impl Switcher {
     }
 }
 
+impl Switcher {
+    /// Write the CA bundle Codex gets with a personal access token through the
+    /// router: the router's certificate and the user's own custom roots, which
+    /// the variable named before. The environment persister restores the
+    /// original values and shell lines.
+    pub(crate) async fn prepare_router_certificate(&self) -> Result<()> {
+        let paths = superba_router::RouterPaths::new(&self.deps.ctx.data_dir);
+        let target = paths.client_certificate_pem();
+        let report = self.deps.env.inspect(superba_router::tls::CERT_ENV).await?;
+        let sources: Vec<PathBuf> = report
+            .persisted
+            .iter()
+            .filter_map(|p| p.value.as_deref())
+            .chain(report.foreign_lines.iter().map(|l| l.value.as_str()))
+            .chain(report.process_value.value())
+            .filter(|v| !v.is_empty() && std::path::Path::new(v) != target)
+            .map(PathBuf::from)
+            .collect();
+        let extend = report
+            .superba_value
+            .as_deref()
+            .is_some_and(|v| std::path::Path::new(v) == target);
+        superba_router::tls::prepare_client_bundle(&paths, &sources, extend)
+    }
+}
+
 /// Whether one of `members` is a provider of `site` that sends its key to one
 /// of the site's plain-http origins off this machine.
 pub(crate) fn plain_http_members(site: &Site, set: &ProfileSet, members: &[RoutedMember]) -> bool {

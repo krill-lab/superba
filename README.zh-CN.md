@@ -33,8 +33,9 @@ Superba 是一个小巧的桌面启动器（附带无界面 CLI），用来把
 - **默认 API Key，可选个人访问令牌（PAT）。** Krill 和自定义站点的 Key 默认以
   API Key 写给 Codex，直连和本地路由都一样。Krill 配置也可以把 Key 当作个人访问
   令牌使用（提供商 → 连接 → 认证，或 `spb switch --auth pat`）：ChatGPT 会登录你的
-  Krill 账号，可用它自带的生图、Fast 和消息预测。PAT 只用于本机直连的 Codex；经本地
-  路由、在 WSL 和远程主机上，Key 仍按 API Key 使用。两种方式互相切换时会重启
+  Krill 账号，可用它自带的生图、Fast 和消息预测。PAT 用于本机的 Codex，直连和经本地
+  路由都可以；在 WSL 和远程主机上，Key 仍按 API Key 使用。经本地路由使用 PAT 时，如果
+  Krill 中转提供 Sound，Codex 里会出现 Sound 应用（生成的声音计入中转的额度）。两种方式互相切换时会重启
   ChatGPT，对话和项目都保留。需要 ChatGPT 26.1123 或更新版本（26.1106 无法为 PAT
   确认账号，排队的消息会报“Account is not confirmed”）。0.1.1-alpha.15 及更早版本
   保存为 PAT 的配置，会一直用 API Key，直到你重新选择 PAT。

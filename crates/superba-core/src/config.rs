@@ -68,6 +68,23 @@ impl ResolvedEndpoints {
         Ok(e)
     }
 
+    /// Personal access token through the local router: model traffic stays on
+    /// `base` (HTTP loopback), the ChatGPT backend is `chatgpt` on the same
+    /// listener over TLS (Codex refuses a plain-http `chatgpt_base_url`), and
+    /// its origin is the auth address.
+    pub fn for_pat_router(base: &Url, chatgpt: &Url) -> Result<Self> {
+        let mut e = Self::for_base_url(base)?;
+        let origin = Origin::parse(&chatgpt.origin().ascii_serialization())?;
+        if !origin.is_https() || !origin.is_loopback() || !e.origin.is_loopback() {
+            return Err(Error::invalid(
+                "the local router needs loopback addresses, with TLS for the ChatGPT backend",
+            ));
+        }
+        e.chatgpt_base_url = Some(chatgpt.clone());
+        e.authapi_origin = Some(origin);
+        Ok(e)
+    }
+
     /// True for personal-access-token endpoints ([`Self::for_pat_line`]).
     pub fn is_pat(&self) -> bool {
         self.authapi_origin.is_some()

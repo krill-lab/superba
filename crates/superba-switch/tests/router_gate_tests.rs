@@ -669,3 +669,146 @@ async fn the_mode_is_a_preference_before_the_router_has_members() {
         "the router is untouched"
     );
 }
+
+/// The user's state with the profile on a personal access token and the real
+/// environment engine over shell files that name the user's own CA roots.
+async fn pat_router_world() -> (
+    World,
+    Switcher,
+    Arc<superba_config::ShellEnvPersister>,
+    std::path::PathBuf,
+    String,
+) {
+    let w = World::new();
+    let other = superba_router::RouterPaths::from_dir(w.ctx.data_dir.root().join("company"));
+    superba_router::tls::prepare_client_bundle(&other, &[], false).unwrap();
+    let company = other.certificate_pem();
+    let original = format!("export CODEX_CA_CERTIFICATE=\"{}\"\n", company.display());
+    std::fs::create_dir_all(&w.ctx.home_dir).unwrap();
+    std::fs::write(w.ctx.home_dir.join(".bashrc"), &original).unwrap();
+    w.profiles
+        .set
+        .lock()
+        .unwrap()
+        .profiles
+        .iter_mut()
+        .find(|p| p.id.as_str() == "work")
+        .unwrap()
+        .auth_mode = AuthMode::Pat;
+    let env = Arc::new(superba_config::ShellEnvPersister::with_platform(
+        w.ctx.clone(),
+        superba_config::EnvPlatform::Linux,
+        Arc::new(superba_config::MemoryNativeEnv::new()),
+    ));
+    let mut deps = w.deps();
+    deps.config = Arc::new(superba_config::TomlConfigEngine::new(w.ctx.clone()));
+    deps.env = env.clone();
+    let sw = Switcher::with_tuning(
+        deps,
+        Tuning {
+            poll: Duration::from_millis(10),
+            verify_timeout: Duration::from_millis(200),
+            launch_verify_timeout: Duration::from_millis(200),
+            stable: Duration::ZERO,
+            reask_after: Duration::from_secs(60),
+            plan_cache: 16,
+            windows_app: false,
+        },
+    );
+    let direct = execute(&sw, sw.plan(req("work")).await.unwrap()).await;
+    assert_eq!(direct.status, OutcomeStatus::Switched, "{direct:?}");
+    sw.router_install(RouterInstallRequest {
+        members: vec![ProfileId::new("work")],
+    })
+    .await
+    .unwrap();
+    (w, sw, env, company, original)
+}
+
+#[tokio::test]
+async fn a_pat_profile_signs_in_to_the_router_and_leaves_no_trace_when_it_goes() {
+    use superba_core::{EnvPersister, codex::ENV_AUTHAPI_BASE_URL};
+    let (w, sw, env, company, original) = pat_router_world().await;
+    let plan = sw.plan(router_on_request()).await.unwrap();
+    assert!(!plan.is_blocked(), "{:?}", plan.primary);
+    assert!(matches!(
+        plan.primary,
+        superba_core::RestartKind::FullAppRestart { .. }
+    ));
+    let outcome = execute(&sw, plan).await;
+    assert_eq!(outcome.status, OutcomeStatus::Switched, "{outcome:?}");
+
+    let auth = read(&w, "auth.json");
+    let (mode, token) = superba_config::authjson::token_credentials(&auth).unwrap();
+    assert_eq!(mode, AuthMode::Pat);
+    assert_eq!(token.expose(), ROUTER_TOKEN);
+    assert!(!String::from_utf8_lossy(&auth).contains(KEY));
+    // Model traffic over HTTP, the ChatGPT backend over TLS behind the
+    // backend token; neither the Krill key nor the router token is in it.
+    let config = String::from_utf8(read(&w, "config.toml")).unwrap();
+    let backend = format!(
+        "https://127.0.0.1:18431/{}/backend-api/",
+        superba_router::token::backend_token(ROUTER_TOKEN.as_bytes())
+    );
+    assert!(config.contains(&FakeRouter::base_url(18_431)), "{config}");
+    assert!(
+        config.contains(&format!("chatgpt_base_url = \"{backend}\"")),
+        "{config}"
+    );
+    assert!(!config.contains(KEY) && !config.contains(ROUTER_TOKEN));
+
+    // The user's own roots stay trusted beside the router's certificate.
+    let paths = superba_router::RouterPaths::new(&w.ctx.data_dir);
+    let pem = paths.client_certificate_pem();
+    let bundle = std::fs::read_to_string(&pem).unwrap();
+    for root in [&company, &paths.certificate_pem()] {
+        assert!(bundle.contains(&std::fs::read_to_string(root).unwrap()));
+    }
+    for (var, value) in [
+        (superba_router::tls::CERT_ENV, pem.to_str().unwrap()),
+        (ENV_AUTHAPI_BASE_URL, "https://127.0.0.1:18431"),
+    ] {
+        let report = env.inspect(var).await.unwrap();
+        assert_eq!(report.superba_value.as_deref(), Some(value));
+        let launches = w.app.launches.lock().unwrap();
+        let launched = launches.last().unwrap().env.get(var).cloned();
+        assert_eq!(launched.as_deref(), Some(value));
+    }
+    assert!(sw.router_status().await.unwrap().codex_routed);
+
+    // Router off: direct with the token again, the user's roots restored.
+    let mut off = router_on_request();
+    off.intent = SwitchIntent::Router { enable: false };
+    let outcome = execute(&sw, sw.plan(off).await.unwrap()).await;
+    assert_eq!(outcome.status, OutcomeStatus::Switched, "{outcome:?}");
+    let config = String::from_utf8(read(&w, "config.toml")).unwrap();
+    assert!(!config.contains("127.0.0.1"), "{config}");
+    let report = env.inspect(superba_router::tls::CERT_ENV).await.unwrap();
+    assert_eq!(report.superba_value, None);
+    let bash = std::fs::read_to_string(w.ctx.home_dir.join(".bashrc")).unwrap();
+    assert!(bash.lines().any(|l| l == original.trim_end()), "{bash}");
+    assert!(!bash.contains(pem.to_str().unwrap()), "{bash}");
+}
+
+#[tokio::test]
+async fn back_to_an_api_key_the_router_needs_no_certificate() {
+    use superba_core::{EnvPersister, codex::ENV_AUTHAPI_BASE_URL};
+    let (w, sw, env, _, _) = pat_router_world().await;
+    execute(&sw, sw.plan(router_on_request()).await.unwrap()).await;
+    let mut to_key = req("work");
+    to_key.intent = SwitchIntent::Profile {
+        profile_id: ProfileId::new("work"),
+        line_id: None,
+        auth_mode: Some(AuthMode::ApiKey),
+    };
+    let plan = sw.plan(to_key).await.unwrap();
+    assert_eq!(plan.to.auth_mode, Some(AuthMode::ApiKey));
+    let outcome = execute(&sw, plan).await;
+    assert_eq!(outcome.status, OutcomeStatus::Switched, "{outcome:?}");
+    let config = String::from_utf8(read(&w, "config.toml")).unwrap();
+    assert!(config.contains(&FakeRouter::base_url(18_431)), "{config}");
+    assert!(!config.contains("chatgpt_base_url"), "{config}");
+    for var in [superba_router::tls::CERT_ENV, ENV_AUTHAPI_BASE_URL] {
+        assert_eq!(env.inspect(var).await.unwrap().superba_value, None, "{var}");
+    }
+}

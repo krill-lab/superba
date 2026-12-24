@@ -41,9 +41,10 @@ Geist look).
   local router. A Krill profile can use its key as a personal access token
   instead (Providers → Connection → Auth, or `spb switch --auth pat`): ChatGPT
   then signs in to your Krill account and offers its own image generation,
-  Fast and message predictions. PAT is used for Codex on this computer when it
-  connects directly; through the router, in WSL and on remote hosts the key
-  stays an API key. Switching between the two restarts ChatGPT; conversations
+  Fast and message predictions. PAT is used for Codex on this computer, directly
+  and through the local router; in WSL and on remote hosts the key stays an API
+  key. With PAT through the router Codex also gets the Sound app of a Krill
+  relay that offers it (generated sounds count against that relay's quota). Switching between the two restarts ChatGPT; conversations
   and projects stay. Needs ChatGPT 26.1123 or later (26.1106 cannot confirm an
   account for a token, so queued messages fail with "Account is not
   confirmed"). A profile saved with PAT by 0.1.1-alpha.15 or earlier keeps

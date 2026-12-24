@@ -155,6 +155,33 @@ pub fn verify_source_token(router_token: &[u8], presented: &[u8]) -> Option<Stri
     constant_time_eq(expected.as_bytes(), presented).then_some(source)
 }
 
+/// Prefix of the token in the router's ChatGPT backend address.
+pub const BACKEND_TOKEN_PREFIX: &str = "sbb_";
+
+/// Domain separation of the backend token MAC.
+const BACKEND_MAC_CONTEXT: &[u8] = b"superba-router-backend-v1\0";
+
+/// The token in `chatgpt_base_url`
+/// (`https://127.0.0.1:<port>/<token>/backend-api/`): Codex sends its hosted
+/// apps MCP server no credential, so the address shows whose request it is
+/// (`hosted_apps`). Derived from the router token, which it does not
+/// reveal; it is no credential for model traffic.
+pub fn backend_token(router_token: &[u8]) -> String {
+    let mac = hmac_sha256(router_token, &[BACKEND_MAC_CONTEXT]);
+    format!("{BACKEND_TOKEN_PREFIX}{}", hex::encode(mac))
+}
+
+/// The router's ChatGPT backend address for Codex (`chatgpt_base_url`), given
+/// its Codex address (`http://127.0.0.1:<port>/backend-api/codex`).
+pub fn backend_url(router_token: &[u8], base_url: &url::Url) -> url::Url {
+    let mut url = base_url.clone();
+    // Both schemes are special: this cannot fail.
+    let _ = url.set_scheme("https");
+    url.set_path(&format!("/{}/backend-api/", backend_token(router_token)));
+    url.set_query(None);
+    url
+}
+
 /// Prefix of the token Codex presents to the router (its `OPENAI_API_KEY`).
 pub const ROUTER_TOKEN_PREFIX: &str = "sbr_";
 /// Prefix of the per-instance admin token.

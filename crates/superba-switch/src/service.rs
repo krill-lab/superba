@@ -561,9 +561,26 @@ impl Switcher {
         Some(url.origin().ascii_serialization())
     }
 
-    /// Before Superba starts the app: Superba itself may have started while
-    /// the router still served Codex a loopback certificate (before user bug
-    /// 139). The app must not inherit that managed CA path: the user's own
+    /// The local home uses the router with a personal access token: its Codex
+    /// needs the router's certificate.
+    async fn routed_with_pat(&self) -> bool {
+        let d = &self.deps;
+        d.config
+            .active_credentials(&d.ctx.codex_home())
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|c| {
+                c.auth_mode == superba_core::AuthMode::Pat
+                    && c.openai_base_url
+                        .is_some_and(|u| self.matches_router_endpoint(u.as_str()))
+            })
+    }
+
+    /// Before Superba starts the app: with a personal access token through the
+    /// router the app gets the CA bundle with the router's certificate.
+    /// Otherwise Superba itself may have started while that was so: the app
+    /// must not inherit that managed CA path: the user's own
     /// value from before is passed instead, or the variable is removed.
     pub(crate) async fn prepare_router_launch_env(
         &self,
@@ -571,6 +588,20 @@ impl Switcher {
     ) -> Vec<String> {
         let d = &self.deps;
         let paths = superba_router::RouterPaths::new(&d.ctx.data_dir);
+        if self.routed_with_pat().await {
+            // Repairs a bundle removed by hand; the app starts either way.
+            if let Err(error) = self.prepare_router_certificate().await {
+                tracing::warn!(%error, "cannot prepare the router's certificate for the app");
+            }
+            env.insert(
+                superba_router::tls::CERT_ENV.into(),
+                paths
+                    .client_certificate_pem()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            return Vec::new();
+        }
         if !d
             .ctx
             .env

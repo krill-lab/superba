@@ -73,6 +73,9 @@
 //!   (minimal valid JSON or ChatGPT's 404) and never forwards them; below
 //!   `/backend-api/codex` only model traffic goes to members. The admin
 //!   status counts them per route.
+//! - **Hosted apps** (`hosted_apps`): when the address carries the backend
+//!   token, the hosted apps MCP server and its plugin entries (Sound) are
+//!   relayed to the first Krill member with its key; a tool call is sent once.
 //! - **Admin API** (`/_superba/v1/*`, per-instance token in `runtime.json`):
 //!   status and metrics ([`status`]), reload, probe, shutdown; [`client`] calls it.
 //! - **Request log and stats line** ([`stats`], [`store`]; only while the
@@ -142,6 +145,7 @@ mod account;
 mod admin;
 mod catalog;
 mod forward;
+mod hosted_apps;
 mod local_backend;
 mod probe;
 mod proxy;

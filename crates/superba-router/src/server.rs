@@ -649,6 +649,10 @@ async fn dispatch(
     mut req: Request<Incoming>,
     entry: Entry,
 ) -> Response<RespBody> {
+    if entry == Entry::Loopback {
+        let generation = shared.current();
+        crate::hosted_apps::unwrap_address(generation.router_token.expose().as_bytes(), &mut req);
+    }
     let path = req.uri().path().to_owned();
     if path.starts_with(ADMIN_PREFIX) {
         // Over a WSL listener only `health` answers (reachability checks).
@@ -686,6 +690,9 @@ async fn dispatch(
     if !crate::account::handles(&path)
         && let Some(route) = crate::local_backend::route(req.method(), &path)
     {
+        if crate::hosted_apps::relays(&req) {
+            return crate::hosted_apps::answer(&shared, req, route).await;
+        }
         return crate::local_backend::answer(&shared, req, route).await;
     }
     let claude = crate::claude::ingress_rest(&path);
