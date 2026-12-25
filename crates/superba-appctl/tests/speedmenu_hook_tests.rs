@@ -645,23 +645,52 @@ for (const host of Object.keys(signIn)) {
   out.access[host] = req("ipV4").B({ hostId: host }).serviceTierAccess;
   out.speed[host] = remembered(host);
 }
-// The queue fixture omits the interactive-preparation helper.
+// The queue fixture omits the interactive-preparation helper and tier decoders.
 globalThis.uy = { X: () => false };
+globalThis.sj = { W: (value) => value, E: (_, tier) => tier };
+globalThis.sR = { Y: (config) => config };
+const managerFor = (host) => ({
+  getHostId: () => host,
+  getAccount: async () => ({ account: { type: signIn[host] } }),
+});
 const queued = (host, executionHostId, copilot = false) => {
-  const manager = { getHostId: () => host, getAccount: async () => ({ account: { type: mode } }) };
   const runtime = { isUsingCopilotInference: async () => copilot };
-  const prepare = req("IVI3").y.prepare(manager, { runtime });
+  const prepare = req("IVI3").y.prepare(managerFor(host), { runtime });
   return prepare("thread", { context: {}, submissionOptions: { executionHostId, serviceTier: "priority" } });
+};
+// Without submission options the queue reads the host's saved tier.
+const queuedWithSavedTier = (host) => {
+  const manager = {
+    ...managerFor(host),
+    getConversation: () => null,
+    getThreadModelProvider: () => "openai",
+    requestClient: {
+      async sendRequest(method) {
+        if (method === "configRequirements/read") return requirements;
+        if (method === "config/read") return { config: { service_tier: "priority" } };
+        throw new Error("unexpected queue request " + method);
+      },
+    },
+    logger: { error(message) { throw new Error(message); } },
+  };
+  const runtime = { isUsingCopilotInference: async () => false };
+  const queue = req("IVI3");
+  const saved = queue.x(manager, { runtime }, () => {});
+  const prepare = queue.y.prepare(manager, { runtime }, (id) => saved.readServiceTier(id));
+  return prepare("thread", { context: {} });
 };
 out.ssh = {};
 for (const host of [discovered, managed]) {
   out.ssh[host] = {
     access: out.access[host], remembered: out.speed[host],
     requirements: await req("G4w3").q(scope, host), queued: await queued(host, host),
+    saved: await queuedWithSavedTier(host),
   };
 }
 out.queue = {
   local: await queued("local"), implicitHost: await queued(discovered),
+  savedLocal: await queuedWithSavedTier("local"),
+  savedUnknown: await queuedWithSavedTier("remote-ssh-config:box"),
   otherSsh: await queued(discovered, managed), toSsh: await queued("local", managed),
   toLocal: await queued(managed, "local"), copilot: await queued(managed, managed, true),
 };
@@ -775,12 +804,14 @@ fn ssh_api_keys_respect_host_speed_choices_and_queued_tiers() {
                 assert_eq!(result["access"], access, "{host}: {v}");
                 assert_eq!(result["requirements"], access, "{host}: {v}");
                 assert_eq!(result["remembered"], "fast", "{host}: {v}");
+                assert_eq!(result["saved"], "priority", "{host}: {v}");
                 assert_eq!(result["queued"], "priority", "{host}: {v}");
             }
             assert_eq!(
                 v["queue"],
                 json!({
                     "local": "priority", "implicitHost": "priority",
+                    "savedLocal": "priority", "savedUnknown": null,
                     "otherSsh": null, "toSsh": null, "toLocal": null, "copilot": null
                 }),
                 "{v}"
