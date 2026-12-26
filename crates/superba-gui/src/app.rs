@@ -394,6 +394,12 @@ impl SuperbaApp {
             Arc::new(move || repaint_ctx.request_repaint()),
         )?;
         let locale = opts.locale.unwrap_or_else(system_locale);
+        let cadence = Cadence::new(Instant::now());
+        #[cfg(windows)]
+        let cadence =
+            cadence.with_software_renderer(cc.wgpu_render_state.as_ref().is_some_and(|state| {
+                state.adapter.get_info().device_type == wgpu::DeviceType::Cpu
+            }));
         // eframe persistence is optional in this build. Keep this one UI preference
         // in Superba's data directory too.
         let risk_memory = superba_switch::detect_context()
@@ -426,7 +432,7 @@ impl SuperbaApp {
             log: Vec::new(),
             fonts,
             started: Instant::now(),
-            cadence: Cadence::new(Instant::now()),
+            cadence,
             probed_once: false,
             entered: false,
             router_watch_supported: true,

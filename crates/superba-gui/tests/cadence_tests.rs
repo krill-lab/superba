@@ -52,6 +52,47 @@ fn shown_polls_the_overview_every_five_seconds_and_nothing_slow() {
 }
 
 #[test]
+fn software_background_polls_less_and_refreshes_on_focus() {
+    let mut t = Instant::now();
+    let background = Inputs {
+        focused: false,
+        ..shown()
+    };
+    let mut cadence = Cadence::new(t).with_software_renderer(true);
+    cadence.tick(t, background);
+    assert_eq!(
+        cadence.next_wake(t, background),
+        Some(Duration::from_secs(20))
+    );
+    let dues = run(&mut cadence, &mut t, 62, background);
+    assert_eq!(count(&dues, Due::Overview), 3);
+    assert!(cadence.tick(t, shown()).contains(&Due::Overview));
+    assert_eq!(cadence.next_wake(t, shown()), Some(OVERVIEW_EVERY));
+    assert_eq!(
+        count(&run(&mut cadence, &mut t, 10, shown()), Due::Overview),
+        2
+    );
+}
+
+#[test]
+fn background_watchdog_and_hardware_polling_keep_their_deadlines() {
+    let mut t = Instant::now();
+    let background = Inputs {
+        focused: false,
+        router_watch: true,
+        ..shown()
+    };
+    for software in [false, true] {
+        let mut cadence = Cadence::new(t).with_software_renderer(software);
+        cadence.tick(t, background);
+        assert_eq!(cadence.next_wake(t, background), Some(ROUTER_WATCH_EVERY));
+        let dues = run(&mut cadence, &mut t, 60, background);
+        assert_eq!(count(&dues, Due::RouterWatch), 12);
+        assert_eq!(count(&dues, Due::Overview), if software { 3 } else { 12 });
+    }
+}
+
+#[test]
 fn hidden_runs_only_the_router_watchdog() {
     let mut t = Instant::now();
     let mut cadence = Cadence::new(t);

@@ -1,8 +1,9 @@
 //! What the shell asks the backend for on its own, and when (user request 34).
 //!
 //! The overview's fast facts (is the app running, CLI processes, the applied
-//! configuration) are read every [`OVERVIEW_EVERY`] while the window is shown;
-//! the switch service answers from cheap probes and the environment monitor's
+//! configuration) are read every [`OVERVIEW_EVERY`] while the window is shown
+//! (less often on an unfocused software-rendered window).
+//! The switch service answers from cheap probes and the environment monitor's
 //! snapshot, so this path never runs detection or starts a process. Slow facts
 //! (installs, Codex binaries and versions) belong to the environment monitor of
 //! the switch service: the shell only tells it about the window
@@ -23,6 +24,9 @@ use superba_core::EnvironmentEvent;
 
 /// Overview poll while the window is shown.
 pub const OVERVIEW_EVERY: Duration = Duration::from_secs(5);
+// WARP draws the whole window on the CPU even for a timer wake. Keep the
+// background interval aligned with the dashboard's 20 s snapshot refresh.
+const SOFTWARE_BACKGROUND_EVERY: Duration = Duration::from_secs(20);
 /// Router watchdog tick (also while hidden).
 pub const ROUTER_WATCH_EVERY: Duration = Duration::from_secs(5);
 /// Remote host list while the window is shown.
@@ -82,6 +86,7 @@ pub enum Due {
 /// The shell's timers and what it last told the environment monitor.
 #[derive(Debug)]
 pub struct Cadence {
+    software_renderer: bool,
     shown: Option<bool>,
     focused: bool,
     last_overview: Option<Instant>,
@@ -96,6 +101,7 @@ impl Cadence {
     /// Timers started at `now` (the start-up loads count as the first reads).
     pub fn new(now: Instant) -> Self {
         Self {
+            software_renderer: false,
             shown: None,
             focused: false,
             last_overview: Some(now),
@@ -104,6 +110,21 @@ impl Cadence {
             last_selfupdate: now,
             last_notify_watch: Some(now),
             generation: None,
+        }
+    }
+
+    /// Reduce background overview wakes when the adapter renders on the CPU.
+    #[must_use]
+    pub fn with_software_renderer(mut self, software: bool) -> Self {
+        self.software_renderer = software;
+        self
+    }
+
+    fn overview_every(&self, inputs: Inputs) -> Duration {
+        if self.software_renderer && !inputs.focused {
+            SOFTWARE_BACKGROUND_EVERY
+        } else {
+            OVERVIEW_EVERY
         }
     }
 
@@ -162,7 +183,7 @@ impl Cadence {
         // Shown: the fast facts, at once after the window comes back.
         if !inputs.switching
             && !inputs.overview_loading
-            && (back || older(self.last_overview, OVERVIEW_EVERY))
+            && (back || older(self.last_overview, self.overview_every(inputs)))
         {
             self.last_overview = Some(now);
             due.push(Due::Overview);
@@ -214,7 +235,7 @@ impl Cadence {
         if !inputs.visible {
             return watch;
         }
-        let shown = left(self.last_overview, OVERVIEW_EVERY)
+        let shown = left(self.last_overview, self.overview_every(inputs))
             .min(left(self.last_hosts, HOSTS_EVERY))
             .min(left(Some(self.last_selfupdate), SELF_UPDATE_EVERY));
         Some(watch.map_or(shown, |w| w.min(shown)))
