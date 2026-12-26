@@ -1,8 +1,8 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 52,
-  "generated": "2026-12-24",
+  "serial": 54,
+  "generated": "2026-12-26",
   "repo": "openai/codex",
   "latest": "0.180.0",
   "versions": [
@@ -447,12 +447,12 @@
       "changes": "dist/changes/codex-0.180.0.md"
     },
     {
-      "version": "0.181.0-alpha.15",
-      "tag": "rust-v0.181.0-alpha.15",
-      "commit": "62279012702d49d41e4328aea02c0404ed4af7a8",
+      "version": "0.181.0-alpha.23",
+      "tag": "rust-v0.181.0-alpha.23",
+      "commit": "73adfb04db67c661281955624a338d24e60dd09a",
       "prerelease": true,
-      "path": "dist/codex-0.181.0-alpha.15.json",
-      "changes": "dist/changes/codex-0.181.0-alpha.15.md"
+      "path": "dist/codex-0.181.0-alpha.23.json",
+      "changes": "dist/changes/codex-0.181.0-alpha.23.md"
     }
   ],
   "files": [
@@ -737,8 +737,8 @@
       "size": 394025
     },
     {
-      "path": "dist/codex-0.181.0-alpha.15.json",
-      "sha256": "d4d9090629fde4dcbf121367ce17a95223d4f34af85f10c8e7ff95ab4690694b",
+      "path": "dist/codex-0.181.0-alpha.23.json",
+      "sha256": "3efdb46a6af84abcf99242f93350ee5063ef6f81e47dd20d89374f9730c5928e",
       "size": 406422
     },
     {
@@ -768,7 +768,7 @@
     },
     {
       "path": "overlay/config-interface.toml",
-      "sha256": "dd96b5fae0b5be9dc064158dc11facd6a99f7cda8a07b39c60546d34ae7bfb84",
+      "sha256": "3bce62164f87ea689e25e76ec2ea86babc9c11f72a61c2d48e342262f515bbd2",
       "size": 126891
     },
     {
@@ -788,7 +788,7 @@
     },
     {
       "path": "overlay/config-provider.toml",
-      "sha256": "e8d0105f0b828840ef34c06113abf3ea590ad793a8d6db954a6a54803be2d8dc",
+      "sha256": "2066b5a9ba6d848e0ffc122d3dc7454af6f461a2dab7da1d976c632cfe26a873",
       "size": 49048
     },
     {
@@ -808,7 +808,7 @@
     },
     {
       "path": "overlay/config-tools.toml",
-      "sha256": "eaf20a148ed0aaa0fd239d7181717d173c6e2b2db3b3e5c30de48171c9328cb0",
+      "sha256": "0712d51dd9aff1f3d7f779b03602698677211293cfed13626e370b1cdfa7d566",
       "size": 27680
     },
     {

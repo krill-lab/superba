@@ -985,7 +985,7 @@ zh_basis = ""
 
 ["config:tui.keymap.global.back"]
 en = "Return to the previous main view."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "ab6a2c04d6b9b4bd"
 zh_name = "返回上一视图键"
 zh = "返回之前查看的主视图（会话或页面）。默认 `alt-shift-left` 和 `alt-h`。"
@@ -1097,7 +1097,7 @@ zh_basis = "7ee60ad500ff87da"
 
 ["config:tui.keymap.global.forward"]
 en = "Revisit the next main view after going back."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "90fb57a7f83c378a"
 zh_name = "前进到下一视图键"
 zh = "返回上一视图后，再次前进到之后的主视图。默认 `alt-shift-right` 和 `alt-l`。"
@@ -1774,7 +1774,7 @@ zh_basis = "73f2ede370e69139"
 
 ["config:tui.keymap.vim_normal.toggle_case"]
 en = "Toggle the case of the character under the cursor and move right (`~`)."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "0ee6596da7ee8d74"
 zh_name = "切换字符大小写"
 zh = "切换光标下字符的大小写并右移一位（Vim 的 `~`）。默认 `~`。"
