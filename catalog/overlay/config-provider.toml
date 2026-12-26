@@ -342,7 +342,7 @@ zh_basis = "a596e9a5158615bd"
 
 ["config:model_providers.<name>.gateway_oauth"]
 en = "OAuth settings, a table of named OAuth sign-ins, or a credential export command. Named sign-ins send distinct headers for model discovery and inference. When usage_url is configured, name the gateway's own sign-in gateway_sso."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "12f5ddbdbfa3e706"
 zh_name = "网关访问凭据"
 zh = "模型供应商前置网关要求的附加访问令牌，与主认证一起发送，按 `delivery` 以请求头或 Cookie 附加。三选一配置：单一 OAuth 设置（`authorization_url`、`token_url`、`client_id` 等，浏览器或设备码登录并自动刷新令牌）；0.181.0-alpha.15 起可用的多项命名 OAuth 登录，各用不同的请求头，设置了 `usage_url` 时网关自身的登录须命名为 `gateway_sso`；或 0.169.0（及其预发布版 0.169.0-alpha.11.1）起可用的 `credential_export` 命令。必须设置 `base_url`，不能与 AWS 认证同时使用。"
@@ -371,7 +371,7 @@ zh_basis = ""
 
 ["config:model_providers.<name>.gateway_oauth.<name>.credentials_store"]
 en = "Where Codex stores this gateway's OAuth credentials. Defaults to the keyring-backed store."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "804173f17c81ec25"
 zh_name = "网关凭据存储方式"
 zh = "依据源码推断，选择网关 OAuth 凭据的本地保存方式，默认 `keyring`：用操作系统钥匙串保存的口令加密凭据文件。`file` 改为在 `$CODEX_HOME/secrets/gateway_oauth.json` 中明文保存，独立于主账号凭据存储设置。"
@@ -379,7 +379,7 @@ zh_basis = "804173f17c81ec25"
 
 ["config:model_providers.<name>.gateway_oauth.<name>.credentials_store=file"]
 en = "Store credentials in plaintext in `$CODEX_HOME/secrets/gateway_oauth.json`."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "f2f76c0f1759a7f1"
 zh_name = "网关明文凭据文件"
 zh = "依据源码推断，将网关 OAuth 令牌按凭据标识保存在 `$CODEX_HOME/secrets/gateway_oauth.json` 中，读取和更新直接使用此文件。文件内容不加密。"
@@ -387,7 +387,7 @@ zh_basis = "f2f76c0f1759a7f1"
 
 ["config:model_providers.<name>.gateway_oauth.<name>.credentials_store=keyring"]
 en = "Encrypt credentials using a passphrase kept in the OS keyring."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "76be041c2f4b17c4"
 zh_name = "网关加密凭据文件"
 zh = "依据源码推断，将网关 OAuth 凭据加密保存在 `$CODEX_HOME/secrets/gateway_oauth.age`，加密口令单独存入操作系统钥匙串。这是默认方式；钥匙串访问失败会报错，不会自动改写明文文件。"
@@ -395,7 +395,7 @@ zh_basis = "76be041c2f4b17c4"
 
 ["config:model_providers.<name>.gateway_oauth.<name>.delivery"]
 en = "Omit to send the gateway token via the Authorization header"
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "2dc835de015df9cc"
 zh_name = "网关令牌附加方式"
 zh = '依据源码推断，指定网关 OAuth 令牌如何附加到请求：省略时使用 `Authorization: Bearer <token>`；`kind = "header"` 时在指定请求头中发送 `<scheme> <token>`，`kind = "cookie"` 时发送指定名称的 Cookie。多项命名登录的请求头（或 Cookie）不能重复，因此最多一项可以省略此设置。'
@@ -424,7 +424,7 @@ zh_basis = ""
 
 ["config:model_providers.<name>.gateway_oauth.<name>.device_authorization_url"]
 en = "Optional device endpoint used when the terminal cannot open a browser for gateway sign-in."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "c8f6ec94739b236b"
 zh_name = "网关设备码授权地址"
 zh = "依据源码推断，可选的 OAuth 设备授权端点（RFC 8628），设置后网关可用设备码登录：终端界面在 SSH 会话、没有图形显示的 Linux 或找不到浏览器时改为显示网址和一次性代码。地址要求与 `authorization_url` 相同；未设置时只能用浏览器登录。"
@@ -432,7 +432,7 @@ zh_basis = "c8f6ec94739b236b"
 
 ["config:model_providers.<name>.gateway_oauth.<name>.openai_delivery"]
 en = "Custom header for the model provider's selected credential when the gateway uses Authorization."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "9628987327ebbabb"
 zh_name = "OpenAI 凭据请求头"
 zh = "依据源码推断，网关令牌使用默认的 `Authorization` 请求头时，把模型供应商选用的 OpenAI 凭据（原本放在 `Authorization` 中的值）改放到这里指定的自定义请求头，两者便可同时发送。只能在 `requires_openai_auth = true` 且 `delivery` 保持默认时使用，否则配置校验失败。"
@@ -722,7 +722,7 @@ zh_basis = "34e08393c97bdef6"
 
 ["config:model_providers.<name>.stream_idle_timeout_ms"]
 en = "Maximum time (in milliseconds) to wait for activity on a streaming response. For Responses over HTTP, this also limits the total time per attempt to upload the request, wait for headers, and read any error body."
-en_source = "openai/codex rust-v0.181.0-alpha.15: codex-rs/core/config.schema.json"
+en_source = "openai/codex rust-v0.181.0-alpha.23: codex-rs/core/config.schema.json"
 en_hash = "29cd58c3ff927993"
 zh_name = "流式空闲超时"
 zh = "流式响应多久（毫秒）没有任何数据就视为连接已断开，默认 300000（5 分钟）。0.181.0-alpha.15 的说明补充：通过 HTTP 使用 Responses 接口时，每次尝试中上传请求、等待响应头和读取错误内容的总时间也受此限制。"

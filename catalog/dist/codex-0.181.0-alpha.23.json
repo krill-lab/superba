@@ -1,10 +1,10 @@
 {
   "catalog_format": 1,
-  "codex_version": "0.181.0-alpha.15",
+  "codex_version": "0.181.0-alpha.23",
   "source": {
     "repo": "openai/codex",
-    "tag": "rust-v0.181.0-alpha.15",
-    "commit": "62279012702d49d41e4328aea02c0404ed4af7a8",
+    "tag": "rust-v0.181.0-alpha.23",
+    "commit": "73adfb04db67c661281955624a338d24e60dd09a",
     "prerelease": true,
     "files": {
       "codex-rs/core/config.schema.json": "6398bd9b22ab1b1aed16230647aa8bc0d063a133",
