@@ -5,7 +5,7 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
-## [Unreleased]
+## [0.1.2-alpha.17] - 2026-12-29
 
 ### Added
 - Dictation through the local router: with a Krill provider that uses a personal access token, the microphone button of ChatGPT (and Codex's own audio transcripts) is transcribed by the relay, free of charge, on every line. Until now the router answered it 404.
