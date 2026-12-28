@@ -45,6 +45,7 @@ fn existing() -> (Site, Profile) {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: ProfileId::new("saved-profile"),
         name: "Saved Profile".into(),
         builtin: None,

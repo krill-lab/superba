@@ -812,3 +812,46 @@ async fn back_to_an_api_key_the_router_needs_no_certificate() {
         assert_eq!(env.inspect(var).await.unwrap().superba_value, None, "{var}");
     }
 }
+
+#[tokio::test]
+async fn the_video_tools_are_an_mcp_server_of_the_router_while_it_is_on() {
+    let (w, sw) = users_state().await;
+    let set_video = |on: bool| {
+        let mut set = w.profiles.set.lock().unwrap();
+        let work = set.profiles.iter_mut().find(|p| p.id.as_str() == "work");
+        work.unwrap().video_tools = on;
+    };
+    let config = || String::from_utf8(read(&w, "config.toml")).unwrap();
+    set_video(true);
+    // Directly there is no address without the key: nothing is written.
+    let plan = sw.plan(req("work")).await.unwrap();
+    execute(&sw, plan).await;
+    assert!(!config().contains("mcp_servers"));
+
+    let plan = sw.plan(router_on_request()).await.unwrap();
+    assert!(!plan.is_blocked(), "{:?}", plan.primary);
+    let outcome = execute(&sw, plan).await;
+    assert_eq!(outcome.status, OutcomeStatus::Switched, "{outcome:?}");
+    let written = config();
+    let line = |key: &str| {
+        written
+            .lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix(" = "))
+            .map(str::to_owned)
+    };
+    assert!(written.contains("[mcp_servers.krill_video]"), "{written}");
+    let url = line("url").unwrap();
+    assert!(
+        url.starts_with("\"http://127.0.0.1:18431/sbb_") && url.ends_with("/v1/mcp/video\""),
+        "{url}"
+    );
+    assert_eq!(line("tool_timeout_sec").as_deref(), Some("180"));
+    assert!(!written.contains(KEY) && !written.contains(ROUTER_TOKEN));
+
+    // Off: no empty server table stays (Codex refuses one without an address).
+    set_video(false);
+    let plan = sw.plan(req("work")).await.unwrap();
+    assert!(!plan.is_blocked(), "{:?}", plan.primary);
+    execute(&sw, plan).await;
+    assert!(!config().contains("krill_video"), "{}", config());
+}

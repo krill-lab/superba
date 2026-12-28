@@ -95,6 +95,10 @@ pub struct Profile {
     /// files Superba writes for the profile ([`crate::persistent`]).
     #[serde(default, skip_serializing_if = "crate::PersistentLimit::is_default")]
     pub persistent_limit: crate::PersistentLimit,
+    /// Offer Codex the relay's video tools through the local router (the
+    /// settings page's "视频理解工具", Superba's own setting).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub video_tools: bool,
 }
 
 impl Profile {
@@ -305,6 +309,10 @@ pub struct Settings {
     pub locale: Option<Locale>,
     /// UI theme.
     pub theme: Theme,
+    /// Family name of an installed font for the interface text (`None` = the
+    /// bundled Geist with the system's Chinese font).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ui_font: Option<String>,
     /// Window background colour (each has a light and a dark variant).
     pub background: Background,
     /// Probe lines automatically when the app opens.
@@ -520,6 +528,7 @@ impl Default for Settings {
             auto_update_check: true,
             update_channel: None,
             reduce_motion: false,
+            ui_font: None,
             open_app_on_start: false,
             app_speed_menu: true,
             app_predictions: true,

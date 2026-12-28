@@ -347,6 +347,7 @@ fn krill(id: &str, name: &str, line: Option<&str>) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
     }
 }
 

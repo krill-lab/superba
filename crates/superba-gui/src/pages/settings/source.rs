@@ -1055,8 +1055,13 @@ pub fn build(
     })
 }
 
-/// Category of Superba's own settings (persistent mode belongs to the model).
-const OWN_CATEGORY: &str = "model";
+/// Category of one of Superba's own settings.
+fn own_category(own: OwnSetting) -> &'static str {
+    match own {
+        OwnSetting::VideoTools => "mcp",
+        _ => "model",
+    }
+}
 
 /// The entry of one of Superba's own settings: its value lives in the profile
 /// (in effect while it is applied, at the next switch after a change), its
@@ -1093,7 +1098,7 @@ fn own_entry(
         id: format!("{}{path}", Entry::OWN_ID_PREFIX),
         name: Some(en.text(&own.name())),
         name_zh: Some(zh.text(&own.name())),
-        category: OWN_CATEGORY.to_owned(),
+        category: own_category(own).to_owned(),
         stage: Stage::Stable,
         kind: match own.kind() {
             SettingKind::Boolean => Kind::Bool,

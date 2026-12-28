@@ -227,6 +227,7 @@ pub fn builtin_profiles() -> Vec<Profile> {
             anthropic: None,
             model_source: None,
             persistent_limit: Default::default(),
+            video_tools: false,
         },
         Profile {
             id: ProfileId::new(PROFILE_OFFICIAL),
@@ -247,6 +248,7 @@ pub fn builtin_profiles() -> Vec<Profile> {
             anthropic: None,
             model_source: None,
             persistent_limit: Default::default(),
+            video_tools: false,
         },
     ]
 }

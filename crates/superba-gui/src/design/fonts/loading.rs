@@ -12,6 +12,8 @@ type Loaded = (FontReport, FontDefinitions);
 pub struct InstalledFonts {
     report: FontReport,
     pending: Option<Receiver<Loaded>>,
+    /// The interface font asked for last (`None`: the bundled one).
+    choice: Option<String>,
 }
 
 impl InstalledFonts {
@@ -20,7 +22,25 @@ impl InstalledFonts {
         Self {
             report,
             pending: None,
+            choice: None,
         }
+    }
+
+    /// Use the installed family `choice` for the interface (`None`: the bundled
+    /// font), found and loaded in the background and shown from the next
+    /// [`Self::poll`] on. A family that is not installed leaves the default.
+    pub fn choose(&mut self, ctx: &Context, choice: Option<&str>) {
+        if self.choice.as_deref() == choice {
+            return;
+        }
+        self.choice = choice.map(str::to_owned);
+        let choice = self.choice.clone();
+        self.defer(ctx, move || {
+            Some(super::load(super::choose(
+                super::discover_cjk(),
+                choice.as_deref(),
+            )))
+        });
     }
 
     /// Faces currently supplied to egui (also used by diagnostics).
@@ -44,7 +64,6 @@ impl InstalledFonts {
         }
     }
 
-    #[cfg(any(target_os = "macos", test))]
     pub(super) fn defer(
         &mut self,
         ctx: &Context,

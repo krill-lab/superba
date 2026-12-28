@@ -31,6 +31,7 @@ fn compatible_pair(id: &str) -> (Site, Profile) {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: id.into(),
         name: "Example API".into(),
         builtin: None,

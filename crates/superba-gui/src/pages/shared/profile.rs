@@ -13,6 +13,7 @@ pub fn new_profile(site: &Site, name: String) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: ProfileId::new(site.id.as_str()),
         name,
         builtin: None,

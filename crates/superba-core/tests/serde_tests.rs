@@ -22,6 +22,7 @@ fn profile_round_trip_preserves_optional_model_url_and_key_reference() {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: "work".into(),
         name: "Work profile".into(),
         builtin: None,

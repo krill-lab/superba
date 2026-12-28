@@ -91,6 +91,7 @@ async fn add(args: &ProfileAddArgs, rt: &Runtime, out: &mut Output) -> Result {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id,
         name: args.name.clone().unwrap_or_else(|| args.id.clone()),
         builtin: None,

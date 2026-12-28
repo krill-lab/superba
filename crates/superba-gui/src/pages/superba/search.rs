@@ -19,6 +19,7 @@ pub const ROWS: &[(SuperbaSection, &str)] = &[
     (SuperbaSection::General, "prefs.wizard.run"),
     (SuperbaSection::Appearance, "settings.language.title"),
     (SuperbaSection::Appearance, "settings.theme.title"),
+    (SuperbaSection::Appearance, "prefs.font.title"),
     (SuperbaSection::Appearance, "settings.background.title"),
     (SuperbaSection::Appearance, "prefs.motion.title"),
     (SuperbaSection::Network, "prefs.network.online"),

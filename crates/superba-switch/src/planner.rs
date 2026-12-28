@@ -376,8 +376,57 @@ pub(crate) fn owned_setting_paths(state: &ConfigState, set: &ProfileSet) -> Vec<
         .as_ref()
         .and_then(|a| a.profile_id.as_ref())
         .and_then(|id| set.profile(id))
-        .map(|p| p.codex_settings.paths().map(str::to_owned).collect())
+        .map(|p| {
+            let video = VIDEO_SERVER.iter().filter(|_| p.video_tools);
+            p.codex_settings
+                .paths()
+                .chain(video.copied())
+                .map(str::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
+}
+
+/// The relay's video tools in `config.toml`
+/// ([`superba_core::settings::OwnSetting::VideoTools`]): address, tool timeout.
+const VIDEO_SERVER: [&str; 2] = [
+    "mcp_servers.krill_video.url",
+    "mcp_servers.krill_video.tool_timeout_sec",
+];
+
+/// Seconds a video tool may take.
+const VIDEO_TIMEOUT_SECS: i64 = 180;
+
+/// Add the router's video MCP server to `wanted` when the destination's
+/// profile asks for it. Only through the router, whose address carries no key;
+/// with a personal access token Codex gets the tools as a hosted app.
+fn add_video_server(set: &ProfileSet, dest: &Dest, wanted: &mut superba_core::CodexSettings) {
+    let on = dest
+        .profile_id
+        .as_ref()
+        .and_then(|id| set.profile(id))
+        .is_some_and(|p| p.video_tools);
+    let krill = dest
+        .site
+        .as_ref()
+        .is_some_and(|s| s.kind == SiteKind::Krill);
+    if !on || !krill || !dest.routed || dest.auth == Some(AuthMode::Pat) {
+        return;
+    }
+    let (Some(endpoints), Some(token)) = (&dest.endpoints, &dest.key) else {
+        return;
+    };
+    let url =
+        superba_router::token::video_mcp_url(token.expose().as_bytes(), &endpoints.openai_base_url);
+    let values = [
+        superba_core::SettingValue::String(url.to_string()),
+        superba_core::SettingValue::Integer(VIDEO_TIMEOUT_SECS),
+    ];
+    for (path, value) in VIDEO_SERVER.into_iter().zip(values) {
+        if let Err(error) = wanted.set(path, value) {
+            tracing::warn!(%error, path, "video tools not written");
+        }
+    }
 }
 
 /// First Codex is 0.131: earlier versions deserialize `config.toml`'s
@@ -1649,7 +1698,8 @@ impl Switcher {
         dest: &mut Dest,
         draft: &mut Draft,
     ) -> Option<SettingsPlan> {
-        let wanted = dest.codex_settings.clone()?;
+        let mut wanted = dest.codex_settings.clone()?;
+        add_video_server(set, dest, &mut wanted);
         let resolved = dest.resolved.as_mut()?;
         if !matches!(resolved.mode, ResolvedMode::Token { .. }) {
             return None;

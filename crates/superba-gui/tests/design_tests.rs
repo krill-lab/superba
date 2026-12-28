@@ -944,3 +944,46 @@ fn clickable_badges_and_toggle_icon_buttons() {
     run(vec![press(false)], &mut clicked, &mut chip);
     assert!(clicked, "a clickable badge takes clicks");
 }
+
+#[test]
+fn a_chosen_interface_font_leads_the_text_families_and_leaves_code_alone() {
+    let face = |file: &str, weight| CjkFace {
+        family: "Chosen".into(),
+        path: Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/fonts")
+            .join(file),
+        index: 0,
+        weight,
+    };
+    let report = FontReport {
+        ui: Some(Box::new(FontReport {
+            cjk_regular: Some(face("Geist-Regular.ttf", 400)),
+            cjk_bold: Some(face("Geist-SemiBold.ttf", 600)),
+            ..FontReport::default()
+        })),
+        ..FontReport::default()
+    };
+    let definitions = fonts::definitions(&report);
+    let first = |family: FontFamily| definitions.families[&family][..2].to_vec();
+    assert_eq!(
+        first(FontFamily::Proportional),
+        ["ui-regular", "geist-regular"]
+    );
+    assert_eq!(
+        first(FontFamily::Name("geist-medium".into())),
+        ["ui-bold", "geist-medium"]
+    );
+    assert_eq!(
+        first(FontFamily::Name("geist-semibold".into())),
+        ["ui-bold", "geist-semibold"]
+    );
+    assert_eq!(
+        definitions.families[&FontFamily::Monospace][0],
+        "geist-mono"
+    );
+    // Not installed: the default stays.
+    assert_eq!(
+        fonts::choose(FontReport::default(), Some("No Such Font 7f3a")),
+        FontReport::default()
+    );
+}

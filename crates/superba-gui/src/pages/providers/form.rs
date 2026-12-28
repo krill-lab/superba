@@ -319,6 +319,7 @@ pub fn prepare(
                 anthropic: None,
                 model_source: None,
                 persistent_limit: Default::default(),
+                video_tools: false,
                 id: ProfileId::new(id.as_str()),
                 name: name.to_owned(),
                 builtin: None,

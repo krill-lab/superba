@@ -31,6 +31,7 @@ fn profile(id: &str, site: &str) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: ProfileId::new(id),
         name: format!("{id} profile"),
         builtin: None,

@@ -341,6 +341,7 @@ fn krill_profile(line: LineId, auth: AuthMode) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: "krill".into(),
         name: "Krill".into(),
         builtin: None,

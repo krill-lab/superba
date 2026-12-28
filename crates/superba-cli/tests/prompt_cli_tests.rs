@@ -52,6 +52,7 @@ impl World {
             anthropic: None,
             model_source: None,
             persistent_limit: Default::default(),
+            video_tools: false,
         });
         std::fs::write(
             w.data().join("profiles.json"),

@@ -91,6 +91,7 @@ fn a_font_file_backing_several_weights_is_opened_once() {
         cjk_regular: Some(face(400)),
         cjk_medium: Some(face(500)),
         cjk_bold: Some(face(700)),
+        ui: None,
     };
     let mut files = FontFiles::default();
     let defs = definitions_with(&report, |f, geist| read_face(&mut files, f, geist));

@@ -41,3 +41,7 @@ description = "Hours of persistent mode's time budget per turn (reasoning effort
 [own_setting.persistent_renew]
 name = "Renew at the deadline"
 description = "On (the default, as upstream): once half the time limit has passed, the model's next request moves the deadline to a full time limit from then, so a long task keeps getting more time. Off: the deadline stays at the turn's start plus the time limit, a fixed upper limit. Either way Codex does not stop the turn at the deadline. Applies only to models with a time budget (currently GPT-6.3 Astra)."
+
+[own_setting.video_tools]
+name = "Video understanding tools"
+description = "Gives Codex the Krill relay's tools for watching a video (MP4 or WebM, up to 100 MB): the model uploads the file you name and looks at its pictures. Works only while the local router is on and for Krill providers; written into config.toml as the MCP server `krill_video` at the next switch, without a key. With a personal access token through the router the same tools are there without this setting. The upload runs a shell command that needs network access, so Codex may ask for approval. Off by default."

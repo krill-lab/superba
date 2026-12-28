@@ -506,7 +506,13 @@ async fn the_settings_view_lists_catalog_rows_with_values_and_hides_advanced_one
     let paths: Vec<_> = view.rows.iter().map(|r| r.path.as_str()).collect();
     assert_eq!(
         paths,
-        ["custom.thing", "features.fast_mode", "model_verbosity"]
+        [
+            "custom.thing",
+            "features.fast_mode",
+            "model_verbosity",
+            // Superba's own setting, for every Codex it knows.
+            "superba.video_tools",
+        ]
     );
     let verbosity = view
         .rows
@@ -532,6 +538,8 @@ async fn the_settings_view_lists_catalog_rows_with_values_and_hides_advanced_one
     assert!(
         view.rows
             .iter()
+            // Superba's own settings bring their own text.
+            .filter(|r| !r.path.starts_with("superba."))
             .all(|r| r.zh.is_none() || r.path == "model_verbosity")
     );
 

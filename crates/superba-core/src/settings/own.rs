@@ -20,6 +20,12 @@ use super::{CatalogKey, SettingKind, SettingValue};
 /// First segment of every own setting's path.
 pub const OWN_SETTINGS_PREFIX: &str = "superba";
 
+/// Oldest Codex the settings catalog covers; all of them read an MCP server's
+/// `url`.
+const VIDEO_TOOLS_SINCE: CodexVersion = CodexVersion::new(0, 131, 0);
+
+const VIDEO_TOOLS_DESCRIPTION: &str = "Gives Codex the Krill relay's tools for watching a video (MP4 or WebM, up to 100 MB): the model uploads the file you name and looks at its pictures. Works only while the local router is on and for Krill providers; written into config.toml as the MCP server `krill_video` at the next switch, without a key. With a personal access token through the router the same tools are there without this setting. The upload runs a shell command that needs network access, so Codex may ask for approval. Off by default.";
+
 /// True if `path` is one of Superba's own settings or under their prefix
 /// (`superba`, `superba.<...>`).
 pub fn is_own_setting_path(path: &str) -> bool {
@@ -38,17 +44,25 @@ pub enum OwnSetting {
     PersistentHours,
     /// Renew persistent mode's deadline ([`crate::PersistentLimit::renew`]).
     PersistentRenew,
+    /// The relay's video tools as an MCP server of the local router
+    /// ([`Profile::video_tools`]).
+    VideoTools,
 }
 
 impl OwnSetting {
     /// Every own setting, in display order.
-    pub const ALL: [OwnSetting; 2] = [OwnSetting::PersistentHours, OwnSetting::PersistentRenew];
+    pub const ALL: [OwnSetting; 3] = [
+        OwnSetting::PersistentHours,
+        OwnSetting::PersistentRenew,
+        OwnSetting::VideoTools,
+    ];
 
     /// Dotted path (`superba.persistent_turn_budget.hours`).
     pub fn path(self) -> &'static str {
         match self {
             OwnSetting::PersistentHours => "superba.persistent_turn_budget.hours",
             OwnSetting::PersistentRenew => "superba.persistent_turn_budget.renew",
+            OwnSetting::VideoTools => "superba.video_tools",
         }
     }
 
@@ -61,7 +75,7 @@ impl OwnSetting {
     pub fn kind(self) -> SettingKind {
         match self {
             OwnSetting::PersistentHours => SettingKind::Integer,
-            OwnSetting::PersistentRenew => SettingKind::Boolean,
+            OwnSetting::PersistentRenew | OwnSetting::VideoTools => SettingKind::Boolean,
         }
     }
 
@@ -72,7 +86,7 @@ impl OwnSetting {
                 Some(i64::from(MIN_PERSISTENT_HOURS)),
                 Some(i64::from(MAX_PERSISTENT_HOURS)),
             ),
-            OwnSetting::PersistentRenew => (None, None),
+            OwnSetting::PersistentRenew | OwnSetting::VideoTools => (None, None),
         }
     }
 
@@ -81,17 +95,28 @@ impl OwnSetting {
         match self {
             OwnSetting::PersistentHours => None,
             OwnSetting::PersistentRenew => Some(SettingValue::Bool(true)),
+            OwnSetting::VideoTools => Some(SettingValue::Bool(false)),
         }
     }
 
     /// First Codex version the setting has an effect with.
     pub fn since(self) -> CodexVersion {
-        persistent_turn_budget_since()
+        match self {
+            OwnSetting::PersistentHours | OwnSetting::PersistentRenew => {
+                persistent_turn_budget_since()
+            }
+            OwnSetting::VideoTools => VIDEO_TOOLS_SINCE,
+        }
     }
 
     /// True if a Codex of `version` uses the setting.
     pub fn supported_by(self, version: &CodexVersion) -> bool {
-        reads_persistent_turn_budget(version)
+        match self {
+            OwnSetting::PersistentHours | OwnSetting::PersistentRenew => {
+                reads_persistent_turn_budget(version)
+            }
+            OwnSetting::VideoTools => *version >= VIDEO_TOOLS_SINCE,
+        }
     }
 
     /// Display name.
@@ -103,6 +128,9 @@ impl OwnSetting {
             ),
             OwnSetting::PersistentRenew => {
                 LocalizedText::new("own_setting.persistent_renew.name", "Renew at the deadline")
+            }
+            OwnSetting::VideoTools => {
+                LocalizedText::new("own_setting.video_tools.name", "Video understanding tools")
             }
         }
     }
@@ -117,6 +145,10 @@ impl OwnSetting {
             OwnSetting::PersistentRenew => LocalizedText::new(
                 "own_setting.persistent_renew.description",
                 "On (the default, as upstream): once half the time limit has passed, the model's next request moves the deadline to a full time limit from then, so a long task keeps getting more time. Off: the deadline stays at the turn's start plus the time limit, a fixed upper limit. Either way Codex does not stop the turn at the deadline. Applies only to models with a time budget (currently GPT-6.3 Astra).",
+            ),
+            OwnSetting::VideoTools => LocalizedText::new(
+                "own_setting.video_tools.description",
+                VIDEO_TOOLS_DESCRIPTION,
             ),
         }
     }
@@ -140,6 +172,7 @@ impl OwnSetting {
         match self {
             OwnSetting::PersistentHours => limit.hours.map(|h| SettingValue::Integer(h.into())),
             OwnSetting::PersistentRenew => limit.renew.map(SettingValue::Bool),
+            OwnSetting::VideoTools => profile.video_tools.then_some(SettingValue::Bool(true)),
         }
     }
 
@@ -164,6 +197,8 @@ impl OwnSetting {
             }
             (OwnSetting::PersistentRenew, None) => limit.renew = None,
             (OwnSetting::PersistentRenew, Some(SettingValue::Bool(b))) => limit.renew = Some(*b),
+            (OwnSetting::VideoTools, None) => profile.video_tools = false,
+            (OwnSetting::VideoTools, Some(SettingValue::Bool(b))) => profile.video_tools = *b,
             (_, Some(other)) => {
                 let expected = match self.kind() {
                     SettingKind::Boolean => "true or false".to_owned(),

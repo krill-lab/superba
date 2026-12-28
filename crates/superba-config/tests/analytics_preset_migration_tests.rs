@@ -46,6 +46,7 @@ fn profile(id: &str, site: &str, analytics: Option<bool>) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
     }
 }
 

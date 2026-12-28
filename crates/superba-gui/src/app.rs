@@ -945,6 +945,7 @@ impl SuperbaApp {
             style::install(ctx, theme);
             self.applied_theme = Some(theme);
         }
+        self.fonts.choose(ctx, self.settings.ui_font.as_deref());
         backdrop::set(ctx, self.settings.background);
         crate::design::motion::set_reduced(ctx, self.settings.reduce_motion);
     }

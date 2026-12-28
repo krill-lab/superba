@@ -40,3 +40,7 @@ description = "持续模式（推理强度 `persistent`）每轮的时间预算�
 [own_setting.persistent_renew]
 name = "到时间后续期"
 description = "打开（默认，与官方相同）：用掉一半时间后，模型的下一次请求把截止时间改为从那时起再加一个完整的时间上限，长任务会不断得到新的时间。关闭：截止时间固定为本轮开始时间加时间上限，是固定的上限。两种情况下 Codex 到截止时间都不会停止这一轮。只对有时间预算的模型生效（目前只有 GPT-6.3 Astra）。"
+
+[own_setting.video_tools]
+name = "视频理解工具"
+description = "给 Codex 加上 Krill 中转的看视频工具（MP4 或 WebM，最大 100 MB）：模型会上传你指定的文件并查看画面。只在本地路由打开、且供应商是 Krill 时生效；下次切换时写入 config.toml，名为 `krill_video` 的 MCP 服务器，不含 key。用个人访问令牌（PAT）经路由时，不开这项也有同样的工具。上传要执行一条需要联网的命令，Codex 可能会请你批准。默认关闭。"

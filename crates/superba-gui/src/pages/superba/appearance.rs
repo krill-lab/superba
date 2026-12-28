@@ -74,6 +74,30 @@ pub fn background_swatches(ui: &mut Ui, cx: &Cx<'_>, value: &mut Background) {
     ui.label(Text::small(cx.tr.t(backdrop::name_key(*value)), cx.pal).color(cx.pal.text));
 }
 
+/// The interface font: the bundled one or an installed family.
+fn font_choice(ui: &mut Ui, cx: &Cx<'_>, value: &mut Option<String>) {
+    let default = cx.tr.t("prefs.font.default");
+    let families = crate::design::fonts::installed_families(ui.ctx());
+    let shown = value.clone().unwrap_or_else(|| default.to_string());
+    crate::design::widgets::Dropdown::new("ui-font")
+        .label(cx.tr.t("prefs.font.title"))
+        .selected_text(shown)
+        .fixed_width(220.0)
+        .menu_height(320.0)
+        .loading(families.is_none())
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(value.is_none(), &*default).clicked() {
+                *value = None;
+            }
+            for family in families.unwrap_or_default() {
+                let chosen = value.as_deref() == Some(family);
+                if ui.selectable_label(chosen, family).clicked() {
+                    *value = Some(family.clone());
+                }
+            }
+        });
+}
+
 /// Draw this section and save changes immediately.
 pub fn show(ui: &mut Ui, cx: &Cx<'_>, settings: &mut Settings, out: &mut Vec<Action>) {
     let before = settings.clone();
@@ -113,6 +137,14 @@ pub fn show(ui: &mut Ui, cx: &Cx<'_>, settings: &mut Settings, out: &mut Vec<Act
                     .small()
                     .show(ui);
             },
+        );
+        row(
+            ui,
+            cx,
+            &cx.tr.t("prefs.font.title"),
+            &cx.tr.t("prefs.font.desc"),
+            false,
+            |ui| font_choice(ui, cx, &mut settings.ui_font),
         );
         row(
             ui,

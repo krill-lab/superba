@@ -434,6 +434,16 @@ fn cached_definitions(
     (definitions, deferred)
 }
 
+/// Every face of `report`, converted now where egui cannot draw it.
+pub(super) fn load(
+    report: FontReport,
+    cache: Option<&FontCache>,
+) -> (FontReport, egui::FontDefinitions) {
+    with_fallback(report, |candidate| {
+        cached_definitions(candidate, cache, true).0
+    })
+}
+
 pub(super) fn install(
     ctx: &egui::Context,
     report: FontReport,

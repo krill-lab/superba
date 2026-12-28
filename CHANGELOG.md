@@ -5,6 +5,18 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Added
+- Dictation through the local router: with a Krill provider that uses a personal access token, the microphone button of ChatGPT (and Codex's own audio transcripts) is transcribed by the relay, free of charge, on every line. Until now the router answered it 404.
+- Video understanding through the local router, for the same providers: Codex uploads the local MP4 or WebM file a tool asks for and looks at it (a relay that offers Video Understanding is needed). Like Sound it does not work over the domestic fast line (国内极速); its requests use the CDN line of the same relay.
+  With an API key instead of a personal access token, turn on "Video understanding tools" (Codex settings → MCP; `spb settings set superba.video_tools=true`): Superba writes the relay's video tools into `config.toml` as the MCP server `krill_video` of the local router, without a key, at the next switch. Off by default.
+- Voice over a WebSocket through the local router: OpenAI Realtime clients can use `ws://127.0.0.1:<port>/v1/realtime?model=gpt-realtime-2` with the router token, and so can programs that start a Codex app-server voice session with the `websocket` transport (`[realtime] version = "v2"`, `experimental_realtime_ws_model = "gpt-realtime-2"`). The voice buttons of ChatGPT and of the Codex terminal do not use it: they only make WebRTC calls (checked in ChatGPT 26.1218 and Codex 0.180.0), which the relay does not offer.
+- Interface font (Superba → Appearance): pick an installed font instead of the bundled one. Code keeps its monospaced font.
+
+### Changed
+- Codex settings catalog: Codex 0.181.0-alpha.34 replaces 0.181.0-alpha.15 (one new setting, the "show in file manager" shortcut of the terminal's sidebar), with its Chinese text. The desktop app list has 26.1218.102019; the speed menu and predictions work on it unchanged.
+
 ## [0.1.2-alpha.16] - 2026-12-24
 
 ### Added

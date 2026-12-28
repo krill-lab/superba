@@ -626,6 +626,7 @@ fn new_key_profile(site: &Site, id: ProfileId, name: String) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
     }
 }
 

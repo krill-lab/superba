@@ -708,6 +708,7 @@ pub fn krill_profile(id: &str, line: Option<&str>, auth: AuthMode) -> Profile {
         anthropic: None,
         model_source: None,
         persistent_limit: Default::default(),
+        video_tools: false,
         id: ProfileId::new(id),
         name: id.into(),
         builtin: None,

@@ -106,6 +106,10 @@ pub struct FontReport {
     pub cjk_medium: Option<CjkFace>,
     /// Bold CJK face (backs the semibold family).
     pub cjk_bold: Option<CjkFace>,
+    /// The faces of the interface font the user chose (Preferences →
+    /// Appearance), in front of Geist for all sans-serif text; its Chinese
+    /// glyphs, if it has any, are the `cjk_*` faces as well.
+    pub ui: Option<Box<FontReport>>,
 }
 
 impl FontReport {
@@ -332,6 +336,7 @@ fn pick_cjk_families(db: &fontdb::Database, families: &[&str]) -> FontReport {
             cjk_regular: Some(regular),
             cjk_medium: closest(&faces, 500, &|w| (500..600).contains(&w)),
             cjk_bold: bold,
+            ui: None,
         };
     }
     FontReport::default()
@@ -423,6 +428,14 @@ fn read_face(files: &mut FontFiles, face: &CjkFace, geist: &[u8]) -> Option<Font
 }
 
 fn face_data(bytes: Blob, index: u32, face: &CjkFace, geist: &[u8]) -> FontData {
+    if geist.is_empty() {
+        // The chosen interface font sets the line itself: nothing to align to.
+        let mut tweak = egui::FontTweak::default();
+        if alignment::weight_range((*bytes).as_ref(), index).is_some() {
+            tweak.coords.push(b"wght", f32::from(face.weight));
+        }
+        return FontData::from_blob(bytes, index).tweak(tweak);
+    }
     let tweak = cjk_tweak((*bytes).as_ref(), index, face.weight, &face.family, geist);
     FontData::from_blob(bytes, index).tweak(tweak)
 }
@@ -430,9 +443,11 @@ fn face_data(bytes: Blob, index: u32, face: &CjkFace, geist: &[u8]) -> FontData 
 mod alignment;
 #[cfg(any(target_os = "macos", test))]
 mod cache;
+mod choice;
 mod loading;
 #[cfg(target_os = "macos")]
 mod macos;
+pub use choice::{choose, installed_families};
 pub use loading::InstalledFonts;
 #[cfg(any(target_os = "macos", test))]
 mod sfnt;
@@ -473,6 +488,25 @@ fn definitions_with(
         .cjk_bold
         .as_ref()
         .and_then(|face| read(face, GEIST_SEMIBOLD));
+    // The user's interface font (without a regular face it is not used).
+    let mut own = |face: &Option<CjkFace>| face.as_ref().and_then(|f| read(f, &[]));
+    let ui = report.ui.as_deref().and_then(|ui| {
+        let regular = own(&ui.cjk_regular)?;
+        Some((regular, own(&ui.cjk_medium), own(&ui.cjk_bold)))
+    });
+    let has_ui = ui.is_some();
+    let (mut has_ui_medium, mut has_ui_bold) = (false, false);
+    if let Some((regular, medium, bold)) = ui {
+        add("ui-regular", regular);
+        if let Some(data) = medium {
+            add("ui-medium", data);
+            has_ui_medium = true;
+        }
+        if let Some(data) = bold {
+            add("ui-bold", data);
+            has_ui_bold = true;
+        }
+    }
     let has_regular = regular.is_some();
     let has_medium = medium.is_some();
     let has_bold = bold.is_some();
@@ -487,7 +521,15 @@ fn definitions_with(
     }
 
     let chain = |primary: &str, weight: Weight| -> Vec<String> {
-        let mut v = vec![primary.to_owned()];
+        let mut v = Vec::new();
+        if has_ui && !primary.starts_with("geist-mono") {
+            v.push(match weight {
+                Weight::Medium if has_ui_medium => "ui-medium".to_owned(),
+                Weight::Medium | Weight::Semibold if has_ui_bold => "ui-bold".to_owned(),
+                _ => "ui-regular".to_owned(),
+            });
+        }
+        v.push(primary.to_owned());
         if weight == Weight::Medium && has_medium {
             v.push("cjk-medium".into());
         }
@@ -571,15 +613,33 @@ pub fn install(ctx: &egui::Context) -> InstalledFonts {
     let report = discover_cjk();
     #[cfg(target_os = "macos")]
     {
-        let cache = superba_switch::detect_context()
-            .ok()
-            .map(|context| cache::FontCache::new(context.data_dir.cache_dir().join("fonts")));
-        macos::install(ctx, report, cache)
+        macos::install(ctx, report, font_cache())
     }
     #[cfg(not(target_os = "macos"))]
     {
         let definitions = definitions(&report);
         InstalledFonts::new(ctx, report, definitions)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn font_cache() -> Option<cache::FontCache> {
+    superba_switch::detect_context()
+        .ok()
+        .map(|context| cache::FontCache::new(context.data_dir.cache_dir().join("fonts")))
+}
+
+/// The complete definitions for `report`, converting faces when needed (slow
+/// on macOS: not for the UI thread).
+fn load(report: FontReport) -> (FontReport, FontDefinitions) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::load(report, font_cache().as_ref())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let definitions = definitions(&report);
+        (report, definitions)
     }
 }
 
