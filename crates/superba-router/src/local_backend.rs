@@ -193,6 +193,8 @@ const EXACT: &[(Verb, &str, Answer)] = &[
     (Get, "/ps/plugins/workspace/shared", Json(plugin_list)),
     (Get, "/ps/plugins/workspace/created", Json(plugin_list)),
     (Any, "/ps/mcp", Mcp),
+    // Dictation without a Krill member (crate::hosted_apps relays it).
+    (Post, "/transcribe", NotFound),
     (Get, "/plugins/featured", Json(featured)),
     (Get, "/connectors/directory/list", Json(directory)),
     (Get, "/connectors/directory/list_workspace", Json(directory)),
@@ -281,6 +283,15 @@ pub(crate) fn route(method: &Method, path: &str) -> Option<Route> {
         label,
         answer: NotFound,
     })
+}
+
+/// The video MCP server without a member that has one ([`crate::hosted_apps`]):
+/// no tools.
+pub(crate) fn video_mcp() -> Route {
+    Route {
+        label: "mcp/video",
+        answer: Mcp,
+    }
 }
 
 /// Answer `req` locally: count it, read or discard its body, reply.

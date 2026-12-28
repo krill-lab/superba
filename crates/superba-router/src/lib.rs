@@ -76,6 +76,10 @@
 //! - **Hosted apps** (`hosted_apps`): when the address carries the backend
 //!   token, the hosted apps MCP server and its plugin entries (Sound) are
 //!   relayed to the first Krill member with its key; a tool call is sent once.
+//!   So are dictation (`/transcribe`), the file uploads of hosted tools and
+//!   the video MCP server.
+//! - **Voice** (`realtime`): OpenAI Realtime WebSockets are joined to the first
+//!   Krill member's `/v1/realtime`, unread.
 //! - **Admin API** (`/_superba/v1/*`, per-instance token in `runtime.json`):
 //!   status and metrics ([`status`]), reload, probe, shutdown; [`client`] calls it.
 //! - **Request log and stats line** ([`stats`], [`store`]; only while the
@@ -149,6 +153,7 @@ mod hosted_apps;
 mod local_backend;
 mod probe;
 mod proxy;
+mod realtime;
 mod server;
 mod state;
 mod ws;
@@ -164,6 +169,7 @@ pub use config::{
 };
 pub use forward::ROUTE_HEADER;
 pub use health::LineState;
+pub use hosted_apps::VIDEO_MCP_PATH;
 pub use openai::OpenAiConfig;
 pub use paths::RouterPaths;
 pub use runtime::RuntimeInfo;

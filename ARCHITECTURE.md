@@ -189,6 +189,13 @@ profiles become ordinary settings) and the first save keeps `profiles.v1.json`.
   `tools/call` is sent once (another line only when it was not delivered); a
   relay without Sound leaves the local empty answers. `server/discover` must be
   answered -32601, or Codex never sends `initialize`.
+  The same token opens dictation (`/transcribe`, any line, may be asked again),
+  the file records of hosted tools (`/files` with a `codex_connector_id`; other
+  uploads stay local) and the relay's video MCP server (`/v1/mcp/video`).
+- Voice (`superba-router::realtime`): a WebSocket upgrade on `/realtime` below a
+  router prefix, or on the bare Codex base URL (where Codex opens it), is joined
+  to the first Krill member's `/v1/realtime`, bytes unread. It needs the router
+  token, never uses the domestic fast line and fails over only before the upgrade.
 - PAT restarts (`rules::decide_local`): API key <-> PAT is a full restart
   (`FullRestartReason::AuthModeChanged`: the app signs in to the token's account,
   confirms it and replaces its window); a PAT destination whose auth address the

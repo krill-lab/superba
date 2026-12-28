@@ -654,6 +654,12 @@ async fn dispatch(
         crate::hosted_apps::unwrap_address(generation.router_token.expose().as_bytes(), &mut req);
     }
     let path = req.uri().path().to_owned();
+    if let Some(route) = crate::hosted_apps::video_route(&req) {
+        if crate::hosted_apps::relays(&req) {
+            return crate::hosted_apps::answer(&shared, req, route).await;
+        }
+        return crate::local_backend::answer(&shared, req, route).await;
+    }
     if path.starts_with(ADMIN_PREFIX) {
         // Over a WSL listener only `health` answers (reachability checks).
         if entry == Entry::Wsl && path != format!("{ADMIN_PREFIX}health") {
@@ -687,7 +693,10 @@ async fn dispatch(
     }
     // ChatGPT backend calls besides model traffic (PAT router mode) are
     // answered here and never reach a member (crate::local_backend).
-    if !crate::account::handles(&path)
+    let voice = ws::is_upgrade(&req)
+        && strip_prefix(&path).is_some_and(|rest| crate::realtime::is_voice(&rest));
+    if !voice
+        && !crate::account::handles(&path)
         && let Some(route) = crate::local_backend::route(req.method(), &path)
     {
         if crate::hosted_apps::relays(&req) {
@@ -881,6 +890,8 @@ async fn dispatch(
         answer
     } else if openai.is_some() {
         crate::openai::handle(shared, req, rest, admission).await
+    } else if voice {
+        crate::realtime::proxy(shared, req, admission).await
     } else if ws::is_upgrade(&req) {
         ws::proxy_ws(shared, req, rest, admission).await
     } else if req.method() == http::Method::GET && rest.trim_end_matches('/') == "/models" {

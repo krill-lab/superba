@@ -182,6 +182,20 @@ pub fn backend_url(router_token: &[u8], base_url: &url::Url) -> url::Url {
     url
 }
 
+/// The router's address of the Krill member's video MCP server for Codex,
+/// given its Codex address. The backend token in it is the only credential, so
+/// no key is written next to it.
+pub fn video_mcp_url(router_token: &[u8], base_url: &url::Url) -> url::Url {
+    let mut url = base_url.clone();
+    url.set_path(&format!(
+        "/{}{}",
+        backend_token(router_token),
+        crate::VIDEO_MCP_PATH
+    ));
+    url.set_query(None);
+    url
+}
+
 /// Prefix of the token Codex presents to the router (its `OPENAI_API_KEY`).
 pub const ROUTER_TOKEN_PREFIX: &str = "sbr_";
 /// Prefix of the per-instance admin token.
