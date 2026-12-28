@@ -1,8 +1,8 @@
 {
   "index_format": 1,
   "catalog_format": 1,
-  "serial": 52,
-  "generated": "2026-12-24",
+  "serial": 54,
+  "generated": "2026-12-28",
   "repo": "openai/codex",
   "latest": "0.180.0",
   "versions": [
@@ -447,12 +447,12 @@
       "changes": "dist/changes/codex-0.180.0.md"
     },
     {
-      "version": "0.181.0-alpha.15",
-      "tag": "rust-v0.181.0-alpha.15",
-      "commit": "62279012702d49d41e4328aea02c0404ed4af7a8",
+      "version": "0.181.0-alpha.34",
+      "tag": "rust-v0.181.0-alpha.34",
+      "commit": "ca3330cf1adbff537f9e28969c3708981d73b88f",
       "prerelease": true,
-      "path": "dist/codex-0.181.0-alpha.15.json",
-      "changes": "dist/changes/codex-0.181.0-alpha.15.md"
+      "path": "dist/codex-0.181.0-alpha.34.json",
+      "changes": "dist/changes/codex-0.181.0-alpha.34.md"
     }
   ],
   "files": [
@@ -737,9 +737,9 @@
       "size": 394025
     },
     {
-      "path": "dist/codex-0.181.0-alpha.15.json",
-      "sha256": "d4d9090629fde4dcbf121367ce17a95223d4f34af85f10c8e7ff95ab4690694b",
-      "size": 406422
+      "path": "dist/codex-0.181.0-alpha.34.json",
+      "sha256": "81d583be3667974fbdd493e9df1cca6ec603c04fc7fde9c4e031076ff189f2f3",
+      "size": 406792
     },
     {
       "path": "overlay/config-agents.toml",
@@ -768,8 +768,8 @@
     },
     {
       "path": "overlay/config-interface.toml",
-      "sha256": "dd96b5fae0b5be9dc064158dc11facd6a99f7cda8a07b39c60546d34ae7bfb84",
-      "size": 126891
+      "sha256": "9ae3b9b634ee81fb54eb0884405dffd7330af0df84ca1770a4c1edd8d34be4e4",
+      "size": 127389
     },
     {
       "path": "overlay/config-mcp.toml",
@@ -788,7 +788,7 @@
     },
     {
       "path": "overlay/config-provider.toml",
-      "sha256": "e8d0105f0b828840ef34c06113abf3ea590ad793a8d6db954a6a54803be2d8dc",
+      "sha256": "b6df47614943668cb8be27c95326cf4c65fb78ebf14c6cf5f10e2f69717fb48b",
       "size": 49048
     },
     {
@@ -808,7 +808,7 @@
     },
     {
       "path": "overlay/config-tools.toml",
-      "sha256": "eaf20a148ed0aaa0fd239d7181717d173c6e2b2db3b3e5c30de48171c9328cb0",
+      "sha256": "360ebb93de56e7f66c720a067adee5254c74b5a5fe11400d825a0ba5261e8725",
       "size": 27680
     },
     {

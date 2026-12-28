@@ -12,10 +12,10 @@ Feature stages from Codex 0.180.0 (linux).
 
 | | Entries | English (official) | English missing | with en_note | Chinese current | Chinese stale | Chinese missing |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| config | 970 | 633 | 337 | 0 | 970 | 0 | 0 |
+| config | 971 | 634 | 337 | 0 | 971 | 0 | 0 |
 | feature | 268 | 4 | 264 | 0 | 268 | 0 | 0 |
 | value | 72 | 72 | 0 | 0 | 72 | 0 | 0 |
-| **all** | 1310 | 709 | 601 | 0 | 1310 | 0 | 0 |
+| **all** | 1311 | 710 | 601 | 0 | 1311 | 0 | 0 |
 
 Retired entries kept for their written text: 1.
 
@@ -40,7 +40,7 @@ Retired entries kept for their written text: 1.
 | `overlay/config-apps.toml` | 76 | 61 | 15 | 0 | 76 | 0 | 0 |
 | `overlay/config-context.toml` | 47 | 45 | 2 | 0 | 47 | 0 | 0 |
 | `overlay/config-features.toml` | 161 | 69 | 92 | 0 | 161 | 0 | 0 |
-| `overlay/config-interface.toml` | 307 | 284 | 23 | 0 | 307 | 0 | 0 |
+| `overlay/config-interface.toml` | 308 | 285 | 23 | 0 | 308 | 0 | 0 |
 | `overlay/config-mcp.toml` | 63 | 33 | 30 | 0 | 63 | 0 | 0 |
 | `overlay/config-model.toml` | 11 | 8 | 3 | 0 | 11 | 0 | 0 |
 | `overlay/config-other.toml` | 15 | 13 | 2 | 0 | 15 | 0 | 0 |
