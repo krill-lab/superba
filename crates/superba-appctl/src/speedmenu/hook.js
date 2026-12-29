@@ -90,10 +90,11 @@
   };
   const api = Object.freeze({
     state,
-    // The local host signed in with an API key gets the speed tier like a
-    // ChatGPT sign-in; everything else keeps the app's own answer.
+    // Match the desktop's discovered and Codex-managed SSH host IDs.
+    // Other remote kinds keep the app's own speed policy.
     allow(host, method) {
-      const ok = host === "local" && (method === "apikey" || method === "apiKey");
+      const ssh = typeof host === "string" && /^remote-ssh-(?:discovered|codex-managed):[^:\s]+$/.test(host);
+      const ok = (host === "local" || ssh) && (method === "apikey" || method === "apiKey");
       if (ok) state.allowed += 1;
       return ok;
     },

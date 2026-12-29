@@ -34,8 +34,8 @@
 //! as React keep that form), so the rules accept both ([`CALLEE`]).
 //!
 //! Each patch keeps the original condition and adds `|| allow(host, method)`,
-//! a call into the page policy Superba installs (local host and API-key
-//! sign-in only, see `hook.js`). The Copilot checks in front of the queue
+//! a call into the page policy Superba installs (API-key sign-ins on local
+//! and SSH hosts, see `hook.js`). The Copilot checks in front of the queue
 //! gates stay as they are. Each gate must match in exactly one module, and
 //! the first four go together: when one is missing none is patched.
 //!
@@ -117,7 +117,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 8;
+pub const PLAN_VERSION: u32 = 9;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -198,8 +198,7 @@ pub const PREDICTION_GATE: &str = "4290031608";
 /// [`PREDICTION_GATE`] as the last argument of a gate check.
 const PREDICTION_GATE_ARG: &str = "\"4290031608\")";
 
-/// The page policy call: `true` only for the local host signed in with an API
-/// key (see `hook.js`).
+/// The page policy checks the host ID and the sign-in method in `hook.js`.
 fn allow(host: &str, method: &str) -> String {
     format!("globalThis.__superbaSpeedMenu?.allow?.({host},{method})===!0")
 }
@@ -1131,10 +1130,12 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             replace: |c, window, at| {
                 let (host, runtime) = explicit_context(c, window, at)?;
                 let (mgr, acc) = (&c["mgr"], &c["acc"]);
+                // A queued turn can override executionHostId. Only use the
+                // manager's API-key account for its own execution host.
                 Some(format!(
-                    "({}||{host}===\"local\"&&{}&&typeof {runtime}.isUsingCopilotInference==\"function\"&&!(await {runtime}.isUsingCopilotInference()))",
+                    "({}||{host}==={mgr}.getHostId()&&{}&&typeof {runtime}.isUsingCopilotInference==\"function\"&&!(await {runtime}.isUsingCopilotInference()))",
                     &c["gate"],
-                    allow(&format!("{mgr}.getHostId()"), &format!("{acc}?.type"))
+                    allow(&host, &format!("{acc}?.type"))
                 ))
             },
         },
@@ -1750,7 +1751,7 @@ mod tests {
         assert!(req.contains(r#"if("chatgpt"!==z&&"personalAccessToken"!==z&&"amazonBedrock"!==z&&!(globalThis.__superbaSpeedMenu?.allow?.(w,z)===!0))return null;"#), "{req}");
         let q = &by_id["eF56"].source;
         assert!(q.contains(r#"return k.account?.type==="chatgpt"||k.account?.type==="amazonBedrock"||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),k.account?.type)===!0})},async writeServiceTier("#), "{q}");
-        assert!(q.contains(r#"return (z?.type==="chatgpt"||z?.type==="amazonBedrock"||h==="local"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),z?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{q}");
+        assert!(q.contains(r#"return (z?.type==="chatgpt"||z?.type==="amazonBedrock"||h===e.getHostId()&&globalThis.__superbaSpeedMenu?.allow?.(h,z?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{q}");
         assert_eq!(by_id["aB12"].original_len, UI.encode_utf16().count());
         assert_eq!(by_id["aB12"].original_fnv, fnv1a_utf16(UI));
     }
@@ -1884,11 +1885,11 @@ mod tests {
         assert!(m["PAzX"].source.starts_with("PAzX:(function(e,t,n){"));
         assert!(m["ipV4"].source.starts_with("ipV4(e,t,a){"));
         assert!(q.contains(r#"return n.account?.type==="chatgpt"||n.account?.type==="amazonBedrock"||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),n.account?.type)===!0},e.getThreadModelProvider(r))},async writeServiceTier("#), "{q}");
-        assert!(q.contains(r#"return (t?.type==="chatgpt"||t?.type==="amazonBedrock"||h==="local"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{q}");
+        assert!(q.contains(r#"return (t?.type==="chatgpt"||t?.type==="amazonBedrock"||h===e.getHostId()&&globalThis.__superbaSpeedMenu?.allow?.(h,t?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{q}");
         // Apart from the gates the copy is the original property.
         let unpatched = q
             .replace("||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),n.account?.type)===!0", "")
-            .replace("(t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"||h===\"local\"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference==\"function\"&&!(await i.isUsingCopilotInference()))", "t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"");
+            .replace("(t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"||h===e.getHostId()&&globalThis.__superbaSpeedMenu?.allow?.(h,t?.type)===!0&&typeof i.isUsingCopilotInference==\"function\"&&!(await i.isUsingCopilotInference()))", "t?.type===\"chatgpt\"||t?.type===\"amazonBedrock\"");
         assert_eq!(unpatched, QUEUE_1120);
         // The document script gets it as a property of its variant's object.
         let script = super::super::document_script(&plan, PatchSets::default());
@@ -2814,7 +2815,7 @@ mod tests {
             [GateKind::QueueDefault, GateKind::QueueExplicit]
         );
         assert!(m["IVI3"].source.contains(r#"return n.account?.type==="chatgpt"||n.account?.type==="amazonBedrock"||globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),n.account?.type)===!0},e.getThreadModelProvider(r))},async writeServiceTier("#), "{}", m["IVI3"].source);
-        assert!(m["IVI3"].source.contains(r#"return (t?.type==="chatgpt"||t?.type==="amazonBedrock"||h==="local"&&globalThis.__superbaSpeedMenu?.allow?.(e.getHostId(),t?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{}", m["IVI3"].source);
+        assert!(m["IVI3"].source.contains(r#"return (t?.type==="chatgpt"||t?.type==="amazonBedrock"||h===e.getHostId()&&globalThis.__superbaSpeedMenu?.allow?.(h,t?.type)===!0&&typeof i.isUsingCopilotInference=="function"&&!(await i.isUsingCopilotInference()))?d.serviceTier:null"#), "{}", m["IVI3"].source);
         // The speed remembered per model comes back for the API key too.
         assert_eq!(m["laKk"].gates, [GateKind::ModelSpeed]);
         assert!(m["laKk"].source.contains(
