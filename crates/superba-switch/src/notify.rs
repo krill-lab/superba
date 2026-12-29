@@ -22,7 +22,7 @@ use superba_notify::{
 
 use crate::Switcher;
 
-pub use superba_notify::hooks::{claude_code_hooks, split_codex_args};
+pub use superba_notify::hooks::{claude_code_hooks, gemini_cli_hooks, split_codex_args};
 
 /// Check a channel's fields before saving (`secrets` = the typed ones plus
 /// placeholders for the stored ones): the first missing or malformed field.
@@ -292,7 +292,10 @@ impl Switcher {
                 }
                 None => None,
             }
-        } else if let Some(path) = transcript {
+        } else if event.harness != harness::GEMINI
+            && let Some(path) = transcript
+        {
+            // Gemini supplies its own transcript format, not Claude Code JSONL.
             let now = event.at;
             tokio::task::spawn_blocking(move || {
                 enrich::read_tail(&path).map(|text| enrich::claude_turn(&text, now))
@@ -511,6 +514,19 @@ impl Switcher {
             notes: vec![LocalizedText::new(
                 "notify.hook.claude_code",
                 "Claude Code: Stop, StopFailure and Notification hooks in settings.json, written with the Claude Code settings.",
+            )],
+        });
+        hooks_out.push(HookView {
+            harness: harness::GEMINI.into(),
+            events: vec![EventKind::TurnComplete, EventKind::NeedsApproval],
+            mechanism: "hooks.AfterAgent / hooks.Notification".into(),
+            file: None,
+            state: HookState::External,
+            command: vec![hooks::hook_command(&program, harness::GEMINI)],
+            chained: Vec::new(),
+            notes: vec![LocalizedText::new(
+                "notify.hook.gemini",
+                "Merge the task and approval hooks into ~/.gemini/settings.json, keeping existing hooks.",
             )],
         });
         Ok(NotifyHooks {

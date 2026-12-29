@@ -63,6 +63,7 @@ pub const ROWS: &[(SuperbaSection, &str)] = &[
     (SuperbaSection::Notify, "prefs.notify.hooks.codex_approvals"),
     (SuperbaSection::Notify, "prefs.notify.hooks.errors_title"),
     (SuperbaSection::Notify, "prefs.notify.hooks.claude"),
+    (SuperbaSection::Notify, "prefs.notify.hooks.gemini"),
 ];
 
 /// Platform-specific window terminology keeps the same row identity.
@@ -194,9 +195,10 @@ pub(crate) fn row(
     if !visible(ui.ctx(), &[title, desc, key.unwrap_or("")]) {
         return;
     }
-    // The installer-source explanation is a paragraph, and its three-way
-    // selector exceeds the ordinary control column. Keep both on their own row.
+    // The installer-source selector and the notification source switches
+    // exceed the ordinary control column. Keep them on their own row.
     let compact = ui.available_width() < 620.0
+        || key == Some("prefs.notify.events.harness_title")
         || key == Some("prefs.network.app_source")
         || (key == Some("prefs.network.source") && ui.available_width() < 860.0);
     let toggle = key.is_some_and(|key| {

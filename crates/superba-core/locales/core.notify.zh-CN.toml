@@ -85,3 +85,4 @@ hook.codex_foreign = "你原来的 notify 程序仍会运行：Superba 的钩子
 hook.codex_approvals = "需要批准：Codex 的生命周期钩子（PermissionRequest）必须先在 Codex 里审核并信任（/hooks）才会运行。"
 hook.codex_errors = "出错的任务要从 Codex 的会话文件里发现，Superba 运行时（含托盘）才能发出。"
 hook.claude_code = "Claude Code：settings.json 里的 Stop、StopFailure 和 Notification 钩子，随 Claude Code 设置一起写入。"
+hook.gemini = "将任务完成和权限请求钩子合并到 ~/.gemini/settings.json，保留已有钩子。"

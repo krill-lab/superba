@@ -29,6 +29,8 @@ pub mod harness {
     pub const CODEX: &str = "codex";
     /// Anthropic Claude Code.
     pub const CLAUDE_CODE: &str = "claude-code";
+    /// Google Gemini CLI.
+    pub const GEMINI: &str = "gemini";
     /// Superba itself (switches, router, updates).
     pub const SUPERBA: &str = "superba";
 
@@ -37,6 +39,7 @@ pub mod harness {
         match id {
             CODEX => "Codex".into(),
             CLAUDE_CODE => "Claude Code".into(),
+            GEMINI => "Gemini CLI".into(),
             SUPERBA => "Superba".into(),
             "opencode" => "opencode".into(),
             "pi" => "pi".into(),
@@ -934,7 +937,7 @@ pub enum HookState {
     Foreign,
     /// The harness's configuration cannot be read.
     Unreadable,
-    /// Superba writes it elsewhere (another page owns that file).
+    /// Managed outside this page (another editor or a manual settings merge).
     External,
 }
 

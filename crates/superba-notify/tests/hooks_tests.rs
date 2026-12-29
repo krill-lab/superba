@@ -115,6 +115,47 @@ fn claude_code_hooks() {
 }
 
 #[test]
+fn gemini_after_agent_keeps_the_reply_but_never_the_prompt() {
+    let done = r#"{"session_id":"g1","cwd":"/home/me/web","hook_event_name":"AfterAgent",
+        "timestamp":"2026-12-10T15:12:30Z","prompt":"private question",
+        "prompt_response":"All tests pass.","stop_hook_active":false}"#;
+    let e = hooks::parse("gemini", done, NOW).unwrap().unwrap();
+    assert_eq!(e.kind, EventKind::TurnComplete);
+    assert_eq!(e.harness, "gemini");
+    assert_eq!(e.thread_id.as_deref(), Some("g1"));
+    assert_eq!(e.project().as_deref(), Some("web"));
+    assert_eq!(e.summary.as_deref(), Some("All tests pass."));
+    assert!(
+        !serde_json::to_string(&e)
+            .unwrap()
+            .contains("private question")
+    );
+    // A session spans many turns. It is not a deduplication key.
+    assert_eq!(e.turn_id, None);
+    assert_eq!(hooks::parse("claude-code", done, NOW).unwrap(), None);
+}
+
+#[test]
+fn gemini_tool_permission_keeps_sensitive_text_out_of_the_detail() {
+    let request = r#"{"hook_event_name":"Notification","notification_type":"ToolPermission",
+        "session_id":"g1","message":"private command","details":{"command":"private input"}}"#;
+    let e = hooks::parse("gemini", request, NOW).unwrap().unwrap();
+    assert_eq!(e.kind, EventKind::NeedsApproval);
+    assert_eq!(e.harness, "gemini");
+    assert_eq!(e.detail, None);
+    assert_eq!(e.summary.as_deref(), Some("private command"));
+    assert!(!serde_json::to_string(&e).unwrap().contains("private input"));
+    assert_eq!(hooks::parse("codex", request, NOW).unwrap(), None);
+    for ignored in [
+        r#"{"hook_event_name":"Notification","notification_type":"Other"}"#,
+        r#"{"hook_event_name":"BeforeAgent","prompt":"question"}"#,
+        r#"{"hook_event_name":"AfterTool"}"#,
+    ] {
+        assert_eq!(hooks::parse("gemini", ignored, NOW).unwrap(), None);
+    }
+}
+
+#[test]
 fn generic_payload_for_other_harnesses() {
     let p = r#"{"event":"turn-complete","thread_id":"s","turn_id":"t","cwd":"/w/app","title":"Refactor","duration_ms":61000}"#;
     let e = hooks::parse("opencode", p, NOW).unwrap().unwrap();
