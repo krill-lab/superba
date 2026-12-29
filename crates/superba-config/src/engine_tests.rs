@@ -55,6 +55,7 @@ impl T {
         let origin = Origin::parse("https://api.kbsfdxc.net").unwrap();
         let desired = ResolvedProfile {
             model_catalog: None,
+            clear_global_model_limits: false,
             profile_id: Some(ProfileId::new("p")),
             site_id: Some(SiteId::new("krill")),
             line_id: Some(LineId::new("overseas")),

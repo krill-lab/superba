@@ -177,6 +177,7 @@ fn line(path: &str, cfg: &str) -> Option<String> {
 fn resolved(mode: ResolvedMode) -> ResolvedProfile {
     ResolvedProfile {
         model_catalog: None,
+        clear_global_model_limits: false,
         profile_id: None,
         site_id: None,
         line_id: None,

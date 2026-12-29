@@ -144,6 +144,7 @@ pub fn token(origin: &str, mode: AuthMode, key: &str) -> ResolvedProfile {
     };
     ResolvedProfile {
         model_catalog: None,
+        clear_global_model_limits: false,
         profile_id: Some(ProfileId::new(if recommended {
             "krill-pat"
         } else {
@@ -178,6 +179,7 @@ pub fn apikey(origin: &str) -> ResolvedProfile {
 pub fn restore(mode: ResolvedMode) -> ResolvedProfile {
     ResolvedProfile {
         model_catalog: None,
+        clear_global_model_limits: false,
         profile_id: None,
         site_id: None,
         line_id: None,

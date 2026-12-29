@@ -433,6 +433,7 @@ pub fn token_profile(origin: &str, mode: AuthMode, key: &str) -> ResolvedProfile
     let origin = Origin::parse(origin).expect("origin");
     ResolvedProfile {
         model_catalog: None,
+        clear_global_model_limits: false,
         profile_id: Some("p1".into()),
         site_id: Some("krill".into()),
         line_id: Some("overseas".into()),
@@ -461,6 +462,7 @@ pub fn official_profile() -> ResolvedProfile {
 pub fn original_profile() -> ResolvedProfile {
     ResolvedProfile {
         model_catalog: None,
+        clear_global_model_limits: false,
         profile_id: None,
         site_id: None,
         line_id: None,

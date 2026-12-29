@@ -312,14 +312,24 @@ fn targets(
         })?;
         put(k::MODEL_CATALOG_JSON, Target::Set(string_repr(path)));
     }
+    let owns = |path: &str| inp.last_written.iter().any(|s| s.path == path);
     if let Some(n) = d.model.context_window {
         put(k::MODEL_CONTEXT_WINDOW, Target::Set(n.to_string()));
+    } else if d.clear_global_model_limits
+        && (doc.get_repr(k::MODEL_CONTEXT_WINDOW).is_some() || owns(k::MODEL_CONTEXT_WINDOW))
+    {
+        put(k::MODEL_CONTEXT_WINDOW, Target::Remove);
     }
     if let Some(n) = d.model.auto_compact {
         put(
             k::MODEL_AUTO_COMPACT_TOKEN_LIMIT,
             Target::Set(n.to_string()),
         );
+    } else if d.clear_global_model_limits
+        && (doc.get_repr(k::MODEL_AUTO_COMPACT_TOKEN_LIMIT).is_some()
+            || owns(k::MODEL_AUTO_COMPACT_TOKEN_LIMIT))
+    {
+        put(k::MODEL_AUTO_COMPACT_TOKEN_LIMIT, Target::Remove);
     }
     if let Some(tier) = d.model.speed {
         put(
@@ -668,6 +678,22 @@ pub(crate) fn render(inp: &Inputs<'_>) -> Result<Rendered> {
             Some(r) => doc.set_repr(path, r)?,
             None => {
                 doc.remove(path);
+                if inp.desired.clear_global_model_limits
+                    && current.is_some()
+                    && matches!(
+                        path.as_str(),
+                        k::MODEL_CONTEXT_WINDOW | k::MODEL_AUTO_COMPACT_TOKEN_LIMIT
+                    )
+                {
+                    notes.push(
+                        note(
+                            Notice::info,
+                            "cleared_global_model_limit",
+                            "Removed top-level {key} from config.toml so per-model limits in the model catalog or local router take effect (restored on original restore).",
+                        )
+                        .with_arg("key", path),
+                    );
+                }
             }
         }
         key_changes.push(KeyChange {
