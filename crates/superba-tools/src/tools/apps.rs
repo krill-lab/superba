@@ -77,6 +77,19 @@ pub fn mac_app(cx: &Ctx, bundles: &[&str]) -> Option<PathBuf> {
     None
 }
 
+/// The first matching Windows installation, preferring the current user.
+/// A temporary search root has no registry of its own. Do not fall back to
+/// the host's installations (or their uninstall commands).
+pub(super) fn uninstall_entry(
+    cx: &Ctx,
+    keep: impl Fn(&UninstallEntry) -> bool,
+) -> Option<UninstallEntry> {
+    if cx.env.var_non_empty("SUPERBA_SEARCH_ROOT").is_some() {
+        return None;
+    }
+    winapps::uninstall_entries(keep).into_iter().next()
+}
+
 /// Check a downloaded Windows installer's signature: valid, and (when
 /// `signer` is not empty) signed by a subject containing it.
 pub async fn check_signature(op: &Op<'_>, path: &Path, signer: &str) -> Result<()> {

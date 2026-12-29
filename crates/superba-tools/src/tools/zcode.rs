@@ -126,10 +126,7 @@ pub async fn latest(cx: &Ctx, channel: &str) -> Result<Release> {
 }
 
 fn entry(cx: &Ctx) -> Option<UninstallEntry> {
-    let _ = cx;
-    winapps::uninstall_entries(|e| e.name == "ZCode" || e.name.starts_with("ZCode "))
-        .into_iter()
-        .next()
+    apps::uninstall_entry(cx, |e| e.name == "ZCode" || e.name.starts_with("ZCode "))
 }
 
 /// The app's folder: `InstallLocation`, else the folder of its uninstaller
