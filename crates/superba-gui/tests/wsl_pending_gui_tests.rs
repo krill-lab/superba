@@ -212,6 +212,17 @@ fn check_again_shows_what_another_process_left_pending() {
     assert_eq!(wsl_probes(), probes, "{}", f.all_text());
 }
 
+/// Draw until the distribution's running probe has answered: one that lands
+/// later would put its older view over the list read next.
+fn probe_answered(h: &mut Harness, state: &mut State) {
+    let start = std::time::Instant::now();
+    while state.probing(&wsl()) {
+        assert!(start.elapsed().as_secs() < 20, "the probe never answered");
+        h.until(|ui, cx, out| hosts::show(ui, cx, state, out), |_| true);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 /// A switch (this GUI's, or `spb`'s seen as a newer applied configuration in
 /// the overview) and coming back to the page read the list again (user bug 68).
 #[test]
@@ -230,6 +241,7 @@ fn a_switch_and_a_visit_read_the_list_again() {
     );
     let calls = service.hosts_now_calls();
 
+    probe_answered(&mut h, &mut state);
     // This GUI's switch finished.
     service.with_stopped_wsl_pending();
     state.after_switch();
@@ -260,6 +272,7 @@ fn a_switch_and_a_visit_read_the_list_again() {
     );
     assert_eq!(service.hosts_now_calls(), calls + 2);
 
+    probe_answered(&mut h, &mut state);
     // Coming back to the page.
     service.with_stopped_wsl_pending();
     state.entered();
