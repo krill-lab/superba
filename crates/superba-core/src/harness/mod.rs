@@ -442,12 +442,15 @@ pub struct ProviderProtocols {
     /// `anthropic` endpoint instead (`superba_core::claude::effective_endpoint`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anthropic: Option<Url>,
+    /// The Gemini API root (the client appends `/v1beta`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gemini: Option<Url>,
 }
 
 impl ProviderProtocols {
     /// Nothing declared.
     pub fn is_empty(&self) -> bool {
-        self.chat.is_none() && self.anthropic.is_none()
+        self.chat.is_none() && self.anthropic.is_none() && self.gemini.is_none()
     }
 }
 
@@ -543,6 +546,7 @@ pub fn provider_endpoints(
     };
     let declared_chat = declared.and_then(|d| d.chat.clone());
     let declared_anthropic = declared.and_then(|d| d.anthropic.clone());
+    let declared_gemini = declared.and_then(|d| d.gemini.clone());
     if site.kind == SiteKind::Krill {
         // The same all-models root as Claude Code's default Krill preset,
         // with the OpenAI /v1 suffix instead of /v1/messages.
@@ -582,12 +586,16 @@ pub fn provider_endpoints(
         ),
     };
     push(HarnessProtocol::Anthropic, anthropic, source);
-    if site.kind == SiteKind::Krill {
-        push(
-            HarnessProtocol::Gemini,
-            Some(origin.clone()),
-            EndpointSource::Krill,
-        );
+    match declared_gemini {
+        Some(url) => push(HarnessProtocol::Gemini, Some(url), EndpointSource::Declared),
+        None if site.kind == SiteKind::Krill => {
+            push(
+                HarnessProtocol::Gemini,
+                Some(origin.clone()),
+                EndpointSource::Krill,
+            );
+        }
+        None => {}
     }
     out
 }

@@ -212,6 +212,7 @@ async fn compatible_sites_offer_responses_until_more_endpoints_are_declared() {
         ProviderProtocols {
             chat: Some(Url::parse("https://chat.example.com/v1").unwrap()),
             anthropic: None,
+            gemini: Some(Url::parse("https://gemini.example.com").unwrap()),
         },
     )
     .await
@@ -221,6 +222,19 @@ async fn compatible_sites_offer_responses_until_more_endpoints_are_declared() {
         .await
         .unwrap();
     assert_eq!(plan.protocol, Some(HarnessProtocol::Chat));
+    // Declared Gemini endpoint lets Gemini CLI connect directly to a compatible site.
+    s.save_harness_settings(HarnessId::Gemini, settings("compat"))
+        .await
+        .unwrap();
+    let gemini_plan = s
+        .harness_plan(HarnessId::Gemini, HarnessPlanKind::Apply)
+        .await
+        .unwrap();
+    assert_eq!(gemini_plan.protocol, Some(HarnessProtocol::Gemini));
+    assert_eq!(
+        gemini_plan.desired.as_ref().map(|t| t.endpoint.base_text()),
+        Some("https://gemini.example.com".to_owned())
+    );
     // A protocol the provider does not offer is refused for the others too.
     let mut st = settings("compat");
     st.protocol = Some(HarnessProtocol::Anthropic);

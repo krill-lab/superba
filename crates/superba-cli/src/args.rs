@@ -1852,6 +1852,8 @@ pub enum HarnessCommand {
         chat: Option<String>,
         #[arg(long, value_name = "URL", conflicts_with = "clear", help = english("cli.harness.help.anthropic"))]
         anthropic: Option<String>,
+        #[arg(long, value_name = "URL", conflicts_with = "clear", help = english("cli.harness.help.gemini"))]
+        gemini: Option<String>,
         #[arg(long, help = english("cli.harness.help.clear_endpoints"))]
         clear: bool,
     },
@@ -1878,7 +1880,7 @@ pub struct HarnessApplyArgs {
     pub provider: Option<String>,
     #[arg(long, help = english("cli.harness.help.follow_codex"))]
     pub follow_codex: bool,
-    #[arg(long, value_name = "PROTOCOL", value_parser = ["auto", "responses", "chat", "anthropic"], help = english("cli.harness.help.protocol"))]
+    #[arg(long, value_name = "PROTOCOL", value_parser = ["auto", "responses", "chat", "anthropic", "gemini"], help = english("cli.harness.help.protocol"))]
     pub protocol: Option<String>,
     #[arg(long, value_name = "MODEL", conflicts_with = "all_models", help = english("cli.harness.help.model"))]
     pub model: Vec<String>,
