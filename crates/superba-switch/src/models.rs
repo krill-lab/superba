@@ -1177,6 +1177,7 @@ impl Switcher {
             |m: &ModelSpec| krill_keeps(m, &template, &feed_models, &profile.model_overrides);
         // Only the time limit: the models Codex lists without a file.
         let budget_bundled = out.budget_only && !budget_reads_remote(input.auth);
+        let mut published = false;
         let mut list = if budget_bundled {
             // The consumer's own entries (and the configured model).
             ModelList {
@@ -1196,7 +1197,10 @@ impl Switcher {
             // Codex's models, the members' other models, `krill/...` aliases);
             // the members' raw lists when the router cannot answer now.
             match self.router_published_list(&consumer_version).await {
-                Some(list) => list,
+                Some(list) => {
+                    published = true;
+                    list
+                }
                 None => {
                     self.router_member_list(&consumer_version, &consumer_binary, &keep, mixed)
                         .await
@@ -1275,7 +1279,36 @@ impl Switcher {
                         })
                 })
         };
-        let overrides = fold_globals(&profile.model_overrides, &profile.model, slugs, max_of);
+        let mut overrides = fold_globals(&profile.model_overrides, &profile.model, slugs, max_of);
+        if input.routed && !budget_bundled {
+            for model in &list.models {
+                if published {
+                    // The router has already applied the member and shared
+                    // limits, including each pinned alias's own ceiling.
+                    if let Some(row) = overrides.get_mut(&model.slug) {
+                        row.context_window = None;
+                        row.auto_compact = None;
+                    }
+                    continue;
+                }
+                // A raw member list still needs the shared limits. Honor
+                // the current ceiling even if it has fallen since the edit.
+                let Some(shared) = set.settings.router.catalog.overrides.get(&model.slug) else {
+                    continue;
+                };
+                let row = overrides.entry(model.slug.clone()).or_default();
+                if let Some(w) = shared.context_window {
+                    row.context_window = Some(model.max_window().map_or(w, |m| w.min(m)));
+                }
+                if let Some(c) = shared.auto_compact {
+                    let window = row
+                        .context_window
+                        .or_else(|| model.resolved_context_window());
+                    row.auto_compact =
+                        Some(window.map_or(c, |w| effective_auto_compact(w, Some(c))));
+                }
+            }
+        }
         out.folded_globals =
             profile.model.context_window.is_some() || profile.model.auto_compact.is_some();
         let suffix = suffix_applies(input.site, input.auth, speed, app_menu);
