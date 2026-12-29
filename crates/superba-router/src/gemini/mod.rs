@@ -1,6 +1,7 @@
 //! Gemini v1beta ingress. Authentication happens in the server before model
 //! discovery, admission or body parsing. Query API keys are never forwarded.
 
+mod count;
 mod tap;
 
 use crate::claude::route::{Target, attempts};
@@ -78,7 +79,7 @@ pub(crate) async fn handle(
                 for m in list.iter() {
                     let name = format!("models/{}", m.id);
                     if !models.iter().any(|v: &Value| v["name"] == name) {
-                        models.push(json!({"name":name,"displayName":m.display_name.as_deref().unwrap_or(&m.id),"supportedGenerationMethods":["generateContent","streamGenerateContent"]}));
+                        models.push(json!({"name":name,"displayName":m.display_name.as_deref().unwrap_or(&m.id),"supportedGenerationMethods":["generateContent","streamGenerateContent","countTokens"]}));
                     }
                 }
             }
@@ -91,18 +92,24 @@ pub(crate) async fn handle(
     else {
         return error(StatusCode::NOT_FOUND, "unknown Gemini endpoint");
     };
-    let stream = match operation {
-        "generateContent" => false,
-        "streamGenerateContent" => true,
+    enum Op {
+        Generate { stream: bool },
+        CountTokens,
+    }
+    let op = match operation {
+        "generateContent" => Op::Generate { stream: false },
+        "streamGenerateContent" => Op::Generate { stream: true },
+        "countTokens" => Op::CountTokens,
         _ => return error(StatusCode::NOT_FOUND, "unknown Gemini operation"),
     };
     if req.method() != Method::POST {
-        return error(
-            StatusCode::METHOD_NOT_ALLOWED,
-            "generateContent requires POST",
-        );
+        let msg = match op {
+            Op::CountTokens => "countTokens requires POST",
+            Op::Generate { .. } => "generateContent requires POST",
+        };
+        return error(StatusCode::METHOD_NOT_ALLOWED, msg);
     }
-    if stream
+    if matches!(op, Op::Generate { stream: true })
         && !req.uri().query().is_some_and(|q| {
             url::form_urlencoded::parse(q.as_bytes()).any(|(k, v)| k == "alt" && v == "sse")
         })
@@ -122,10 +129,6 @@ pub(crate) async fn handle(
     if model.is_empty() {
         return error(StatusCode::BAD_REQUEST, "model is required");
     }
-    let t0 = Instant::now();
-    let started = crate::stats::hub::now_ms();
-    shared.totals.requests.fetch_add(1, Ordering::Relaxed);
-    let active = GaugeGuard::new(shared.clone(), |t| &t.active_requests);
     let (parts, body) = req.into_parts();
     let raw = match Limited::new(body, generation.config.tuning.max_body_bytes)
         .collect()
@@ -146,37 +149,6 @@ pub(crate) async fn handle(
     if !value.is_object() {
         return error(StatusCode::BAD_REQUEST, "request must be an object");
     }
-    value["model"] = model.clone().into();
-    value["stream"] = stream.into();
-    let (harness, harness_version) =
-        crate::stats::meta::attribution(&parts.headers, RequestHarness::Gemini);
-    let session_id = parts
-        .headers
-        .get("x-gemini-session-id")
-        .or_else(|| parts.headers.get("x-session-id"))
-        .and_then(|v| v.to_str().ok())
-        .filter(|s| s.len() <= 256)
-        .map(str::to_owned);
-    let meta = RequestMeta {
-        harness,
-        harness_version,
-        protocol: RequestProtocol::Gemini,
-        model: Some(model.clone()),
-        requested_model: Some(model.clone()),
-        session_id: session_id.clone(),
-        thread_id: session_id,
-        codex_host: parts
-            .headers
-            .get(crate::forward::CODEX_HOST_HEADER)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned),
-        ..RequestMeta::default()
-    };
-    let mut tracker = generation.config.stats.is_some().then(|| {
-        shared
-            .stats
-            .track(generation.clone(), meta.clone(), t0, started)
-    });
     let mut order: Vec<usize> = generation
         .config
         .gemini
@@ -211,6 +183,48 @@ pub(crate) async fn handle(
                 .unwrap_or_else(|| model.clone()),
         })
         .collect();
+    let stream = match op {
+        Op::CountTokens => {
+            drop(admission);
+            return count::count(&shared, &parts, raw, &value, &targets).await;
+        }
+        Op::Generate { stream } => stream,
+    };
+    let t0 = Instant::now();
+    let started = crate::stats::hub::now_ms();
+    shared.totals.requests.fetch_add(1, Ordering::Relaxed);
+    let active = GaugeGuard::new(shared.clone(), |t| &t.active_requests);
+    value["model"] = model.clone().into();
+    value["stream"] = stream.into();
+    let (harness, harness_version) =
+        crate::stats::meta::attribution(&parts.headers, RequestHarness::Gemini);
+    let session_id = parts
+        .headers
+        .get("x-gemini-session-id")
+        .or_else(|| parts.headers.get("x-session-id"))
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| s.len() <= 256)
+        .map(str::to_owned);
+    let meta = RequestMeta {
+        harness,
+        harness_version,
+        protocol: RequestProtocol::Gemini,
+        model: Some(model.clone()),
+        requested_model: Some(model.clone()),
+        session_id: session_id.clone(),
+        thread_id: session_id,
+        codex_host: parts
+            .headers
+            .get(crate::forward::CODEX_HOST_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned),
+        ..RequestMeta::default()
+    };
+    let mut tracker = generation.config.stats.is_some().then(|| {
+        shared
+            .stats
+            .track(generation.clone(), meta.clone(), t0, started)
+    });
     if targets.is_empty() {
         refusal(
             tracker,

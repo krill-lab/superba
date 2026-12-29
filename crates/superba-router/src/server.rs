@@ -143,6 +143,7 @@ impl RouterServer {
             wsl_bound: Mutex::new(Vec::new()),
             claude: crate::claude::ClaudeState::default(),
             openai: crate::openai::OpenAiState::default(),
+            gemini_no_count: Mutex::new(std::collections::HashMap::new()),
             compaction_proxy,
             local_routes: Mutex::new(BTreeMap::new()),
         });
