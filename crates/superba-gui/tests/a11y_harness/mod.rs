@@ -488,10 +488,21 @@ impl AppHarness {
 
     /// Wait for the node named `name` (with `role` when given), click it
     /// through AccessKit and settle; returns the tree after the click.
+    ///
+    /// A page that just opened may still change its nodes' ids (a check's
+    /// answer adds a row, the scroll bar appears), and a click on an old id is
+    /// lost: click once the id has stayed the same for a few frames.
     pub fn click(&mut self, role: Option<Role>, name: &str) -> Tree {
-        let tree = self.wait_for(role, name);
-        let id = tree.find(role, name).expect("found");
-        self.act(id, Action::Click);
+        let mut id = self.wait_for(role, name).find(role, name);
+        loop {
+            self.settle();
+            let now = self.wait_for(role, name).find(role, name);
+            if now == id {
+                break;
+            }
+            id = now;
+        }
+        self.act(id.expect("found"), Action::Click);
         self.settle()
     }
 
