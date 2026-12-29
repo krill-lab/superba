@@ -79,7 +79,14 @@ fn default_source_reads_service_versions_checks_online_and_keeps_rows_on_failure
     service.fail_tool_reads(None);
     state.tools.check();
     let view = wait(&mut h, &state, |v| !v.checking && v.error.is_none());
-    assert_eq!(view.rows.len(), 7);
+    assert_eq!(view.rows.len(), ToolId::ALL.len());
+    let gemini = view
+        .rows
+        .iter()
+        .find(|r| r.entry.id.key() == "tool:gemini")
+        .expect("Gemini CLI must have its own update row");
+    assert!(gemini.choose_path);
+    assert_eq!(gemini.channels, ["latest", "preview", "nightly"]);
 }
 #[test]
 fn policies_unknown_versions_and_unavailable_platforms_are_not_fabricated_updates() {
@@ -98,7 +105,7 @@ fn policies_unknown_versions_and_unavailable_platforms_are_not_fabricated_update
     service.set_tools(view);
     let view = loaded(&mut h, &state);
     assert_eq!(view.unavailable, 1);
-    assert_eq!(view.rows.len(), 6);
+    assert_eq!(view.rows.len(), ToolId::ALL.len() - 1);
     assert_eq!(
         row(&view, ToolId::ClaudeCode).entry.status,
         UpdateStatus::Blocked

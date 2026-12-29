@@ -25,6 +25,12 @@ no_node = "没有找到 Node.js {need} 或更新版本以及 npm（找到：{fou
 node_gone = "PATH 中不再有 Node.js 22.19 或更新版本：在它回来之前，dsh 无法运行或更新。"
 shadowed = "`dsh` 运行的是 {path}，不是 Superba 安装的那一份。"
 
+[tools.gemini]
+auto_update = "Gemini CLI 自带的更新器可能在 npm 默认目录另装一份。若只想用这一份，请在 Gemini CLI 中关闭自动更新。"
+caution_npm_uninstall = "这将移除 {path} 下通过 npm 全局安装的 Gemini CLI。设置和会话会保留。"
+needs_node = "安装或更新 Gemini CLI 需要 Node.js 20 或更高版本以及 npm。"
+external = "请使用原安装工具管理这份 Gemini CLI。"
+
 [tools.note]
 not_on_path = "{dir} 不在你的 PATH 中：把 `{line}` 加入 {file}，或者用完整路径运行程序。"
 offline = "联网检查已关闭：只有在你点「立即检查」时才会查询最新版本。"

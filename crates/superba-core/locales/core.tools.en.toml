@@ -25,6 +25,12 @@ no_node = "Node.js {need} or newer with npm was not found ({found}): Superba ins
 node_gone = "Node.js 22.19 or newer is not on PATH any more: dsh cannot run or be updated until it is."
 shadowed = "`dsh` runs {path}, not the copy Superba installed."
 
+[tools.gemini]
+auto_update = "Gemini CLI's own updater can install another copy in your default npm prefix. To use only this copy, turn off auto-updates in Gemini CLI."
+caution_npm_uninstall = "This removes the global npm installation of Gemini CLI at {path}. Your settings and sessions are kept."
+needs_node = "Installing or updating Gemini CLI requires Node.js 20 or newer and npm."
+external = "Use the original installer to manage this copy of Gemini CLI."
+
 [tools.note]
 not_on_path = "{dir} is not on your PATH: add `{line}` to {file}, or run the program by its full path."
 offline = "Online checks are off: newest versions are looked up only when you check now."

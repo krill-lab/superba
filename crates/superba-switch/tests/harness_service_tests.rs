@@ -41,6 +41,26 @@ fn settings(provider: &str) -> HarnessSettings {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn gemini_harness_finds_its_private_npm_prefix_off_path() {
+    let mut w = world();
+    let root = w.ctx.data_dir.root();
+    w.ctx.env = std::sync::Arc::new(
+        superba_core::MapEnv::new()
+            .with("SUPERBA_SEARCH_ROOT", root.join("sysroot").as_os_str())
+            .with("SUPERBA_SECRET_BACKEND", "file"),
+    );
+    let bin = root.join("tools/gemini/npm/bin/gemini");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(&bin, "#!/bin/sh\necho 0.74.1\n").unwrap();
+    superba_tools::archive::make_executable(&bin).unwrap();
+    let view = w.switcher().harness_view(HarnessId::Gemini).await.unwrap();
+    let install = view.install.expect("private Gemini CLI install");
+    assert_eq!(install.binary.as_ref(), Some(&bin));
+    assert_eq!(install.version.as_deref(), Some("0.74.1"));
+}
+
 #[tokio::test]
 async fn harnesses_use_the_shared_model_source_selection_and_anthropic_base() {
     use superba_core::ModelSource;

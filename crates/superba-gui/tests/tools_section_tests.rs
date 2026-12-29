@@ -138,6 +138,24 @@ fn an_update_with_a_caution_is_confirmed_first_then_runs_at_once() {
     assert_eq!(runs[0].version.as_deref(), Some("2.1.302"));
 }
 #[test]
+fn gemini_install_uses_the_selected_tool_and_channel() {
+    let service = fake();
+    let mut h = harness(service.clone(), Locale::En);
+    let mut state = State::default();
+    let f = show(&mut h, &mut state, "— → 0.74.1");
+    click_row(&mut h, &f, "Gemini CLI", "Install");
+    h.until(
+        |ui, cx, out| updates::show(ui, cx, &mut state, out),
+        |_| !service.tool_runs().is_empty(),
+    );
+    let runs = service.tool_runs();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].tool.as_str(), "gemini");
+    assert_eq!(runs[0].op, ToolOp::Install);
+    assert_eq!(runs[0].channel.as_deref(), Some("latest"));
+    assert_eq!(runs[0].version.as_deref(), Some("0.74.1"));
+}
+#[test]
 fn an_install_without_cautions_starts_on_the_click() {
     let service = fake();
     let mut h = harness(service.clone(), Locale::ZhCn);

@@ -26,7 +26,7 @@ impl Default for DemoTools {
                 ToolId::ALL
                     .into_iter()
                     .zip([
-                        Available, Blocked, Current, Installing, Failed, Vendor, Missing,
+                        Available, Blocked, Current, Installing, Failed, Vendor, Missing, Current,
                     ])
                     .collect(),
             ),
@@ -61,6 +61,7 @@ impl ToolsSource for DemoTools {
                     ToolId::Zcode => ("3.14.4", "3.15.3"),
                     ToolId::Workbuddy => ("5.8.3", "5.8.3"),
                     ToolId::WorkbuddyAi => ("", "5.8.4"),
+                    ToolId::Gemini => ("0.74.1", "0.74.1"),
                 };
                 let zh = cx.tr.t("updates.list.update") == "更新";
                 let mut entry = Entry::new(UpdateItem::Tool(id), id.name(), status);

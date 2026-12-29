@@ -1404,7 +1404,7 @@ pub enum SelfUpdateCommand {
 }
 
 /// `spb tools`: coding-agent tools (Claude Code, dsh, opencode, pi, ZCode,
-/// WorkBuddy).
+/// WorkBuddy, Gemini CLI).
 #[derive(Debug, Subcommand)]
 pub enum ToolsCommand {
     #[command(about = english("cli.tools.help.list"))]

@@ -222,7 +222,7 @@ remove_data = "同时删除这些设置和数据目录"
 
 [updates.tools]
 title = "编码代理工具"
-intro = "Claude Code、dsh、opencode、pi、ZCode 和 WorkBuddy，都用各自官方的按用户安装方式：每个下载都按官方公布的校验值核对，全程不需要管理员权限，也不会改动它们的设置和数据。"
+intro = "为当前用户安装 Claude Code、dsh、opencode、pi、ZCode、WorkBuddy 和 Gemini CLI。Superba 使用各工具的官方安装程序或包管理器，保留设置和数据，无需管理员权限。"
 loading = "正在查找已安装的工具…"
 unknown_version = "版本未知"
 unavailable = "没有适用于这台电脑的版本"

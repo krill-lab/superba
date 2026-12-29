@@ -1637,7 +1637,7 @@ pub trait SwitchService: Send + Sync {
 
     // --- coding-agent tools (Updates page "Tools", `spb tools`) -------------
 
-    /// Claude Code, dsh, opencode, pi, ZCode and WorkBuddy on this computer:
+    /// Coding-agent tools on this computer, including Gemini CLI:
     /// installs found, the newest version on each channel (cached for a day;
     /// `refresh` looks it up now), the tools' own updaters and what Superba
     /// can do. Reads only.

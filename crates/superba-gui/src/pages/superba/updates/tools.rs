@@ -26,10 +26,12 @@ pub enum ToolId {
     Workbuddy,
     /// WorkBuddy international.
     WorkbuddyAi,
+    /// Gemini CLI.
+    Gemini,
 }
 impl ToolId {
     /// Display order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::ClaudeCode,
         Self::Dsh,
         Self::Opencode,
@@ -37,6 +39,7 @@ impl ToolId {
         Self::Zcode,
         Self::Workbuddy,
         Self::WorkbuddyAi,
+        Self::Gemini,
     ];
     /// Stable deep-link id.
     pub fn as_str(self) -> &'static str {
@@ -48,6 +51,7 @@ impl ToolId {
             Self::Zcode => "zcode",
             Self::Workbuddy => "workbuddy",
             Self::WorkbuddyAi => "workbuddy-ai",
+            Self::Gemini => "gemini",
         }
     }
     /// Corresponding service identity.
@@ -60,6 +64,7 @@ impl ToolId {
             Self::Zcode => superba_core::ToolId::Zcode,
             Self::Workbuddy => superba_core::ToolId::Workbuddy,
             Self::WorkbuddyAi => superba_core::ToolId::WorkbuddyAi,
+            Self::Gemini => superba_core::ToolId::Gemini,
         }
     }
     /// Product name.
@@ -72,13 +77,14 @@ impl ToolId {
             Self::Zcode => "ZCode",
             Self::Workbuddy => "WorkBuddy",
             Self::WorkbuddyAi => "WorkBuddy AI",
+            Self::Gemini => "Gemini CLI",
         }
     }
     /// A command-line tool (its program can be chosen).
     pub fn has_command(self) -> bool {
         matches!(
             self,
-            Self::ClaudeCode | Self::Dsh | Self::Opencode | Self::Pi
+            Self::ClaudeCode | Self::Dsh | Self::Opencode | Self::Pi | Self::Gemini
         )
     }
     /// Legible two-letter icon.
@@ -88,6 +94,7 @@ impl ToolId {
             Self::Dsh => "ds",
             Self::Opencode => "oc",
             Self::Pi => "pi",
+            Self::Gemini => "gm",
             Self::Zcode => "zc",
             Self::Workbuddy | Self::WorkbuddyAi => "wb",
         }

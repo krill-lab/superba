@@ -6,6 +6,7 @@
 //! |--------------|-------------------------|
 //! | Claude Code  | cask `claude-code`      |
 //! | opencode     | formula `opencode`      |
+//! | Gemini CLI   | none: `gemini-cli` was disabled on 2026-12-18 |
 //! | pi           | formula `pi-coding-agent` |
 //! | ZCode        | cask `zcode`            |
 //! | WorkBuddy    | cask `workbuddy-cn`     |

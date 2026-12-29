@@ -6,6 +6,7 @@ pub mod brew;
 pub mod claude;
 pub mod common;
 pub mod dsh;
+pub mod gemini;
 pub mod opencode;
 pub mod pi;
 pub mod workbuddy;
@@ -126,6 +127,7 @@ async fn detect_tool(cx: &Ctx, desc: &Descriptor, st: &ToolState) -> Detected {
         ToolId::Dsh => dsh::detect(cx, desc, st).await,
         ToolId::Opencode => opencode::detect(cx, st).await,
         ToolId::Pi => pi::detect(cx, st).await,
+        ToolId::Gemini => gemini::detect(cx).await,
         ToolId::Zcode => zcode::detect(cx, desc).await,
         ToolId::Workbuddy | ToolId::WorkbuddyAi => workbuddy::detect(cx, desc).await,
         _ => Detected::default(),
@@ -139,6 +141,7 @@ pub async fn latest(cx: &Ctx, desc: &Descriptor, channel: &str, det: &Detected) 
         ToolId::Dsh => dsh::latest(cx, channel, det).await,
         ToolId::Opencode => opencode::latest(cx, channel).await,
         ToolId::Pi => pi::latest(cx).await,
+        ToolId::Gemini => gemini::latest(cx, channel).await,
         ToolId::Zcode => zcode::latest(cx, channel).await.map(|r| r.version),
         ToolId::Workbuddy | ToolId::WorkbuddyAi => {
             workbuddy::latest(cx, desc.tool).await.map(|r| r.version)
@@ -166,6 +169,7 @@ pub async fn run(op: &Op<'_>) -> Result<ToolReport> {
         ToolId::Dsh => dsh::run(op).await,
         ToolId::Opencode => opencode::run(op).await,
         ToolId::Pi => pi::run(op).await,
+        ToolId::Gemini => gemini::run(op).await,
         ToolId::Zcode => zcode::run(op).await,
         ToolId::Workbuddy | ToolId::WorkbuddyAi => workbuddy::run(op).await,
         _ => Err(Error::not_implemented("this tool")),
