@@ -180,11 +180,11 @@ async fn second_migrator_waits_for_the_migrate_lock() {
     held.lock().unwrap();
     let m = f.migrator();
     let plan = m.plan(&f.home, &request()).await.unwrap();
-    let err = m.migrate(&f.home, &plan).await.unwrap_err();
+    let err = f.migrate(&m, &plan).await.unwrap_err();
     assert_eq!(err.code(), "locked");
     assert_eq!(m.recover(&f.home).await.unwrap(), RollbackReport::default());
     drop(held);
-    m.migrate(&f.home, &plan).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
 }
 
 #[tokio::test]
@@ -195,7 +195,7 @@ async fn fresh_lock_of_another_tool_blocks_and_stale_one_does_not() {
     fs::write(&lock, b"{}").unwrap();
     let m = f.migrator();
     let plan = m.plan(&f.home, &request()).await.unwrap();
-    let err = m.migrate(&f.home, &plan).await.unwrap_err();
+    let err = f.migrate(&m, &plan).await.unwrap_err();
     assert_eq!(err.code(), "locked");
     let old = SystemTime::now() - Duration::from_secs(2 * 3600);
     fs::File::options()
@@ -204,7 +204,7 @@ async fn fresh_lock_of_another_tool_blocks_and_stale_one_does_not() {
         .unwrap()
         .set_times(fs::FileTimes::new().set_modified(old))
         .unwrap();
-    m.migrate(&f.home, &plan).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
 }
 
 #[tokio::test]

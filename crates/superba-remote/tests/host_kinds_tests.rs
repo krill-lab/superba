@@ -314,7 +314,8 @@ async fn no_ssh_operation_reaches_the_transport_for_a_remote_control_device() {
     let tmp = tempfile::tempdir().unwrap();
     let shell = Arc::new(Recording::default());
     let hosts = SshRemoteHosts::new(engine(), DataDir::new(tmp.path().join("data")))
-        .with_shell(shell.clone());
+        .with_shell(shell.clone())
+        .with_wsl_lister(Arc::new(superba_remote::wsl::FixedWsl::default()));
     for kind in [HostKind::RemoteControl, HostKind::Cloud, HostKind::Unknown] {
         let mut h = from_app(RC, "Studio Mac", kind);
         // Even an endpoint (never set by discovery) is not used.

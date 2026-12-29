@@ -17,7 +17,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 async fn fixture() -> (tempfile::TempDir, LocalContext, Arc<dyn SwitchService>) {
     let temp = tempfile::tempdir().unwrap();
     let mut ctx = LocalContext::for_tests(&superba_core::paths::canonical(temp.path()).unwrap());
-    ctx.env = Arc::new(MapEnv::new().with("SUPERBA_SECRET_BACKEND", "file"));
+    ctx.env = Arc::new(
+        MapEnv::new()
+            .with("SUPERBA_SECRET_BACKEND", "file")
+            .with("SUPERBA_SEARCH_ROOT", temp.path().join("sysroot")),
+    );
     std::fs::create_dir_all(&ctx.home_dir).unwrap();
     let profiles = superba_config::JsonProfileStore::new(ctx.clone());
     let mut set = profiles.load().await.unwrap();
@@ -174,6 +178,8 @@ async fn tools_list_settings_and_uninstall_reach_the_real_manager() {
         .join(if cfg!(windows) { "pi.exe" } else { "pi" });
     std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
     std::fs::write(&executable, b"test install").unwrap();
+    // The uninstall must target the fixture even if another pi is on PATH.
+    superba_tools::locate::Overrides::set(&ctx.data_dir, "pi", Some(executable.clone())).unwrap();
     superba_tools::state::State::update(&ctx.data_dir, ToolId::Pi, |state| {
         state.installed = Some(superba_tools::state::InstalledRecord {
             kind: ToolInstallKind::Standalone,

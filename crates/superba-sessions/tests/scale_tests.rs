@@ -40,13 +40,13 @@ async fn round_trip(n: u32) {
     let plan = m.plan(&f.home, &request).await.unwrap();
     let expected = (0..n).filter(|i| i % 5 != 0).count() as u32;
     assert_eq!(plan.items.len() as u32, expected);
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     assert_eq!(receipt.rollouts, expected);
     assert_eq!(receipt.threads, expected);
     let report = m.scan(&f.home).await.unwrap();
     assert_eq!(report.by_provider["openai"].distinct, n);
     f.assert_projection_consistent();
-    m.rollback(&f.home, &plan.id).await.unwrap();
+    f.rollback(&m, &plan.id).await.unwrap();
     f.snapshot().assert_same(&before);
     eprintln!(
         "{n} sessions: migrate + rollback in {:?}",

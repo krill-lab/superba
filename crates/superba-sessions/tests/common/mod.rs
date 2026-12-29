@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use rusqlite::Connection;
-use superba_core::{CodexHome, DataDir};
+use superba_core::{
+    CodexHome, DataDir, MigrationPlan, MigrationReceipt, RollbackReport, SessionMigrator,
+};
 use superba_sessions::CodexSessionMigrator;
 
 pub const THREADS_DDL: &str = r#"
@@ -236,6 +238,43 @@ impl Fixture {
 
     pub fn migrator(&self) -> CodexSessionMigrator {
         CodexSessionMigrator::new(self.data.clone()).with_home_dir(&self.home_dir)
+    }
+
+    // This temporary home has no real consumers. Windows may be unable to
+    // identify an unrelated running Codex's home. Use the existing stopped
+    // APIs only for this fixture, keeping writer, migration and SQLite locks.
+    #[cfg(windows)]
+    fn stopped(&self) -> superba_core::ConsumersStopped {
+        superba_core::ConsumersStopped::new(&self.home, superba_core::Timestamp::now())
+    }
+
+    pub async fn migrate(
+        &self,
+        m: &CodexSessionMigrator,
+        plan: &MigrationPlan,
+    ) -> superba_core::Result<MigrationReceipt> {
+        #[cfg(windows)]
+        return m.migrate_stopped(&self.home, plan, &self.stopped()).await;
+        #[cfg(not(windows))]
+        m.migrate(&self.home, plan).await
+    }
+
+    pub async fn rollback(
+        &self,
+        m: &CodexSessionMigrator,
+        id: &str,
+    ) -> superba_core::Result<RollbackReport> {
+        #[cfg(windows)]
+        return m.rollback_stopped(&self.home, id, &self.stopped()).await;
+        #[cfg(not(windows))]
+        m.rollback(&self.home, id).await
+    }
+
+    pub async fn recover(&self, m: &CodexSessionMigrator) -> superba_core::Result<RollbackReport> {
+        #[cfg(windows)]
+        return m.recover_stopped(&self.home, &self.stopped()).await;
+        #[cfg(not(windows))]
+        m.recover(&self.home).await
     }
 
     pub fn state_db(&self) -> PathBuf {
