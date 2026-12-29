@@ -321,3 +321,49 @@ async fn router_members_get_the_lines_hints() {
         .unwrap();
     assert_eq!(router.configs.lock().unwrap().len(), n);
 }
+
+#[tokio::test]
+async fn a_provider_with_websocket_off_is_never_offered_one() {
+    let (_env, prober, router, svc) = setup();
+    svc.router_install(RouterInstallRequest {
+        members: vec![work()],
+    })
+    .await
+    .ok();
+    assert!(router.last().members[0].websocket);
+    let mut profile = svc
+        .profile_set()
+        .await
+        .unwrap()
+        .profile(&work())
+        .cloned()
+        .unwrap();
+    profile.websocket_off = true;
+    svc.save_profile(profile.clone(), None).await.unwrap();
+    // The running router gets it at once.
+    let off = |cfg: RouterConfig| {
+        let m = &cfg.members[0];
+        !m.websocket && m.lines.iter().all(|l| l.websocket == Some(false))
+    };
+    assert!(off(router.last()));
+    // A check that finds WebSocket does not bring it back.
+    {
+        let mut a = prober.answers.lock().unwrap();
+        for l in &router.last().members[0].lines {
+            a.insert(
+                host(l.base_url.as_str()),
+                (TransportSupport::Supported, TransportSupport::Supported),
+            );
+        }
+    }
+    svc.line_transports(LineTransportsRequest::cached(work()).with_refresh(TransportRefresh::All))
+        .await
+        .unwrap();
+    assert!(off(router.last()));
+    assert_eq!(router.last().members[0].lines[0].zstd, Some(true));
+    // Automatic again: what the check found.
+    profile.websocket_off = false;
+    svc.save_profile(profile, None).await.unwrap();
+    assert!(router.last().members[0].websocket);
+    assert_eq!(router.last().members[0].lines[0].websocket, Some(true));
+}

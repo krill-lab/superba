@@ -99,6 +99,12 @@ pub struct Profile {
     /// settings page's "视频理解工具", Superba's own setting).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub video_tools: bool,
+    /// Never offer the provider's Responses WebSocket, whatever the checks
+    /// found: the local router refuses Codex's handshake (426) and Codex uses
+    /// HTTP. Directly nothing can turn it off: Codex ignores
+    /// `supports_websockets` for its built-in provider (GH#54).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub websocket_off: bool,
 }
 
 impl Profile {

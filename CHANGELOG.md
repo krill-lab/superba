@@ -5,6 +5,11 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Added
+- WebSocket can be turned off per provider (provider → Connection → WebSocket, or `spb profile edit <id> --websocket off`; #54), for relays that accept the WebSocket but do not pass its requests on. It works through the local router, which then refuses the handshake so that Codex uses HTTP at once. Connected directly it has no effect: Codex always tries WebSocket with its built-in provider and ignores `supports_websockets` there.
+
 ## [0.1.2-alpha.17] - 2026-12-29
 
 ### Added

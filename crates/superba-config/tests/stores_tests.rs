@@ -47,6 +47,7 @@ fn user_set() -> ProfileSet {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
         id: ProfileId::new("my-profile"),
         name: "我的 API profile".into(),
         builtin: None,

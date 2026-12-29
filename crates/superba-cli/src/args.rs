@@ -531,6 +531,15 @@ pub struct ProfileEditArgs {
     pub clear_base_url: bool,
     #[arg(long, value_enum, help = english("cli.help.compaction_choice"))]
     pub compaction: Option<CompactionArg>,
+    #[arg(long, value_enum, help = english("cli.help.websocket_choice"))]
+    pub websocket: Option<WebSocketArg>,
+}
+
+/// Whether the router offers a provider's WebSocket (`--websocket`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum WebSocketArg {
+    Auto,
+    Off,
 }
 
 /// A provider's remote compaction (`--compaction`).

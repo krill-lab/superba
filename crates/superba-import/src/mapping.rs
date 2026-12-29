@@ -627,6 +627,7 @@ fn new_key_profile(site: &Site, id: ProfileId, name: String) -> Profile {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
     }
 }
 

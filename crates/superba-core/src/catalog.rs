@@ -228,6 +228,7 @@ pub fn builtin_profiles() -> Vec<Profile> {
             model_source: None,
             persistent_limit: Default::default(),
             video_tools: false,
+            websocket_off: false,
         },
         Profile {
             id: ProfileId::new(PROFILE_OFFICIAL),
@@ -249,6 +250,7 @@ pub fn builtin_profiles() -> Vec<Profile> {
             model_source: None,
             persistent_limit: Default::default(),
             video_tools: false,
+            websocket_off: false,
         },
     ]
 }

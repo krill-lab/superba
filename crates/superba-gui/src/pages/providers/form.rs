@@ -320,6 +320,7 @@ pub fn prepare(
                 model_source: None,
                 persistent_limit: Default::default(),
                 video_tools: false,
+                websocket_off: false,
                 id: ProfileId::new(id.as_str()),
                 name: name.to_owned(),
                 builtin: None,

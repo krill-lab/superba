@@ -65,6 +65,7 @@ pub(super) fn show(
         auth(ui, cx, p, out);
     }
     key(ui, cx, state, p, out);
+    super::transports::switch(ui, cx, p, out);
     super::compaction::poll(ui, cx, p);
     super::compaction::show(ui, cx, p, out);
     if let Some(profile) = profile {

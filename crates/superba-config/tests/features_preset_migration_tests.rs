@@ -47,6 +47,7 @@ fn profile(id: &str, site: &str, settings: CodexSettings) -> Profile {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
     }
 }
 

@@ -92,6 +92,7 @@ async fn add(args: &ProfileAddArgs, rt: &Runtime, out: &mut Output) -> Result {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
         id,
         name: args.name.clone().unwrap_or_else(|| args.id.clone()),
         builtin: None,
@@ -151,7 +152,8 @@ async fn edit(args: &ProfileEditArgs, rt: &Runtime, out: &mut Output) -> Result 
         && args.effort.is_none()
         && args.base_url.is_none()
         && !args.clear_base_url
-        && args.compaction.is_none();
+        && args.compaction.is_none()
+        && args.websocket.is_none();
     if nothing {
         return Err(usage(out, text("cli.error.profile_edit_nothing")));
     }
@@ -201,6 +203,9 @@ async fn edit(args: &ProfileEditArgs, rt: &Runtime, out: &mut Output) -> Result 
     }
     if let Some(choice) = args.compaction {
         profile.compaction = choice.into();
+    }
+    if let Some(choice) = args.websocket {
+        profile.websocket_off = choice == crate::args::WebSocketArg::Off;
     }
     let saved = rt.service.save_profile(profile, None).await?;
     render_saved(&saved, None, out)?;

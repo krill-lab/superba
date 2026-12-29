@@ -256,7 +256,8 @@ impl Switcher {
 
     /// Per-line zstd and WebSocket hints of `member` (built from `profile` on
     /// `site` with `key`) from the cached checks, and the member's WebSocket
-    /// flag derived from them. Lines never checked keep `None`.
+    /// flag derived from them. Lines never checked keep `None`; the user's
+    /// "no WebSocket" ([`Profile::websocket_off`]) goes before every check.
     pub(crate) fn apply_transport_hints(
         &self,
         member: &mut MemberConfig,
@@ -270,6 +271,11 @@ impl Switcher {
             if let Some(r) = cache.get(site, &line.id, &line_cfg.base_url, &fp) {
                 line_cfg.zstd = r.zstd.support.as_hint();
                 line_cfg.websocket = r.websocket.support.as_hint();
+            }
+        }
+        if profile.websocket_off {
+            for line in &mut member.lines {
+                line.websocket = Some(false);
             }
         }
         member.apply_websocket_hints();

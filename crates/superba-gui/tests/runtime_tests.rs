@@ -32,6 +32,7 @@ fn compatible_pair(id: &str) -> (Site, Profile) {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
         id: id.into(),
         name: "Example API".into(),
         builtin: None,

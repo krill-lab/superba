@@ -46,6 +46,7 @@ fn existing() -> (Site, Profile) {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
         id: ProfileId::new("saved-profile"),
         name: "Saved Profile".into(),
         builtin: None,

@@ -348,6 +348,7 @@ fn krill(id: &str, name: &str, line: Option<&str>) -> Profile {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
     }
 }
 

@@ -216,6 +216,11 @@ unavailable.title = "Usage is not available"
 
 # Connection tab: WebSocket / zstd per line (badges, tooltips, caption).
 [providers.transport]
+ws_switch.label = "Offer WebSocket"
+ws_switch.tip = "Off: the local router answers Codex's WebSocket handshake for this provider with 426 and Codex uses HTTP (SSE). For relays that accept the connection but do not pass the requests on. A session already connected keeps its connection."
+ws_switch.off = "Turned off: Codex uses HTTP (SSE) for this provider."
+ws_switch.auto = "Automatic: offered on the lines that support it."
+ws_switch.direct = "Needs the local router (off now): connected directly, Codex always tries WebSocket first."
 answer = "Answer: {detail}"
 checked = "Last checked {when}"
 checking = "Checking WebSocket and zstd…"

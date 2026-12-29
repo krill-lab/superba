@@ -27,6 +27,7 @@ fn router_member_changed(old: &Profile, new: &Profile) -> bool {
         || old.base_url_override != new.base_url_override
         || old.name != new.name
         || old.key_ref != new.key_ref
+        || old.websocket_off != new.websocket_off
 }
 
 /// The existing profile a wizard save under a preset id (`krill`, `custom`)

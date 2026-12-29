@@ -69,6 +69,7 @@ impl World {
             model_source: None,
             persistent_limit: Default::default(),
             video_tools: false,
+            websocket_off: false,
         });
         set.custom_sites.push(site);
         std::fs::write(

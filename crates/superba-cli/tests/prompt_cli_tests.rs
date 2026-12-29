@@ -53,6 +53,7 @@ impl World {
             model_source: None,
             persistent_limit: Default::default(),
             video_tools: false,
+            websocket_off: false,
         });
         std::fs::write(
             w.data().join("profiles.json"),

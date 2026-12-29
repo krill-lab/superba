@@ -21,9 +21,9 @@ use super::State;
 use crate::design::fonts::{Weight, font};
 use crate::design::icons::{self, Icon};
 use crate::design::tokens::{radius, text};
-use crate::design::widgets::{Status, StatusDot, Text};
-use crate::pages::Cx;
+use crate::design::widgets::{Status, StatusDot, Text, Toggle};
 use crate::pages::shared::providers::Provider;
+use crate::pages::{Action, Cx};
 use crate::runtime::ReadTask;
 
 /// Transport checks of one provider.
@@ -235,6 +235,45 @@ fn pill(
         );
     }
     response
+}
+
+/// The row that turns the provider's WebSocket off ([`Profile::websocket_off`],
+/// GH#54): what applies now, and the switch on the right.
+pub(super) fn switch(ui: &mut Ui, cx: &Cx<'_>, p: &Provider, out: &mut Vec<Action>) {
+    let Some(profile) = checkable(p) else {
+        return;
+    };
+    let mut on = !profile.websocket_off;
+    let label = cx.tr.t("providers.transport.ws_switch.label");
+    let state = if profile.websocket_off && !cx.data.router_enabled() {
+        cx.tr.t("providers.transport.ws_switch.direct")
+    } else if profile.websocket_off {
+        cx.tr.t("providers.transport.ws_switch.off")
+    } else {
+        cx.tr.t("providers.transport.ws_switch.auto")
+    };
+    let tip = cx.tr.t("providers.transport.ws_switch.tip");
+    super::connection::row_split(
+        ui,
+        cx,
+        "WebSocket",
+        |ui: &mut Ui| {
+            ui.add(Toggle::new(&mut on, &label).enabled(!cx.busy))
+                .on_hover_text(tip.clone());
+        },
+        |ui: &mut Ui| {
+            ui.add(egui::Label::new(Text::small(state.clone(), cx.pal)).truncate())
+                .on_hover_text(format!("{state}\n{tip}"));
+        },
+    );
+    if on == profile.websocket_off {
+        let mut changed = profile.clone();
+        changed.websocket_off = !on;
+        out.push(Action::SaveProfile {
+            profile: Box::new(changed),
+            key: None,
+        });
+    }
 }
 
 /// The caption under the lines: when the lines were checked, a check in

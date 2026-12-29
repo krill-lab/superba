@@ -14,6 +14,7 @@ pub fn new_profile(site: &Site, name: String) -> Profile {
         model_source: None,
         persistent_limit: Default::default(),
         video_tools: false,
+        websocket_off: false,
         id: ProfileId::new(site.id.as_str()),
         name,
         builtin: None,
