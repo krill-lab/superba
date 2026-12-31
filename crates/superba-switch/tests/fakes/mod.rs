@@ -941,6 +941,8 @@ pub struct FakeRouter {
     pub fail_move: Mutex<Option<Error>>,
     /// The merged catalog the running router reports (`None` = not supported).
     pub catalog: Mutex<Option<superba_core::RouterCatalogView>>,
+    /// Entries served to Codex (`None` = not supported).
+    pub published: Mutex<Option<Vec<serde_json::Value>>>,
     /// Mixed login accounts handed to the router, in order.
     pub official: Mutex<Vec<Option<String>>>,
 }
@@ -971,6 +973,7 @@ impl FakeRouter {
             move_to: Mutex::new(19_440),
             fail_move: Mutex::new(None),
             catalog: Mutex::new(None),
+            published: Mutex::new(None),
         }
     }
 
@@ -1026,6 +1029,13 @@ impl RouterControl for FakeRouter {
             .unwrap()
             .clone()
             .ok_or_else(|| Error::not_implemented("router catalog"))
+    }
+    async fn published_catalog(&self, _: &str) -> Result<Vec<serde_json::Value>> {
+        self.published
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| Error::not_implemented("router published catalog"))
     }
     async fn set_conversion(&self, conversion: superba_core::RouterConversion) -> Result<()> {
         let mut written = self.written.lock().unwrap();

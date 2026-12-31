@@ -480,6 +480,117 @@ fn krill_native(terra: bool) -> superba_core::ModelList {
     }
 }
 
+/// The fake router has no published catalog, so the switch must rebuild the
+/// file from the member's list and the shared model settings.
+#[tokio::test]
+async fn routed_catalog_fallback_keeps_shared_limits_separate_from_direct_ones() {
+    let w = World::new();
+    let slug = "gpt-6-astra";
+    let direct = custom(Some(160_000), Some(120_000));
+    set_profile(&w, |p| {
+        api_key(p);
+        p.model_overrides.insert(slug.into(), direct.clone());
+    });
+    *w.prober.model_list.lock().unwrap() = Some(Ok(krill_native(false)));
+    w.profiles.set.lock().unwrap().settings.router.catalog.mode =
+        superba_core::CatalogMode::Extended;
+    let sw = switcher(&w);
+    sw.router_install(superba_core::RouterInstallRequest {
+        members: vec![ProfileId::new("work")],
+    })
+    .await
+    .unwrap();
+    sw.router_set_enabled(true).await.unwrap();
+    let v = view(&sw).await;
+    assert_eq!(spec(&v, slug).max_window(), Some(872_000));
+    sw.save_models(ModelsEdit {
+        profile_id: Some(ProfileId::new("work")),
+        set: [(slug.into(), custom(Some(400_000), Some(300_000)))].into(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+
+    write_config(&w, &switch(&sw).await);
+    let routed = applied_models(&w.ctx.codex_home()).await;
+    let row = &routed.models[slug];
+    assert_eq!(
+        (row.context_window, row.auto_compact),
+        (Some(400_000), Some(300_000))
+    );
+    assert_eq!(stored(&w).model_overrides[slug], direct);
+
+    // A later provider response may advertise a smaller ceiling.
+    let mut changed = krill_native(false);
+    let mut raw = changed.models[0].raw.take().unwrap();
+    raw["max_context_window"] = 320_000.into();
+    changed.models[0] = superba_switch::models::spec_from_entry(&raw).unwrap();
+    *w.prober.model_list.lock().unwrap() = Some(Ok(changed));
+    write_config(&w, &switch(&sw).await);
+    let smaller = applied_models(&w.ctx.codex_home()).await;
+    assert_eq!(smaller.models[slug].max_context_window, Some(320_000));
+    assert_eq!(
+        smaller.limits(spec(&v, slug)).pair(),
+        (Some(320_000), Some(288_000))
+    );
+
+    sw.router_set_enabled(false).await.unwrap();
+    write_config(&w, &switch(&sw).await);
+    let restored = applied_models(&w.ctx.codex_home()).await;
+    let row = &restored.models[slug];
+    assert_eq!(
+        (row.context_window, row.auto_compact),
+        (Some(160_000), Some(120_000))
+    );
+}
+
+#[tokio::test]
+async fn routed_catalog_keeps_published_limits_for_the_model_and_its_alias() {
+    let w = World::new();
+    set_profile(&w, |p| {
+        api_key(p);
+        p.model.context_window = Some(160_000);
+        p.model.auto_compact = Some(120_000);
+    });
+    let slug = "gpt-6-astra";
+    let alias = "office/gpt-6-astra";
+    {
+        let mut set = w.profiles.set.lock().unwrap();
+        let catalog = &mut set.settings.router.catalog;
+        catalog.mode = superba_core::CatalogMode::Prefixed;
+        catalog
+            .overrides
+            .insert(slug.into(), custom(Some(400_000), Some(300_000)));
+    }
+    let sw = switcher(&w);
+    sw.router_install(superba_core::RouterInstallRequest {
+        members: vec![ProfileId::new("work")],
+    })
+    .await
+    .unwrap();
+    sw.router_set_enabled(true).await.unwrap();
+    // The router already applied shared limits, capped for each provider.
+    let mut bare = krill_native(false).models[0].raw.take().unwrap();
+    bare["context_window"] = 400_000.into();
+    bare["auto_compact_token_limit"] = 300_000.into();
+    let mut pinned = bare.clone();
+    pinned["slug"] = alias.into();
+    pinned["max_context_window"] = 320_000.into();
+    pinned["context_window"] = 320_000.into();
+    pinned["auto_compact_token_limit"] = 288_000.into();
+    *w.router.published.lock().unwrap() = Some(vec![bare, pinned]);
+
+    write_config(&w, &switch(&sw).await);
+    let applied = applied_models(&w.ctx.codex_home()).await;
+    for (id, window, compact) in [(slug, 400_000, 300_000), (alias, 320_000, 288_000)] {
+        let row = &applied.models[id];
+        assert_eq!(
+            (row.context_window, row.auto_compact),
+            (Some(window), Some(compact))
+        );
+    }
+}
+
 /// GH#26 / user bug 132: a custom window makes the switch write a static
 /// catalog file; a model the provider lists later is reported as missing from
 /// it (nothing is rewritten on its own), and the next apply puts it in with its
