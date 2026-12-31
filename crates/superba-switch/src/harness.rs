@@ -218,12 +218,12 @@ impl Switcher {
                 if let Some(a) = env.var_os("APPDATA") {
                     extra.push(PathBuf::from(a).join("npm"));
                 }
-                if harness == HarnessId::Dsh {
-                    // Superba's own installs (npm prefix, Node-free runtime).
-                    let own = superba_tools::state::tools_dir(&ctx.data_dir).join("dsh");
-                    extra.push(own.join("npm").join("bin"));
-                    extra.push(own.join("npm"));
-                }
+                // A private npm prefix is usable before a new PATH is picked up.
+                let own = superba_tools::state::tools_dir(&ctx.data_dir)
+                    .join(harness.as_str())
+                    .join("npm");
+                extra.push(own.join("bin"));
+                extra.push(own);
                 on_path(
                     ctx,
                     &n.iter().map(String::as_str).collect::<Vec<_>>(),

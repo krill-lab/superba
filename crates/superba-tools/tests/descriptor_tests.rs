@@ -33,6 +33,28 @@ fn command_line_tools_are_fully_supported_everywhere() {
 }
 
 #[test]
+fn gemini_cli_is_a_managed_command_on_all_platforms() {
+    let id = ToolId::parse("gemini").expect("spb tools must accept the Gemini harness id");
+    assert!(ToolId::ALL.contains(&id));
+    assert_eq!(ToolId::parse("gemini-cli"), Some(id));
+    assert_eq!(id.display_name(), "Gemini CLI");
+    for os in ALL_OS {
+        let d = descriptor(id, &p(os, Arch::X64));
+        assert_eq!(d.level, Level::Full);
+        assert_eq!(d.command, Some("gemini"));
+        assert_eq!(d.channels, ["latest", "preview", "nightly"]);
+        assert!(matches!(
+            d.method,
+            Method::NpmPrefix {
+                package: "@google/gemini-cli",
+                min_node: (20, 0),
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
 fn claude_code_uses_its_native_installer_and_the_env_switch() {
     let d = descriptor(ToolId::ClaudeCode, &p(Os::Windows, Arch::X64));
     assert_eq!(d.method, Method::ClaudeNative);

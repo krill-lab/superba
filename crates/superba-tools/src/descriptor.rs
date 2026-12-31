@@ -201,6 +201,24 @@ pub fn descriptor(tool: ToolId, p: &Platform) -> Descriptor {
             switch: None,
             page: "https://pi.dev",
         },
+        ToolId::Gemini => Descriptor {
+            tool,
+            level: Level::Full,
+            method: Method::NpmPrefix {
+                package: crate::tools::gemini::PACKAGE,
+                allow_scripts: crate::tools::gemini::ALLOW_SCRIPTS,
+                min_node: crate::tools::gemini::MIN_NODE,
+            },
+            fallback: None,
+            latest: LatestSource::NpmDistTags {
+                package: crate::tools::gemini::PACKAGE,
+            },
+            channels: &["latest", "preview", "nightly"],
+            command: Some("gemini"),
+            updater: OwnUpdater::Automatic,
+            switch: None,
+            page: "https://geminicli.com/docs/get-started/installation/",
+        },
         ToolId::Zcode => Descriptor {
             tool,
             level: match p.os {

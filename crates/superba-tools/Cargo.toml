@@ -1,6 +1,6 @@
 [package]
 name = "superba-tools"
-description = "Superba tools: install, update and remove coding-agent tools (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy) with their official per-user methods, verified downloads, progress, cancel and logs"
+description = "Superba tools: install, update and remove coding-agent tools (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy, Gemini CLI) with their official per-user methods, verified downloads, progress, cancel and logs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

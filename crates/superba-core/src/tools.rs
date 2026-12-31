@@ -1,5 +1,5 @@
 //! Coding-agent tools Superba installs, updates and removes (`superba-tools`):
-//! Claude Code, dsh, opencode, pi, ZCode, WorkBuddy and WorkBuddy AI.
+//! Claude Code, dsh, opencode, pi, ZCode, WorkBuddy, WorkBuddy AI and Gemini CLI.
 //!
 //! Each tool is installed with the vendor's own artifacts the way its research
 //! report (`multi-harness.md` §5/§7) chose for this OS: never with
@@ -43,11 +43,14 @@ pub enum ToolId {
     /// WorkBuddy AI (Tencent, international build).
     #[serde(rename = "workbuddy-ai")]
     WorkbuddyAi,
+    /// Gemini CLI (`@google/gemini-cli`).
+    #[serde(rename = "gemini")]
+    Gemini,
 }
 
 impl ToolId {
     /// Every tool, in display order.
-    pub const ALL: [ToolId; 7] = [
+    pub const ALL: [ToolId; 8] = [
         ToolId::ClaudeCode,
         ToolId::Dsh,
         ToolId::Opencode,
@@ -55,6 +58,7 @@ impl ToolId {
         ToolId::Zcode,
         ToolId::Workbuddy,
         ToolId::WorkbuddyAi,
+        ToolId::Gemini,
     ];
 
     /// The id used on the command line and in files (`claude`, `workbuddy-ai`).
@@ -67,6 +71,7 @@ impl ToolId {
             ToolId::Zcode => "zcode",
             ToolId::Workbuddy => "workbuddy",
             ToolId::WorkbuddyAi => "workbuddy-ai",
+            ToolId::Gemini => "gemini",
         }
     }
 
@@ -78,6 +83,7 @@ impl ToolId {
             "claude" | "claude-code" | "claudecode" => ToolId::ClaudeCode,
             "dsh" | "deepseek-harness" => ToolId::Dsh,
             "opencode" => ToolId::Opencode,
+            "gemini" | "gemini-cli" => ToolId::Gemini,
             "pi" | "pi-coding-agent" => ToolId::Pi,
             "zcode" => ToolId::Zcode,
             "workbuddy" | "workbuddy-cn" => ToolId::Workbuddy,
@@ -96,6 +102,7 @@ impl ToolId {
             ToolId::Zcode => "ZCode",
             ToolId::Workbuddy => "WorkBuddy",
             ToolId::WorkbuddyAi => "WorkBuddy AI",
+            ToolId::Gemini => "Gemini CLI",
         }
     }
 
@@ -145,7 +152,7 @@ pub enum ToolInstallKind {
     /// A vendor release archive (opencode in `~/.opencode/bin`, pi in
     /// Superba's tools directory).
     Standalone,
-    /// npm into a prefix Superba owns (dsh).
+    /// npm into a prefix Superba owns (dsh, Gemini CLI).
     NpmPrefix,
     /// dsh's Node-free runtime (the PyPI runtime build, unpacked).
     Runtime,

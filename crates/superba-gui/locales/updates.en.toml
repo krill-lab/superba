@@ -223,7 +223,7 @@ remove_data = "Also remove these settings and data directories"
 
 [updates.tools]
 title = "Coding-agent tools"
-intro = "Claude Code, dsh, opencode, pi, ZCode and WorkBuddy, installed with each tool's own per-user method: every download is checked against its published checksum, nothing needs administrator rights, and their settings and data are never touched."
+intro = "Install Claude Code, dsh, opencode, pi, ZCode, WorkBuddy and Gemini CLI for your user account. Superba uses each tool's official installer or package manager, keeps your settings and data, and needs no administrator rights."
 loading = "Looking for installed tools…"
 unknown_version = "version unknown"
 unavailable = "No build for this computer"

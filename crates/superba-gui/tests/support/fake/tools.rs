@@ -61,7 +61,7 @@ fn row(id: ToolId, support: ToolSupport, channels: &[&str], latest: &str) -> Too
 }
 
 /// A view with every kind of row: an update with a caution and the
-/// updater switch (Claude Code), not installed (dsh, pi), up to date with
+/// updater switch (Claude Code), not installed (dsh, pi, Gemini CLI), up to date with
 /// a data folder (opencode), links (ZCode, WorkBuddy).
 pub fn sample_view() -> ToolsView {
     let mut claude = row(
@@ -118,6 +118,14 @@ pub fn sample_view() -> ToolsView {
     opencode.data_dirs = vec![PathBuf::from("/home/me/.config/opencode")];
     let mut pi = row(ToolId::Pi, ToolSupport::Full, &["latest"], "1.3.0");
     pi.actions.install = true;
+    let mut gemini = row(
+        ToolId::Gemini,
+        ToolSupport::Full,
+        &["latest", "preview", "nightly"],
+        "0.74.1",
+    );
+    gemini.updater = ToolUpdater::Automatic;
+    gemini.actions.install = true;
     let zcode = row(
         ToolId::Zcode,
         ToolSupport::Link {
@@ -145,7 +153,7 @@ pub fn sample_view() -> ToolsView {
     );
     wbi.updater = ToolUpdater::Forced;
     ToolsView {
-        rows: vec![claude, dsh, opencode, pi, zcode, wb, wbi],
+        rows: vec![claude, dsh, opencode, pi, zcode, wb, wbi, gemini],
         notes: Vec::new(),
     }
 }

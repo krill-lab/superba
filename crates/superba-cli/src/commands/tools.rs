@@ -1,5 +1,5 @@
 //! `spb tools`: install, update and remove the coding-agent tools Superba
-//! configures (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy, WorkBuddy AI)
+//! configures (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy, WorkBuddy AI and Gemini CLI)
 //! with their official per-user methods; `list` / `check` show what is
 //! installed and the newest version on each channel.
 

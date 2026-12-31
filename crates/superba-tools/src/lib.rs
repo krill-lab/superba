@@ -1,7 +1,7 @@
 //! # superba-tools
 //!
 //! Install, update and remove the coding-agent tools Superba configures —
-//! Claude Code, dsh, opencode, pi, ZCode, WorkBuddy and WorkBuddy AI — with
+//! Claude Code, dsh, opencode, pi, ZCode, WorkBuddy, WorkBuddy AI and Gemini CLI — with
 //! each vendor's own artifacts, the way the research reports chose per OS
 //! ([`descriptor`]):
 //!
@@ -11,6 +11,7 @@
 //! | dsh | npm into a Superba prefix (`--allow-scripts`); without Node ≥ 22.19 the PyPI runtime build | npm dist-tags / PyPI |
 //! | opencode | standalone archive into `~/.opencode/bin` (OpenCode 2 by default; an install keeps its major) | `opencode.ai/update/api` / npm `opencode-ai` |
 //! | pi | standalone archive + `SHA256SUMS` into `<data>/tools/pi` | `pi.dev/api/latest-version` |
+//! | Gemini CLI | npm into a private prefix (Node ≥ 20) | npm dist-tags |
 //! | ZCode | Windows per-user silent installer; elsewhere a link | the release manifest |
 //! | WorkBuddy (AI) | Windows per-user `/S` (version only, it updates itself); elsewhere a link | `/v2/update` |
 //!
@@ -769,8 +770,8 @@ impl ToolManager {
 
 /// Run futures one after another (the detections are cheap; the network
 /// lookups are few and cached).
-async fn futures_join<F: std::future::Future>(fs: [F; 7]) -> Vec<F::Output> {
-    let mut out = Vec::with_capacity(7);
+async fn futures_join<F: std::future::Future, const N: usize>(fs: [F; N]) -> Vec<F::Output> {
+    let mut out = Vec::with_capacity(N);
     for f in fs {
         out.push(f.await);
     }

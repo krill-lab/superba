@@ -95,7 +95,7 @@ fn one_inventory_drives_status_filter_count_and_batch_eligibility() {
         Some(AppUpdateAction::MacSparkle { package: None });
     with_cx(&data, &service, Locale::En, |cx| {
         let entries = items::inventory(cx, &state, &tools.view(cx));
-        assert_eq!(entries.len(), 13);
+        assert_eq!(entries.len(), 6 + ToolId::ALL.len());
         assert_eq!(
             entries
                 .iter()

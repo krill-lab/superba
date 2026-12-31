@@ -42,7 +42,7 @@
 //! - [`persistent`]: persistent mode's time budget (the catalog field and the
 //!   profile's limit on it).
 //! - [`tools`]: coding-agent tools Superba installs, updates and removes
-//!   (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy).
+//!   (Claude Code, dsh, opencode, pi, ZCode, WorkBuddy, Gemini CLI).
 //! - [`i18n`], [`time`], [`error`]: infrastructure.
 
 #![forbid(unsafe_code)]
