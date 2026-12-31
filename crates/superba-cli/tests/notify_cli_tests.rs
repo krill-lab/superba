@@ -223,6 +223,79 @@ fn add_telegram(home: &Home, sink: &Mock) {
     home.ok(&["notify", "set", "--enabled", "on"], &[]);
 }
 
+#[test]
+fn gemini_hook_entries_and_delivery_respect_privacy_and_muting() {
+    let home = Home::new();
+    let sink = Mock::sink();
+    add_telegram(&home, &sink);
+    let fragment: Value =
+        serde_json::from_str(&home.ok(&["notify", "install", "gemini", "--json"], &[])).unwrap();
+    let status: Value =
+        serde_json::from_str(&home.ok(&["notify", "status", "--json"], &[])).unwrap();
+    let gemini = status["hooks"]["hooks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["harness"] == "gemini")
+        .unwrap();
+    assert_eq!(gemini["state"], "external");
+    for event in ["AfterAgent", "Notification"] {
+        let handler = &fragment["hooks"][event][0]["hooks"][0];
+        assert_eq!(handler["type"], "command");
+        assert_eq!(handler["command"], gemini["command"][0]);
+        assert!(handler["timeout"].as_u64().unwrap() >= 10_000);
+    }
+    assert!(!home.p("home/.gemini/settings.json").exists());
+
+    let send = |event: Value| {
+        let out = home.spb(&["notify", "hook", "gemini"], &[], Some(&event.to_string()));
+        assert!(out.status.success() && out.stdout.is_empty(), "{out:?}");
+    };
+    // A Gemini transcript must not be read as a Claude Code turn. Reusing
+    // a Claude turn id would suppress the second completion in this session.
+    let transcript = home.p("tmp/transcript.json");
+    std::fs::write(
+        &transcript,
+        r#"{"type":"user","uuid":"unrelated","message":{"content":"x"}}"#,
+    )
+    .unwrap();
+    let done = json!({"hook_event_name":"AfterAgent", "session_id":"s1", "cwd":"/w/web",
+        "transcript_path":transcript, "prompt":"private question",
+        "prompt_response":"private reply", "stop_hook_active":false});
+    send(done.clone());
+    let hits = sink.wait_for(1, Duration::from_secs(5));
+    let text = hits[0].body["text"].as_str().unwrap();
+    assert!(
+        text.contains("Task finished · Gemini CLI") && text.contains("Project: web"),
+        "{text}"
+    );
+    assert!(!text.contains("private"));
+
+    let approval = json!({"hook_event_name":"Notification","notification_type":"ToolPermission",
+        "session_id":"s1","message":"private command"});
+    send(approval.clone());
+    let hits = sink.wait_for(2, Duration::from_secs(5));
+    let text = hits[1].body["text"].as_str().unwrap();
+    assert!(
+        text.contains("Needs approval · Gemini CLI") && !text.contains("private"),
+        "{text}"
+    );
+    home.ok(&["notify", "set", "--mute", "gemini"], &[]);
+    send(approval);
+    assert_eq!(sink.hits().len(), 2);
+    home.ok(
+        &["notify", "set", "--unmute", "gemini", "--summary", "on"],
+        &[],
+    );
+    send(done);
+    let hits = sink.wait_for(3, Duration::from_secs(5));
+    let text = hits[2].body["text"].as_str().unwrap();
+    assert!(
+        text.contains("private reply") && !text.contains("private question"),
+        "{text}"
+    );
+}
+
 #[cfg(windows)]
 #[test]
 fn generated_windows_hooks_execute_unchanged_with_spaced_and_special_paths() {
@@ -247,7 +320,7 @@ fn generated_windows_hooks_execute_unchanged_with_spaced_and_special_paths() {
         "path with spaces",
         "O'Brien $HOME %PATH% !test! & (x) `tick ; 中文 ‘smart’",
     ] {
-        let expected = sent + 2 * shells.len();
+        let expected = sent + 3 * shells.len();
         let program = home.p(folder).join("spb.exe");
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_spb"), &program).unwrap();
@@ -265,8 +338,13 @@ fn generated_windows_hooks_execute_unchanged_with_spaced_and_special_paths() {
             let command = argv[0].as_str().unwrap();
             for (shell, executable) in &shells {
                 let summary = format!("quote regression {sent}: 中文 é 👋 \" $ &\n第二行");
-                let payload = json!({"hook_event_name":"StopFailure", "session_id":format!("quote-{sent}"),
-                    "error":"test_failure", "last_assistant_message":summary});
+                let payload = if hook["harness"] == "gemini" {
+                    json!({"hook_event_name":"AfterAgent", "session_id":format!("quote-{sent}"),
+                        "prompt_response":summary, "stop_hook_active":false})
+                } else {
+                    json!({"hook_event_name":"StopFailure", "session_id":format!("quote-{sent}"),
+                        "error":"test_failure", "last_assistant_message":summary})
+                };
                 let mut cmd = Command::new(executable);
                 home.env(&mut cmd);
                 match *shell {

@@ -139,6 +139,15 @@ pub(super) async fn hooks(f: &FakeService) -> Result<NotifyHooks> {
             ),
             view("hooks.PermissionRequest", HookState::Untrusted, "codex"),
             view("settings.json hooks", HookState::External, "claude-code"),
+            HookView {
+                file: None,
+                notes: vec![LocalizedText::new("notify.hook.gemini", "Gemini CLI hooks")],
+                ..view(
+                    "hooks.AfterAgent / hooks.Notification",
+                    HookState::External,
+                    "gemini",
+                )
+            },
         ],
     })
 }

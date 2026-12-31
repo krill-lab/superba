@@ -87,3 +87,4 @@ hook.codex_foreign = "Your own notify program stays: Superba's hook runs it with
 hook.codex_approvals = "Approvals: Codex lifecycle hooks (PermissionRequest) must be reviewed and trusted in Codex (/hooks) before they run."
 hook.codex_errors = "Failed tasks are found in Codex's session files while Superba runs (also in the tray)."
 hook.claude_code = "Claude Code: Stop, StopFailure and Notification hooks in settings.json, written with the Claude Code settings."
+hook.gemini = "Merge the task and approval hooks into ~/.gemini/settings.json, keeping existing hooks."

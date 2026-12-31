@@ -1,6 +1,6 @@
 //! Preferences → Notifications (GitHub issue 12): channels (add, edit, test,
 //! delete), which events are sent, what a message says, quiet hours, the rate
-//! limit and the hooks that make Codex / Claude Code report events.
+//! limit and the hooks that make Codex, Claude Code and Gemini CLI report events.
 //!
 //! Toggles edit the Preferences copy of the settings (saved like every other
 //! preference); channels and their secrets go through the service
@@ -657,7 +657,7 @@ fn events_card(ui: &mut Ui, cx: &Cx<'_>, settings: &mut Settings) {
             &cx.tr.t("prefs.notify.events.harness_desc"),
             true,
             |ui| {
-                for h in [harness::CLAUDE_CODE, harness::CODEX] {
+                for h in [harness::GEMINI, harness::CLAUDE_CODE, harness::CODEX] {
                     let mut on = !t.muted_harnesses.contains(h);
                     let name = harness::display_name(h);
                     ui.label(Text::small(name.clone(), cx.pal).color(cx.pal.text));
@@ -831,7 +831,6 @@ fn hooks_card(ui: &mut Ui, cx: &Cx<'_>, state: &mut State, out: &mut Vec<Action>
         let find = |m: &str| hooks.hooks.iter().find(|h| h.mechanism == m);
         let notify = find(superba_switch::notify::MECH_CODEX_NOTIFY);
         let approvals = find(superba_switch::notify::MECH_CODEX_PERMISSION);
-        let claude = find(superba_switch::notify::MECH_CLAUDE_HOOKS);
         if let Some(h) = notify {
             let desc = h
                 .notes
@@ -919,14 +918,20 @@ fn hooks_card(ui: &mut Ui, cx: &Cx<'_>, state: &mut State, out: &mut Vec<Action>
                 ui.add(Badge::new(cx.tr.t("prefs.notify.hooks.errors_on")).status(Status::Ok));
             },
         );
-        if let Some(h) = claude {
+        for (id, title) in [
+            (harness::CLAUDE_CODE, "prefs.notify.hooks.claude"),
+            (harness::GEMINI, "prefs.notify.hooks.gemini"),
+        ] {
+            let Some(h) = hooks.hooks.iter().find(|h| h.harness == id) else {
+                continue;
+            };
             let desc = h.notes.first().map(|n| cx.localize(n)).unwrap_or_default();
             row(
                 ui,
                 cx,
-                &cx.tr.t("prefs.notify.hooks.claude"),
+                &cx.tr.t(title),
                 &desc,
-                true,
+                id == harness::GEMINI,
                 |ui| {
                     if ui
                         .add(
@@ -936,7 +941,11 @@ fn hooks_card(ui: &mut Ui, cx: &Cx<'_>, state: &mut State, out: &mut Vec<Action>
                         )
                         .clicked()
                     {
-                        let fragment = superba_switch::notify::claude_code_hooks(&hooks.program);
+                        let fragment = if id == harness::GEMINI {
+                            superba_switch::notify::gemini_cli_hooks(&hooks.program)
+                        } else {
+                            superba_switch::notify::claude_code_hooks(&hooks.program)
+                        };
                         let text =
                             serde_json::to_string_pretty(&serde_json::json!({ "hooks": fragment }))
                                 .unwrap_or_default();

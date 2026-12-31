@@ -140,6 +140,60 @@ fn channels_test_button_and_hooks() {
 }
 
 #[test]
+fn gemini_source_can_be_muted_and_its_hook_entries_copied() {
+    let service = Arc::new(FakeService::new(FakeOptions::default()));
+    for (width, locale, copy) in [
+        (960.0, Locale::En, "Copy hook entries"),
+        (960.0, Locale::ZhCn, "复制钩子配置"),
+        (1280.0, Locale::ZhCn, "复制钩子配置"),
+    ] {
+        let mut h = Harness::new([width, 4200.0], locale, service.clone(), false);
+        let mut prefs = settings();
+        let mut state = notify::State::default();
+        let mut show =
+            |ui: &mut egui::Ui, cx: &superba_gui::pages::Cx<'_>, out: &mut Vec<Action>| {
+                notify::body_ui(ui, cx, &mut prefs, &mut state, out);
+            };
+        let f = h.until(&mut show, |f| {
+            f.texts.iter().filter(|(t, _)| t == copy).count() == 2
+        });
+        let labels: Vec<_> = f
+            .clipped_texts
+            .iter()
+            .filter(|(t, _, _)| t == "Gemini CLI")
+            .collect();
+        assert_eq!(labels.len(), 2, "source toggle and hooks row");
+        assert!(f.has("~/.gemini/settings.json"));
+        for (_, rect, clip) in &labels {
+            assert!(
+                clip.expand(1.0).contains_rect(*rect),
+                "{rect:?} clipped by {clip:?}"
+            );
+        }
+        let button = f.texts.iter().rev().find(|(t, _)| t == copy).unwrap().1;
+        h.click_at(button.center());
+        let result = h.frames(3, &mut show);
+        let copied = result
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::Copy(text) => serde_json::from_str::<serde_json::Value>(text).ok(),
+                _ => None,
+            })
+            .expect("Gemini hook JSON");
+        assert!(copied["hooks"]["AfterAgent"].is_array());
+        assert!(copied["hooks"]["Notification"].is_array());
+        assert!(copied["hooks"].get("Stop").is_none());
+
+        // The switch sits just left of its label in the right-to-left controls.
+        h.click_at(labels[0].1.left_center() - egui::vec2(22.0, 0.0));
+        h.frames(3, &mut show);
+        assert!(prefs.notify.triggers.muted_harnesses.contains("gemini"));
+        assert_eq!(prefs.notify.triggers.muted_harnesses.len(), 1);
+    }
+}
+
+#[test]
 fn the_add_dialog_checks_fields_in_the_users_language() {
     let service = Arc::new(FakeService::new(FakeOptions::default()));
     let mut h = Harness::new([1280.0, 900.0], Locale::ZhCn, service.clone(), false);

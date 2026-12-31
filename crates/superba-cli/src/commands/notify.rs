@@ -558,13 +558,21 @@ async fn install(h: &str, approvals: bool, on: bool, rt: &Runtime, out: &mut Out
             out.value(&hooks)?;
             Ok(exit::OK)
         }
-        "claude-code" | "claude" => {
-            // The Claude Code settings writer owns settings.json: print the
-            // entries it merges.
+        "claude-code" | "claude" | harness::GEMINI => {
+            // Print the entries to merge or remove. Never replace a tool's
+            // settings.json or its other hooks.
             let hooks = rt.service.notify_hooks().await?;
-            let program = hooks.program.clone();
-            let fragment = superba_switch::notify::claude_code_hooks(&program);
-            out.line(text("cli.notify.claude_fragment"))?;
+            let fragment = if h == harness::GEMINI {
+                out.line(text(if on {
+                    "cli.notify.gemini_fragment"
+                } else {
+                    "cli.notify.gemini_remove"
+                }))?;
+                superba_switch::notify::gemini_cli_hooks(&hooks.program)
+            } else {
+                out.line(text("cli.notify.claude_fragment"))?;
+                superba_switch::notify::claude_code_hooks(&hooks.program)
+            };
             if !out.json {
                 out.data_line(&serde_json::to_string_pretty(&fragment).unwrap_or_default())?;
             }

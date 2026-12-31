@@ -25,6 +25,9 @@
 //! `idle_prompt`, `elicitation_dialog`, `auth_success`) with JSON on stdin;
 //! `"async": true` runs a hook without blocking the session.
 //!
+//! **Gemini CLI**: `AfterAgent` and `Notification` (`ToolPermission`) in
+//! `~/.gemini/settings.json`. See <https://geminicli.com/docs/hooks/reference/>.
+//!
 //! **Other harnesses** (opencode, pi, dsh, …) can call `spb notify hook
 //! <harness>` with Superba's own small JSON ([`GenericPayload`]).
 
@@ -166,10 +169,27 @@ pub fn parse(
     Ok(g.into_event(harness_id, now))
 }
 
-/// Claude-style lifecycle hook input (Claude Code, Codex hooks).
+/// Native lifecycle hooks. Gemini reports the end of an agent loop, not a
+/// per-turn identifier. Never deduplicate future turns by session id.
 fn parse_lifecycle_hook(harness_id: &str, v: &Value, now: Timestamp) -> Option<NotifyEvent> {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
     let name = s("hook_event_name")?;
+    if harness_id == harness::GEMINI {
+        let (kind, summary) = match name.as_str() {
+            "AfterAgent" => (EventKind::TurnComplete, s("prompt_response")),
+            "Notification" if s("notification_type").as_deref() == Some("ToolPermission") => {
+                // The message can contain the command. Keep it behind the
+                // same opt-in as the reply, and never forward prompt/details.
+                (EventKind::NeedsApproval, s("message"))
+            }
+            _ => return None,
+        };
+        let mut e = NotifyEvent::new(kind, harness_id, now);
+        e.thread_id = s("session_id");
+        e.cwd = s("cwd");
+        e.summary = summary;
+        return Some(e);
+    }
     let kind = match name.as_str() {
         "Stop" => EventKind::TurnComplete,
         "StopFailure" => EventKind::TurnFailed,
@@ -328,6 +348,20 @@ pub fn claude_code_hooks(program: &str) -> Value {
             "matcher": "permission_prompt|idle_prompt|elicitation_dialog",
             "hooks": [handler],
         } ],
+    })
+}
+
+/// Entries to merge into Gemini CLI's `settings.json` under `hooks`. Gemini
+/// uses milliseconds for command timeouts and has no Claude-style async flag.
+pub fn gemini_cli_hooks(program: &str) -> Value {
+    let handler = json!({
+        "type": "command",
+        "command": hook_command(program, harness::GEMINI),
+        "timeout": 30_000,
+    });
+    json!({
+        "AfterAgent": [{ "hooks": [handler.clone()] }],
+        "Notification": [{ "hooks": [handler] }],
     })
 }
 
