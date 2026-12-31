@@ -604,6 +604,7 @@ pub fn apply(
             None => report.unpriced += 1,
         }
     }
+    let mut daily_range: Option<(i64, i64)> = None;
     for (d, new) in days.iter().zip(&new_days) {
         if !*new {
             report.already += 1;
@@ -611,18 +612,47 @@ pub fn apply(
         }
         report.days += 1;
         report.day_requests += d.requests;
-        if let Some(start) = day_start_ms(&d.day, 0) {
-            widen(start, start + 86_399_999);
+        if let Some(day) = day_start_ms(&d.day, 0) {
+            daily_range = Some(match daily_range {
+                Some((lo, hi)) => (lo.min(day), hi.max(day)),
+                None => (day, day),
+            });
         }
         match d.cost {
             Some(c) => cost = cost.saturating_add(c),
             None => report.unpriced += 1,
         }
     }
+    if let Some((lo, hi)) = daily_range {
+        // A rollup names a calendar day, not an instant at midnight UTC.
+        // Only the two outer boundaries need the system's time-zone rules.
+        let start = |day| local_day_start(day, crate::localtime::offset_secs);
+        widen(start(lo), start(hi + 86_400_000) - 1);
+    }
     report.cost = cost;
     report.first = first.map(Timestamp::from_millis);
     report.last = last.map(Timestamp::from_millis);
     Ok(report)
+}
+
+/// First instant of a local date, given its midnight on the UTC calendar.
+/// Find the boundary in whole seconds so changes at midnight (including a
+/// skipped midnight) and days shorter or longer than 24 hours are respected.
+fn local_day_start(day_ms: i64, offset: impl Fn(Timestamp) -> Option<i64>) -> i64 {
+    let day = day_ms.div_euclid(1000);
+    let (mut lo, mut hi) = (day - 86_400, day + 86_400);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let Some(seconds) = offset(Timestamp::from_unix_secs(mid)) else {
+            return day_ms;
+        };
+        if mid + seconds < day {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    Timestamp::from_unix_secs(lo).as_millis()
 }
 
 /// Unix ms of the local midnight of `day` (`YYYY-MM-DD`) at `offset_ms`.
@@ -763,6 +793,31 @@ mod tests {
         assert_ne!(a, row_id(ImportSource::AiToolbox, "req-1"));
         assert!(a < ID_LIMIT);
         assert!(row_id(ImportSource::AiToolbox, "x") < ID_LIMIT);
+    }
+
+    #[test]
+    fn local_days_use_the_offset_at_each_boundary() {
+        const HOUR: i64 = 3_600_000;
+        const DAY: i64 = 24 * HOUR;
+        let day = day_start_ms("2026-08-01", 0).unwrap();
+        assert_eq!(local_day_start(day, |_| None), day);
+        assert_eq!(local_day_start(day, |_| Some(8 * 3600)), day - 8 * HOUR);
+        assert_eq!(local_day_start(day, |_| Some(-10 * 3600)), day + 10 * HOUR);
+        // A spring gap, a repeated hour in autumn and a missing midnight.
+        for (before, after, change, hours) in [(-5, -4, 7, 23), (-4, -5, 6, 25), (0, 1, 0, 23)] {
+            let offset = |t: Timestamp| {
+                let h = if t.as_millis() < day + change * HOUR {
+                    before
+                } else {
+                    after
+                };
+                Some(h * 3600)
+            };
+            let start = local_day_start(day, offset);
+            let end = local_day_start(day + DAY, offset);
+            assert_eq!(start, day - before * HOUR);
+            assert_eq!(end - start, hours * HOUR);
+        }
     }
 
     #[test]

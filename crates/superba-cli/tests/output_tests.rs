@@ -128,11 +128,12 @@ async fn sessions_remote_doctor_and_recover_json_match_contracts() {
 async fn sessions_remote_doctor_and_recover_human_details_are_complete() {
     let service = FakeService::new();
     let (_, stdout, _) = invoke(service.clone(), &["sessions"]).await;
+    let migrated = superba_switch::localtime::local(Timestamp::EPOCH).to_string();
     for value in [
         "legacy | 6 | 5 | 4 | 3 | 2",
         "Inconsistent sessions: 1",
         "migration-1",
-        "1970-01-01",
+        &migrated,
         "legacy: 6",
         "Rolled back",
     ] {
@@ -221,6 +222,7 @@ async fn outcome_shows_every_check_remote_result_stale_process_and_notice() {
     *service.outcome.lock().unwrap() = Ok(result);
     let (code, stdout, _) = invoke(service, &["switch"]).await;
     assert_eq!(code, 1);
+    let started = superba_switch::localtime::local(Timestamp::EPOCH).to_string();
     for value in [
         "Partly switched",
         "Elapsed: 1.2 s",
@@ -232,7 +234,7 @@ async fn outcome_shows_every_check_remote_result_stale_process_and_notice() {
         "test remote failure",
         "Stale processes: 1",
         "424243",
-        "1970-01-01",
+        &started,
         "[warning]",
     ] {
         assert!(stdout.contains(value), "missing {value}");

@@ -93,6 +93,28 @@ fn store(w: &World) -> PathBuf {
 }
 
 #[tokio::test]
+async fn daily_totals_alone_cover_the_source_calendar_day() {
+    let w = World::new();
+    let sql = fixture("ccs/schema-v20.sql") + &fixture("usage/ccs-v20.sql");
+    db(
+        w.ctx.home_dir.join(".cc-switch/cc-switch.db"),
+        &(sql + "\nDELETE FROM proxy_request_logs;"),
+        false,
+    );
+    let svc = w.switcher();
+    for request in [
+        UsageImportRequest::preview(ImportSource::Ccs),
+        UsageImportRequest::import(ImportSource::Ccs),
+    ] {
+        let report = svc.import_usage(request).await.unwrap();
+        assert_eq!((report.requests, report.days), (0, 2));
+        for at in [report.first.unwrap(), report.last.unwrap()] {
+            assert_eq!(superba_switch::localtime::local(at).date(), "2026-08-01");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_preview_counts_without_writing_and_the_import_is_idempotent() {
     let w = ccs_world();
     let svc = w.switcher();
@@ -117,11 +139,10 @@ async fn a_preview_counts_without_writing_and_the_import_is_idempotent() {
     );
     assert_eq!(p.unpriced, 1);
     assert_eq!(
-        p.first,
-        Some(Timestamp::from_millis(1_785_542_400_000)),
+        superba_switch::localtime::local(p.first.unwrap()).date(),
         "2026-08-01"
     );
-    assert!(p.last.unwrap().as_millis() >= 1_791_709_300_000);
+    assert_eq!(p.last, Some(Timestamp::from_millis(1_791_709_300_000)));
     assert!(!store(&w).exists(), "a preview writes nothing");
 
     let r = svc

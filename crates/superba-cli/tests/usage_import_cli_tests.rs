@@ -76,9 +76,14 @@ async fn a_dry_run_previews_counts_range_and_cost_and_writes_nothing() {
     w.ccs_db();
     let (code, stdout, stderr) = w.spb(&["import", "usage", "ccs", "--dry-run"]).await;
     assert_eq!(code, 0, "{stdout}\n{stderr}");
+    // The first row is a local calendar day. The last is a timed request.
+    let last = superba_switch::localtime::local(Timestamp::from_unix_secs(1_791_709_300)).date();
+    let range = format!(
+        "Would import 5 requests and 2 daily totals (52 requests) from 2026-08-01 to {last}"
+    );
     for expected in [
         "CC Switch: ~/.cc-switch/cc-switch.db (CC Switch database, schema 20)",
-        "Would import 5 requests and 2 daily totals (52 requests) from 2026-08-01 to 2026-10-11",
+        &range,
         "1 of them has no cost recorded by CC Switch",
         "2 rows of other coding tools",
         "Import them: spb import usage ccs",
