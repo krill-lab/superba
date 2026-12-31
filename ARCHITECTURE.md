@@ -1655,7 +1655,7 @@ loop in API-key sessions on app 26.1123.
 `PatchSet::Features`, plan version 6) are two more sets for the same window. Both
 are about the app's Statsig client (`ab.chatgpt.com`): reachable, it gives an
 API-key user (`custom.auth_method = "apikey"`, anonymous) the translations layer
-`72216192` = `{enable_i18n: true, locale_source: "IDE"}` and the five gates in
+`72216192` = `{enable_i18n: true, locale_source: "IDE"}` and the six gates in
 `plan::FEATURE_GATES` as on. Unreachable (blocked, as from mainland China), every
 gate reads off with reason `NoValues` and the layer is empty, so the window stays
 English whatever the app's own App language setting or the system says. Settings ›
@@ -1688,7 +1688,9 @@ itself is not gated and still opens pages).
   use's Tinysky option `1892382740`, Chrome control `410065390` (the window also
   sends `setFeatures` only once it is known, which is what installs the bundled
   plugins), Computer Use `1506311413` and the reasoning levels and persistent mode in
-  Settings › General `3693343337`. The script puts an
+  Settings › General `3693343337`, and the Ultra effort `1186680773` (the app's
+  multi-agent mode; its `model/list` query drops `ultra` from every model without
+  it, so the levels end at Max; added in plan version 10). The script puts an
   override adapter in front of the client's own (`getGateOverride`; a `Proxy` keeps
   the app's other override methods). The app's own override answers first. A listed
   gate becomes `{value: true, reason: "Superba:Recognized"}` (the app's checks want

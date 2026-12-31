@@ -59,7 +59,11 @@ GATES = {
     "410065390": "Chrome control",
     "1506311413": "Computer Use",
     "3693343337": "reasoning levels",
+    "1186680773": "Ultra effort",
 }
+# Gates newer builds no longer check, so Superba does not fill them there (the
+# reasoning levels of Settings > General show without a flag from 26.1218 on).
+DROPPED = {"3693343337"}
 BASE_ARGS = "--no-sandbox --disable-gpu --password-store=basic"
 STATE_JS = "JSON.stringify(globalThis.__superbaSpeedMenu?.state ?? null)"
 FLAGS_JS = (
@@ -240,10 +244,10 @@ def _s28(run, c):
          "settings off: the main process gets no feature list and skips the bundled plugins (app-launch.log)")
     pages = settings_pages(run, "en", "off")
     en = UI["en"]
-    c.ok(en["levels"] not in pages["general"][0] and en["disabled"] in pages["browser"][0]
+    c.ok(en["disabled"] in pages["browser"][0]
          and en["disabled"] in pages["computer"][0],
-         f"settings off: no reasoning levels in General, Browser and Google Chrome read \"{en['disabled']}\" "
-         f"[{pages['general'][1]}, {pages['browser'][1]}, {pages['computer'][1]}]")
+         f"settings off: Browser and Google Chrome read \"{en['disabled']}\" "
+         f"[{pages['browser'][1]}, {pages['computer'][1]}]")
 
     # Both on (language auto with Superba in Chinese).
     spb_out(run, c, "app", "language", "auto")
@@ -255,7 +259,7 @@ def _s28(run, c):
     c.ok((f.get("unlisted") or [None, None])[1] == "NoValues",
          f"the flag service sent nothing: an unlisted flag reads {f.get('unlisted')} (client {f.get('status')}, "
          f"sign-in {f.get('auth')})")
-    c.ok(all(gates.get(g) == [True, "Superba:Recognized"] for g in GATES),
+    c.ok(all(gates.get(g) == [True, "Superba:Recognized"] for g in GATES if g not in DROPPED),
          "the listed flags read on through Superba's override: " + ", ".join(f"{GATES[g]} {gates.get(g)}" for g in GATES))
     st = page_json(run, STATE_JS) or {}
     lang = st.get("language") or {}

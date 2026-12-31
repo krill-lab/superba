@@ -355,7 +355,7 @@ const values = has("values") ? { "410262010": false, "1506311413": true } : has(
 const client = new StatsigClient(user, values);
 const returned = hook.statsig(client);
 out.same = returned === client;
-const gates = ["410262010", "1892382740", "410065390", "1506311413", "3693343337", "4290031608", "1"];
+const gates = ["410262010", "1892382740", "410065390", "1506311413", "3693343337", "1186680773", "4290031608", "1"];
 out.gates = Object.fromEntries(gates.map((g) => {
   const r = returned.getFeatureGate(g, { disableExposureLog: true });
   return [g, [r.value, r.details.reason]];
@@ -393,6 +393,7 @@ fn statsig_script(language: superba_core::LaunchLanguage, features: bool) -> Str
             "410065390",
             "1506311413",
             "3693343337",
+            "1186680773",
         ]
         .map(String::from)
         .to_vec(),
@@ -445,6 +446,7 @@ fn an_api_key_session_without_values_gets_the_listed_gates_and_the_language() {
         "410065390",
         "1506311413",
         "3693343337",
+        "1186680773",
     ] {
         assert_eq!(v["gates"][gate], json!([true, FILLED]), "{gate}: {v}");
     }

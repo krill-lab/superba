@@ -84,8 +84,8 @@
 //! then loads no translation, whatever its "App language" setting says.
 //! Browser use in the in-app browser, Chrome control and Computer Use read as
 //! "disabled by your organization or unavailable in your region", and the
-//! reasoning-level settings are missing (the in-app browser pane itself is not
-//! gated). It never tells its main process which features are on, so the
+//! reasoning-level settings are missing (from app 26.1218 on they show, without
+//! Ultra; the in-app browser pane itself is not gated). It never tells its main process which features are on, so the
 //! bundled plugins (the Browser plugin among them) are not installed either.
 //! With the service reachable, an API-key sign-in gets all of them.
 //!
@@ -117,7 +117,7 @@ use super::jslex;
 
 /// Version of the plan format and rules; a cached plan of another version is
 /// computed again.
-pub const PLAN_VERSION: u32 = 9;
+pub const PLAN_VERSION: u32 = 10;
 
 /// Chunks larger than this are not considered (the largest app chunk is ~9 MB).
 const CHUNK_LIMIT: u64 = 48 * 1024 * 1024;
@@ -148,7 +148,8 @@ const STATSIG_ANCHOR: &str = ".StatsigClient(";
 
 /// The Statsig gates (hashed names) [`PatchSet::Features`] reads as on while
 /// the app's Statsig client has no values. With the service reachable, an
-/// API-key sign-in gets each of them (checked 2026-12 on app 26.1209).
+/// API-key sign-in gets each of them (checked 2026-12 on app 26.1209; the
+/// Ultra effort on 26.1218).
 pub const FEATURE_GATES: &[(&str, &str)] = &[
     // Browser use in the in-app browser: the agent's control of it through
     // the bundled Browser plugin (Settings > Browser; "statsig-disabled"
@@ -165,8 +166,12 @@ pub const FEATURE_GATES: &[(&str, &str)] = &[
     // Computer Use (macOS and Windows; the app has none on Linux).
     ("1506311413", "computer use"),
     // Settings > General > Available reasoning levels and Persistent mode
-    // (the levels Codex's `model/list` reports).
+    // (the levels Codex's `model/list` reports). Not gated from app 26.1218 on.
     ("3693343337", "reasoning levels"),
+    // The Ultra effort (the app's multi-agent mode): without it the app drops
+    // `ultra` from every model's efforts, in the composer and in the list
+    // above, so the levels end at Max.
+    ("1186680773", "Ultra effort"),
 ];
 
 /// The key of the renderer's query for the languages configured on a host
@@ -2522,7 +2527,7 @@ mod tests {
     fn feature_gates_are_found_in_any_chunk() {
         let text = chunk(&[I18N_1209, STATSIG_1209]);
         // A chunk with nothing to patch, holding gate checks only.
-        let gates = r#"export const __webpack_modules__={a1(e,t,n){let r=(0,u.Zj)("410065390"),i=(0,O._U)(U.Ye,"410065390"),s=(0,x.Zj)("3693343337"),o=(0,x.Zj)("999")}};"#;
+        let gates = r#"export const __webpack_modules__={a1(e,t,n){let r=(0,u.Zj)("410065390"),i=(0,O._U)(U.Ye,"410065390"),s=(0,x.Zj)("3693343337"),u=i&&c(w.J,"1186680773"),o=(0,x.Zj)("999")}};"#;
         let plan = plan_from_chunks([("a.js", text.as_str()), ("b.js", gates)]).unwrap();
         assert!(
             !plan.skipped.contains_key(&PatchSet::Features),
@@ -2530,7 +2535,10 @@ mod tests {
             plan.skipped
         );
         // In the order of `FEATURE_GATES`.
-        assert_eq!(plan.feature_gates, ["410065390", "3693343337"]);
+        assert_eq!(
+            plan.feature_gates,
+            ["410065390", "3693343337", "1186680773"]
+        );
         // A gate id in other text is not a check.
         let other = r#"export const __webpack_modules__={a1(e,t,n){let r="410065390",i={id:"1506311413"}}};"#;
         let plan = plan_from_chunks([("a.js", text.as_str()), ("b.js", other)]).unwrap();

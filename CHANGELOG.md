@@ -5,6 +5,11 @@ All notable changes to Superba are documented here. The format follows
 [Semantic Versioning](https://semver.org/): later releases increment the patch
 number; the minor number changes only for breaking changes.
 
+## [Unreleased]
+
+### Fixed
+- The Ultra reasoning effort in ChatGPT with an API key where the app's feature flags (`ab.chatgpt.com`) cannot be loaded, as from mainland China: the effort menu and Settings › General › Available reasoning levels (可用推理级别) ended at Max. The app keeps Ultra behind a flag of its own, which Superba did not read as on together with the others (ChatGPT browser and Computer Use with API keys, on by default). A value the service did send still stands. The app must be opened by Superba.
+
 ## [0.1.2-alpha.18] - 2026-12-30
 
 ### Added
