@@ -130,10 +130,10 @@ pub async fn latest(cx: &Ctx, tool: ToolId) -> Result<Update> {
     parse_update(&doc).ok_or_else(|| Error::parse(url, "not an update answer"))
 }
 
-fn entry(b: &Build) -> Option<UninstallEntry> {
-    winapps::uninstall_entries(|e| e.key.to_ascii_uppercase().contains(b.key) || e.name == b.name)
-        .into_iter()
-        .next()
+fn entry(cx: &Ctx, b: &Build) -> Option<UninstallEntry> {
+    apps::uninstall_entry(cx, |e| {
+        e.key.to_ascii_uppercase().contains(b.key) || e.name == b.name
+    })
 }
 
 fn install_dir(cx: &Ctx, b: &Build, e: Option<&UninstallEntry>) -> PathBuf {
@@ -166,7 +166,7 @@ pub async fn detect(cx: &Ctx, desc: &Descriptor) -> Detected {
     let mut det = Detected::default();
     match cx.platform.os {
         Os::Windows => {
-            if let Some(e) = entry(&b) {
+            if let Some(e) = entry(cx, &b) {
                 let dir = install_dir(cx, &b, Some(&e));
                 det.can_uninstall = e.per_user;
                 let running = app_dirs(cx, &b, Some(&e))
@@ -298,7 +298,7 @@ async fn install_windows(op: &Op<'_>, args: &[&str], signer: &str) -> Result<Too
     };
     op.stage(ToolStage::Checking, None);
     let found = apps::wait_for(op, Duration::from_secs(90), || {
-        entry(&b).filter(|e| {
+        entry(cx, &b).filter(|e| {
             e.version
                 .as_deref()
                 .is_some_and(|v| version::same(&trim3(v), &want))
@@ -374,7 +374,7 @@ fn trim3(v: &str) -> String {
 async fn uninstall_windows(op: &Op<'_>) -> Result<ToolReport> {
     let cx = op.cx;
     let b = build(op.tool());
-    let e = entry(&b).ok_or_else(|| Error::invalid(format!("{} is not installed", b.name)))?;
+    let e = entry(cx, &b).ok_or_else(|| Error::invalid(format!("{} is not installed", b.name)))?;
     if !e.per_user {
         return Err(Error::Unsupported {
             what: format!("removing a {} installed for all users", b.name),
@@ -391,7 +391,7 @@ async fn uninstall_windows(op: &Op<'_>) -> Result<ToolReport> {
         .args(parts[1..].iter().cloned())
         .timeout(Duration::from_secs(10 * 60));
     op.run_ok(&cmd, ToolStage::Removing).await?;
-    let gone = apps::wait_for(op, Duration::from_secs(120), || match entry(&b) {
+    let gone = apps::wait_for(op, Duration::from_secs(120), || match entry(cx, &b) {
         None => Some(UninstallEntry::default()),
         Some(_) => None,
     })

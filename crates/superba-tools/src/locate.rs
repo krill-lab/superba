@@ -176,7 +176,7 @@ impl Env<'_> {
 
     /// A system folder (`/opt/homebrew/bin`), under `SUPERBA_SEARCH_ROOT`
     /// when that is set: tests give the search a fake filesystem that way
-    /// (and the login shell is not asked then).
+    /// (and neither the login shell nor the registry is consulted then).
     fn sys(&self, p: &str) -> PathBuf {
         match self.var("SUPERBA_SEARCH_ROOT") {
             Some(root) => root.join(p.trim_start_matches('/')),
@@ -461,12 +461,13 @@ fn capture(mut c: std::process::Command) -> Option<String> {
 /// Windows: the registry `PATH` (user, then system), expanded. Unix: the
 /// login shell's `PATH` (`$SHELL -lc`; macOS falls back to `/bin/zsh`).
 fn system_path(e: &Env<'_>) -> Vec<PathBuf> {
+    if e.env.var_non_empty("SUPERBA_SEARCH_ROOT").is_some() {
+        return Vec::new();
+    }
     match e.os {
         Os::Windows => registry_path(e.env),
         _ => {
-            if e.env.var_non_empty("SUPERBA_NO_LOGIN_SHELL").is_some()
-                || e.env.var_non_empty("SUPERBA_SEARCH_ROOT").is_some()
-            {
+            if e.env.var_non_empty("SUPERBA_NO_LOGIN_SHELL").is_some() {
                 return Vec::new();
             }
             let shell = e
