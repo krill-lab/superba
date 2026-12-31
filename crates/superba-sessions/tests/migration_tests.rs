@@ -185,7 +185,7 @@ async fn migrate_changes_only_provider_tokens_and_keeps_projection_valid() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     assert_eq!(receipt.id, plan.id);
     assert_eq!(receipt.to_provider, "openai");
     assert_eq!(receipt.threads, 7);
@@ -248,7 +248,7 @@ async fn migrate_changes_only_provider_tokens_and_keeps_projection_valid() {
     assert_eq!(history, vec![receipt.clone()]);
 
     // Executing the same plan twice is refused.
-    let again = m.migrate(&f.home, &plan).await.unwrap_err();
+    let again = f.migrate(&m, &plan).await.unwrap_err();
     assert_eq!(again.code(), "conflict");
 }
 
@@ -261,8 +261,8 @@ async fn rollback_restores_everything_exactly() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    m.migrate(&f.home, &plan).await.unwrap();
-    let report = m.rollback(&f.home, &plan.id).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
+    let report = f.rollback(&m, &plan.id).await.unwrap();
     assert_eq!(report.restored_rollouts, 7);
     assert_eq!(report.restored_threads, 7);
     assert_eq!(report.skipped_changed, 0);
@@ -272,7 +272,7 @@ async fn rollback_restores_everything_exactly() {
     assert!(history[0].rolled_back);
     // Idempotent.
     assert_eq!(
-        m.rollback(&f.home, &plan.id).await.unwrap(),
+        f.rollback(&m, &plan.id).await.unwrap(),
         RollbackReport::default()
     );
     assert_eq!(
@@ -293,14 +293,14 @@ async fn rollback_skips_sessions_changed_after_migration() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    m.migrate(&f.home, &plan).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
     // The user continued thread 1 under openai.
     let t1 = &f.threads[0];
     let path = f.rollout_path(t1);
     let mut bytes = fs::read(&path).unwrap();
     bytes.extend_from_slice(b"{\"ordinal\":99,\"type\":\"event_msg\",\"payload\":{}}\n");
     fs::write(&path, bytes).unwrap();
-    let report = m.rollback(&f.home, &plan.id).await.unwrap();
+    let report = f.rollback(&m, &plan.id).await.unwrap();
     assert_eq!(report.skipped_changed, 1);
     assert_eq!(report.restored_rollouts, 6);
     // Thread 1 keeps openai everywhere (sqlite row, catalog, rollout).
@@ -324,9 +324,9 @@ async fn rollback_without_pre_images_uses_recorded_edits() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     fs::remove_dir_all(receipt.backup_dir.join("rollouts")).unwrap();
-    let report = m.rollback(&f.home, &plan.id).await.unwrap();
+    let report = f.rollback(&m, &plan.id).await.unwrap();
     assert_eq!(report.restored_rollouts, 7);
     let after = f.snapshot();
     for (path, (bytes, mtime)) in &before.files {
@@ -353,7 +353,7 @@ async fn reverse_migration_by_ledger_round_trips() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    m.migrate(&f.home, &plan).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
     let back = m
         .plan(
             &f.home,
@@ -370,7 +370,7 @@ async fn reverse_migration_by_ledger_round_trips() {
         .unwrap();
     assert_eq!(back.items.len(), 8);
     assert!(back.items.iter().all(|i| i.source_provider == "openai"));
-    m.migrate(&f.home, &back).await.unwrap();
+    f.migrate(&m, &back).await.unwrap();
     // Every rollout is back to its original content. Thread 9 was inconsistent
     // (row openai, rollout krill); the reverse migration moves the whole thread,
     // so its row now follows the rollout to krill.
@@ -414,7 +414,7 @@ async fn missing_provider_counts_as_openai_and_can_move() {
         .await
         .unwrap();
     assert_eq!(plan.items.len(), 2);
-    m.migrate(&f.home, &plan).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
     for t in &f.threads {
         assert_eq!(
             rollout_provider(&f.rollout_path(t)).as_deref(),
@@ -422,7 +422,7 @@ async fn missing_provider_counts_as_openai_and_can_move() {
         );
     }
     f.assert_projection_consistent();
-    m.rollback(&f.home, &plan.id).await.unwrap();
+    f.rollback(&m, &plan.id).await.unwrap();
     f.snapshot().assert_same(&before);
 }
 
@@ -440,7 +440,7 @@ async fn separate_sqlite_home_is_migrated() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     assert_eq!(receipt.threads, 2);
     assert!(
         !receipt
@@ -448,7 +448,7 @@ async fn separate_sqlite_home_is_migrated() {
             .starts_with(f.tmp.path().join("sqlite-home"))
     );
     f.assert_projection_consistent();
-    m.rollback(&f.home, &plan.id).await.unwrap();
+    f.rollback(&m, &plan.id).await.unwrap();
     f.snapshot().assert_same(&before);
 }
 
@@ -502,7 +502,7 @@ async fn every_failure_point_restores_the_original_state() {
             .plan(&f.home, &provider_request("krill", "openai", true))
             .await
             .unwrap();
-        let err = m.migrate(&f.home, &plan).await.unwrap_err();
+        let err = f.migrate(&m, &plan).await.unwrap_err();
         assert!(err.to_string().contains("injected"), "{point:?}: {err}");
         f.snapshot().assert_same(&before);
         f.assert_projection_consistent();
@@ -529,11 +529,11 @@ async fn crash_mid_migration_is_recovered() {
             .plan(&f.home, &provider_request("krill", "openai", true))
             .await
             .unwrap();
-        crashing.migrate(&f.home, &plan).await.unwrap_err();
+        f.migrate(&crashing, &plan).await.unwrap_err();
         assert_ne!(f.snapshot(), before, "{point:?}: something was written");
         let m = f.migrator();
         assert!(m.history(&f.home).await.unwrap().is_empty());
-        let report = m.recover(&f.home).await.unwrap();
+        let report = f.recover(&m).await.unwrap();
         assert!(report.restored_rollouts > 0, "{point:?}");
         f.snapshot().assert_same(&before);
         f.assert_projection_consistent();
@@ -550,7 +550,7 @@ async fn empty_and_foreign_plans() {
         .await
         .unwrap();
     assert!(plan.items.is_empty());
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     assert_eq!(receipt.threads, 0);
     assert_eq!(receipt.rollouts, 0);
 
@@ -603,7 +603,7 @@ async fn wal_contents_are_backed_up_and_migrated() {
         .plan(&f.home, &provider_request("krill", "openai", true))
         .await
         .unwrap();
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     assert_eq!(receipt.threads, 50);
     let backup = fs::read_dir(receipt.backup_dir.join("sqlite"))
         .unwrap()
@@ -645,7 +645,7 @@ async fn retention_prunes_old_pre_images_but_keeps_ledgers() {
             .plan(&f.home, &provider_request(from, to, true))
             .await
             .unwrap();
-        m.migrate(&f.home, &plan).await.unwrap();
+        f.migrate(&m, &plan).await.unwrap();
         ids.push(plan.id);
     }
     let history = m.history(&f.home).await.unwrap();

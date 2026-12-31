@@ -290,7 +290,7 @@ async fn rollback_reports_restore_progress_and_cannot_be_stopped() {
     let before = f.snapshot();
     let m = f.migrator();
     let plan = m.plan(&f.home, &request()).await.unwrap();
-    m.migrate(&f.home, &plan).await.unwrap();
+    f.migrate(&m, &plan).await.unwrap();
     // Asks to stop all along: a restore ignores it.
     let rec = Recorder::stopping(|_| true);
     let report = m
@@ -318,6 +318,6 @@ async fn plain_migrate_reports_nothing_and_is_unchanged() {
     let f = build(10);
     let m = f.migrator();
     let plan = m.plan(&f.home, &request()).await.unwrap();
-    let receipt = m.migrate(&f.home, &plan).await.unwrap();
+    let receipt = f.migrate(&m, &plan).await.unwrap();
     assert_eq!(receipt.threads, plan.items.len() as u32);
 }
