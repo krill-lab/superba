@@ -566,11 +566,12 @@ own key. The router sends that key as an API key.
   Codex at `http://127.0.0.1:<port>/backend-api/codex` in API key mode with a
   random local token. The router checks that token and sends each request to a
   member with that member's own key (a Krill key never goes to another site).
-- Each request goes to the conversation's current line; a connection failure, a
-  reset before any answer, 502/503/504 or an edge interception moves it to the
-  next line of the member, then to the next member. 401, 403, 429 and other
-  errors are passed back unchanged and never fail over. Streams (SSE,
-  WebSocket) and compressed bodies pass through untouched.
+- With failover enabled, a connection error, a reset before a response, an edge
+  interception or a selected HTTP status can move a request to the next eligible
+  line or provider. **Router → Failover and recovery** selects 502, 503 and 504
+  by default. If your provider returns 402 for insufficient balance, select 402
+  to allow a retry. The backup provider can receive the request and charge for it.
+  The router does not replay a response that has already started streaming.
 - Turning it on or off goes through the normal switch flow with its preview.
   Editing the members of an installed router reloads it; before "Install and
   start" (or turning it on) the member list is only saved. While Codex is routed,

@@ -191,6 +191,15 @@ fn the_failover_rules_are_settings_that_save() {
         h.until("429 saved", |_| {
             service.router_failover().failover_statuses == [429, 502, 503, 504]
         });
+        let payment = tr.f("router.failover.status", &[("code", &402)]);
+        h.click(Some(Role::CheckBox), &payment);
+        h.until("402 saved alongside 429", |_| {
+            service.router_failover().failover_statuses == [402, 429, 502, 503, 504]
+        });
+        h.click(Some(Role::CheckBox), &payment);
+        h.until("402 removed without changing other choices", |_| {
+            service.router_failover().failover_statuses == [429, 502, 503, 504]
+        });
         assert!(service.router_failover().return_to_preferred);
     }
 }

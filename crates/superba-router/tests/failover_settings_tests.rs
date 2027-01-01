@@ -90,6 +90,41 @@ fn out_of_bounds_values_are_refused() {
 }
 
 #[tokio::test]
+async fn payment_required_only_retries_when_explicitly_enabled() {
+    let payment = r#"{"error":{"message":"insufficient balance"}}"#;
+    for (enabled, selected) in [(true, false), (true, true), (false, true)] {
+        let first = upstream(Mode::Json(402, payment)).await;
+        let backup = upstream(Mode::Json(200, OK)).await;
+        let mut cfg = two_members(&first, &backup);
+        let mut rules = RouterFailover {
+            enabled,
+            ..Default::default()
+        };
+        if selected {
+            rules.failover_statuses.push(402);
+        }
+        cfg.tuning.set_failover(&rules).unwrap();
+        let router = start(cfg).await;
+        let response = router.post(Some("s"), BODY).await;
+        assert_eq!(first.hits(), 1);
+        if !selected {
+            assert_eq!(response.status().as_u16(), 402);
+            assert_eq!(response.text().await.unwrap(), payment);
+        } else if enabled {
+            assert_eq!(response.status().as_u16(), 200);
+            assert_eq!(route(&response), "y/y1");
+        } else {
+            assert!(!response.status().is_success());
+        }
+        assert_eq!(backup.hits(), usize::from(enabled && selected));
+        assert_eq!(
+            router.status().await.totals.failovers,
+            u64::from(enabled && selected)
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_configured_429_fails_over() {
     let first = upstream(Mode::Json(429, r#"{"error":{"message":"slow down"}}"#)).await;
     let second = upstream(Mode::Json(200, OK)).await;

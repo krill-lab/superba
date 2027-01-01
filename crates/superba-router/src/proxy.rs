@@ -3,9 +3,9 @@
 //! The request body is buffered (bounded) so it can be sent again. Candidates are
 //! tried in order (see [`crate::select`]), one attempt each, and only while no
 //! byte has reached Codex: a transport failure before response headers, a
-//! 502/503/504 or an edge interception moves on to the next candidate. Any other
-//! answer — 401/403/429 account errors, every other 4xx and 500 included — is
-//! passed through verbatim. There is no time-to-first-byte timeout. Once headers
+//! configured status (502/503/504 by default) or an edge interception moves on
+//! to the next candidate. Official members also have their own plan and login
+//! rules. There is no time-to-first-byte timeout. Once headers
 //! are passed on, the body streams through; an upstream break aborts the
 //! downstream response (Codex re-sends with the completed items) and marks the
 //! line suspect. The router never retries a started response itself.

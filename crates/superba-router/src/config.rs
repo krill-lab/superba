@@ -256,8 +256,8 @@ impl LineConfig {
 /// Statuses that fail over by default: the gateway errors.
 pub const DEFAULT_FAILOVER_STATUSES: &[u16] = &[502, 503, 504];
 
-/// Statuses the failover setting may name (the others always pass through).
-pub const CONFIGURABLE_FAILOVER_STATUSES: &[u16] = &[401, 403, 429, 500, 502, 503, 504];
+/// Keep the router and the settings page on the same set of choices.
+pub const CONFIGURABLE_FAILOVER_STATUSES: &[u16] = &superba_core::RouterFailover::STATUSES;
 
 impl Tuning {
     /// The failover and recovery settings in effect.
