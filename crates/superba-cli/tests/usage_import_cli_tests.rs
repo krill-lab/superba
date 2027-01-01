@@ -71,6 +71,62 @@ impl World {
 }
 
 #[tokio::test]
+async fn claude_transcript_usage_is_filtered_before_totals_and_displayed_by_tool() {
+    let w = World::new();
+    let project = w.home().join(".claude/projects/example");
+    std::fs::create_dir_all(&project).unwrap();
+    let row = serde_json::json!({
+        "type": "assistant", "timestamp": Timestamp::now().to_rfc3339(),
+        "sessionId": "example-session", "requestId": "req_1",
+        "message": {"id": "msg_1", "model": "example-model", "role": "assistant",
+            "usage": {"input_tokens": 40, "output_tokens": 12}}
+    });
+    std::fs::write(project.join("example-session.jsonl"), format!("{row}\n")).unwrap();
+    let (code, text, stderr) = w.spb(&["usage", "log", "--source", "claude-code"]).await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        text.contains("Claude Code") && text.contains("example-model"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("rows come from Codex's session files"),
+        "{text}"
+    );
+    let (code, text, stderr) = w
+        .spb(&[
+            "--locale",
+            "zh-CN",
+            "usage",
+            "stats",
+            "--by",
+            "tool-model",
+            "--tool",
+            "claude-code",
+        ])
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        text.contains("工具 · 模型") && text.contains("Claude Code · example-model"),
+        "{text}"
+    );
+    let (code, text, stderr) = w
+        .spb(&[
+            "--json",
+            "usage",
+            "stats",
+            "--tool",
+            "codex",
+            "--source",
+            "claude-code",
+        ])
+        .await;
+    assert_eq!(code, 0, "{stderr}");
+    let stats: RequestStats = serde_json::from_str(&text).unwrap();
+    assert_eq!(stats.totals.requests, 0);
+    assert!(stats.buckets.is_empty());
+}
+
+#[tokio::test]
 async fn a_dry_run_previews_counts_range_and_cost_and_writes_nothing() {
     let w = World::new();
     w.ccs_db();

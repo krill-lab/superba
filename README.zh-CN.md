@@ -72,9 +72,9 @@ Superba 是一个小巧的桌面启动器（附带无界面 CLI），用来把
   Codex 的请求转发到 Krill 各线路和你的其他站点，按请求故障切换并保持会话粘性。开启
   后你的流量会经过这个本地进程。ChatGPT 官方登录从不经过路由，远程主机始终直连；
   Superba（或 `spb router watch`）运行期间路由进程挂掉时，会把 Codex 切回直连线路。
-- **用量。** **用量**页面和 `spb usage` 显示最近请求（类似 Surge 的请求列表：会话名、
-  供应商、token、缓存、费用）和统计，不开路由也可用：Superba 只读 Codex 写在会话记录里
-  的用量（只有数字）。开启路由后，请求还会带首字、TPS、应答的线路和传输方式，并且只列一次。
+- **用量。** **用量**页面和 `spb usage` 显示最近请求的会话名、供应商、token、缓存、费用和统计。
+  不开路由时也能读取 Codex 和 Claude Code 本地会话的用量。用 `--tool` 可以跨来源筛选工具。
+  开启路由后，请求还会带首字、TPS、应答的线路和传输方式，并且只列一次。
 - **默认安全。** 每次切换先出计划（看计划时不写任何文件），5 秒倒计时内按 Esc
   即可取消；执行过程写日志（journal），完成后校验（新核心进程、文件哈希、认证
   与线路检查、窗口状态），校验失败自动回滚。
@@ -235,6 +235,10 @@ Superba 的用量页面，这些记录会标为“从 CC Switch / AI Toolbox 导
 spb import usage ccs --dry-run               # 数量、时间范围、记录的费用；不写入任何内容
 spb import usage ai-toolbox                  # 导入（再次导入只添加新的）
 spb usage log --since 90d --source ccs       # 查看导入的记录
+spb usage log --tool codex,claude-code       # 跨来源筛选工具
+spb usage log --source claude-code           # 只看 Claude Code 本地会话记录
+spb usage stats --by tool                    # 按工具汇总
+spb usage stats --by tool-model              # 按工具和实际使用的模型汇总
 spb import usage ccs --remove                # 删除导入的记录
 ```
 

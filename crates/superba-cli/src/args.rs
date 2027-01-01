@@ -1,7 +1,7 @@
 //! Command syntax. Help text comes from the CLI catalog.
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
-use superba_core::{AuthMode, ProviderRestore, TargetId, TargetSelection, catalog};
+use superba_core::{AuthMode, ProviderRestore, RequestHarness, TargetId, TargetSelection, catalog};
 
 use crate::text::english;
 
@@ -964,8 +964,7 @@ impl OnOff {
 }
 
 /// `spb usage`: the request log (`spb usage` / `spb usage log`) and its
-/// statistics (`spb usage stats`), from the local router's database merged with
-/// Codex's session files, so it works without the router.
+/// statistics (`spb usage stats`) from the router, local transcripts and imports.
 #[derive(Debug, Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct UsageArgs {
@@ -989,6 +988,8 @@ pub enum UsageCommand {
         since: u64,
         #[arg(long, value_enum, help = english("cli.help.usage_source"))]
         source: Option<UsageSourceArg>,
+        #[arg(long = "tool", value_name = "TOOL", value_delimiter = ',', value_parser = usage_tool(), help = english("cli.help.usage_tool"))]
+        tools: Vec<RequestHarness>,
     },
 }
 
@@ -1009,8 +1010,17 @@ pub struct RouterLogArgs {
     pub client: Option<LogClientArg>,
     #[arg(long, value_enum, help = english("cli.help.usage_source"))]
     pub source: Option<UsageSourceArg>,
+    #[arg(long = "tool", value_name = "TOOL", value_delimiter = ',', value_parser = usage_tool(), help = english("cli.help.usage_tool"))]
+    pub tools: Vec<RequestHarness>,
     #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=1000), help = english("cli.help.router_log_limit"))]
     pub limit: u32,
+}
+
+/// Use the same tool ids for validation, help and the request queries.
+fn usage_tool() -> impl clap::builder::TypedValueParser<Value = RequestHarness> {
+    use clap::builder::{PossibleValuesParser, TypedValueParser};
+    PossibleValuesParser::new(RequestHarness::ALL.map(RequestHarness::id))
+        .map(|s| RequestHarness::from_id(&s).expect("validated tool id"))
 }
 
 /// Where usage rows come from (`--source`).
@@ -1018,6 +1028,8 @@ pub struct RouterLogArgs {
 pub enum UsageSourceArg {
     Router,
     Rollout,
+    #[value(name = "claude-code")]
+    ClaudeTranscript,
     #[value(alias = "cc-switch")]
     Ccs,
     #[value(name = "ai-toolbox", alias = "aitoolbox")]
@@ -1029,6 +1041,7 @@ impl From<UsageSourceArg> for superba_core::RequestSource {
         match value {
             UsageSourceArg::Router => Self::Router,
             UsageSourceArg::Rollout => Self::Rollout,
+            UsageSourceArg::ClaudeTranscript => Self::ClaudeTranscript,
             UsageSourceArg::Ccs => Self::CcSwitch,
             UsageSourceArg::AiToolbox => Self::AiToolbox,
         }
@@ -1063,6 +1076,8 @@ pub enum HarnessArg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum StatsByArg {
     Model,
+    Tool,
+    ToolModel,
     Provider,
     Day,
     Session,

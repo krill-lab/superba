@@ -153,9 +153,12 @@ pub(crate) async fn dispatch(command: &Command, rt: &Runtime, out: &mut Output) 
         Command::Usage(args) => match &args.command {
             None => requests::log(&args.log, rt, out).await,
             Some(crate::UsageCommand::Log(log)) => requests::log(log, rt, out).await,
-            Some(crate::UsageCommand::Stats { by, since, source }) => {
-                requests::stats(*by, *since, source.map(Into::into), rt, out).await
-            }
+            Some(crate::UsageCommand::Stats {
+                by,
+                since,
+                source,
+                tools,
+            }) => requests::stats(*by, *since, source.map(Into::into), tools, rt, out).await,
         },
         Command::Remote { command } => remote::run(command, rt, out).await,
         Command::ChatGpt { command } => chatgpt::run(command, rt, out).await,
