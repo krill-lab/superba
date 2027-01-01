@@ -606,7 +606,7 @@ impl RouterFailover {
     /// Bounds of [`RouterFailover::sticky_idle_minutes`].
     pub const STICKY_IDLE: std::ops::RangeInclusive<u32> = 5..=1440;
     /// Statuses that may be chosen to fail over.
-    pub const STATUSES: [u16; 7] = [401, 403, 429, 500, 502, 503, 504];
+    pub const STATUSES: [u16; 8] = [401, 402, 403, 429, 500, 502, 503, 504];
 
     /// Check the bounds.
     pub fn validate(&self) -> crate::Result<()> {
@@ -627,7 +627,7 @@ impl RouterFailover {
             .iter()
             .any(|s| !Self::STATUSES.contains(s))
         {
-            return bad("only 401, 403, 429, 500, 502, 503 and 504 can fail over");
+            return bad("only 401, 402, 403, 429, 500, 502, 503 and 504 can fail over");
         }
         Ok(())
     }

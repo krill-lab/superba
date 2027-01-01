@@ -29,8 +29,8 @@
 //!   failover and stays changed.
 //! - **Failover** ([`select`], `proxy`): one attempt per candidate, only before
 //!   any byte reached Codex, only on connect/TLS errors, resets before headers,
-//!   502/503/504 or an edge interception. Never on 4xx (401/403/429 included) or
-//!   500. No time-to-first-byte timeout. A broken stream aborts the downstream
+//!   configured statuses (502/503/504 by default) or an edge interception.
+//!   No time-to-first-byte timeout. A broken stream aborts the downstream
 //!   response (Codex re-sends) and marks the line suspect.
 //! - **Catalogs**: bounded TTL/ETag cache with single-flight per version/query,
 //!   Retry-After backoff on upstream 429 and stale successful catalogs when allowed;

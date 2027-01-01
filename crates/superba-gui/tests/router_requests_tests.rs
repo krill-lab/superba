@@ -1086,6 +1086,23 @@ fn status_cells_are_localized_labels_with_the_code_only_in_the_tooltip() {
     );
     assert_eq!(requests::status_detail(&zh, &row), "HTTP 429 · 限流");
     row.status = RequestStatus::Http {
+        status: 402,
+        code: None,
+    };
+    assert_eq!(requests::status_detail(&zh, &row), "HTTP 402 · 需要付费");
+    assert_eq!(
+        requests::status_detail(&Tr::new(Locale::En), &row),
+        "HTTP 402 · Payment required"
+    );
+    row.status = RequestStatus::Http {
+        status: 429,
+        code: Some("usage_limit_reached".into()),
+    };
+    assert_eq!(
+        requests::status_reason(&zh, &row).as_deref(),
+        Some("额度用尽")
+    );
+    row.status = RequestStatus::Http {
         status: 503,
         code: Some("router_unavailable".into()),
     };

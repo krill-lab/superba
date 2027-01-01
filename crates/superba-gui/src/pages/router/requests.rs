@@ -427,7 +427,7 @@ pub fn status_reason(tr: &Tr, row: &RequestRow) -> Option<String> {
         "response_stream_disconnected" => Some("disconnected"),
         "response_stream_connection_failed" | "http_connection_failed" => Some("connection"),
         "context_window_exceeded" | "context_length_exceeded" => Some("context"),
-        "usage_limit_exceeded" | "insufficient_quota" => Some("quota"),
+        "usage_limit_exceeded" | "usage_limit_reached" | "insufficient_quota" => Some("quota"),
         "rate_limit_exceeded" | "rate_limited" => Some("rate_limit"),
         "internal_server_error" | "server_error" => Some("server"),
         "server_is_overloaded" | "overloaded" | "service_unavailable" => Some("overloaded"),
@@ -444,6 +444,7 @@ pub fn status_reason(tr: &Tr, row: &RequestRow) -> Option<String> {
         RequestStatus::Http { status, .. } => match status {
             400 => Some("bad_request"),
             401 | 403 => Some("unauthorized"),
+            402 => Some("payment"),
             413 => Some("too_large"),
             429 => Some("rate_limit"),
             500 => Some("server"),
