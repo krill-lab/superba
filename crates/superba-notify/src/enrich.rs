@@ -5,9 +5,9 @@
 //! - **Codex** rollout `sessions/YYYY/MM/DD/rollout-<ts>-<thread id>.jsonl`:
 //!   `task_started` / `task_complete` (`turn_id`, `duration_ms` since 0.16x,
 //!   else the line timestamps; `error` when the turn failed), `turn_context`
-//!   (`model`), `token_count` (`info.total_token_usage`: the turn's tokens are
-//!   the difference between the last count before the turn and the last one
-//!   in it). Codex runs `notify` right when the turn ends, possibly before the
+//!   (`model`), `token_usage_record.turn_token_usage` (the running turn total)
+//!   or the difference of cumulative `token_count` events on older versions.
+//!   Codex runs `notify` right when the turn ends, possibly before the
 //!   rollout has its `task_complete`: the reader is called again after a
 //!   short wait when the end is not there yet.
 //! - **Claude Code** transcript (`transcript_path`, JSON lines): the turn
@@ -90,8 +90,8 @@ pub fn read_from(path: &Path, offset: Option<u64>) -> std::io::Result<(String, u
     Ok((text, start + end as u64))
 }
 
-/// Find the rollout of `thread_id` under `sessions_dir` (newest day first,
-/// at most `days` day directories).
+/// Search the newest `days` directories first, then the thread's creation
+/// date for older UUIDv7 threads. Codex can use a different local date.
 pub fn find_rollout(sessions_dir: &Path, thread_id: &str, days: usize) -> Option<PathBuf> {
     if thread_id.is_empty() || !thread_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return None;
@@ -112,6 +112,19 @@ pub fn find_rollout(sessions_dir: &Path, thread_id: &str, days: usize) -> Option
         }
         if day_dirs.len() >= days {
             break;
+        }
+    }
+    if let Ok(id) = uuid::Uuid::parse_str(thread_id)
+        && id.get_version_num() == 7
+        && let Some(ts) = id.get_timestamp()
+    {
+        let (secs, _) = ts.to_unix();
+        for delta in [0, -86_400, 86_400] {
+            let (y, m, d) = Timestamp::from_unix_secs(secs as i64 + delta).utc_date();
+            let path = sessions_dir.join(format!("{y:04}/{m:02}/{d:02}"));
+            if !day_dirs.contains(&path) {
+                day_dirs.push(path);
+            }
         }
     }
     for dir in day_dirs {
@@ -150,8 +163,12 @@ fn turn_id_of(p: &Value) -> Option<&str> {
     })
 }
 
-fn usage_of(info: &Value) -> Option<TurnTokens> {
-    let t = info.get("total_token_usage")?;
+fn usage_of(t: &Value) -> Option<TurnTokens> {
+    if t.get("input_tokens").and_then(Value::as_u64).is_none()
+        && t.get("output_tokens").and_then(Value::as_u64).is_none()
+    {
+        return None;
+    }
     let n = |k: &str| t.get(k).and_then(Value::as_u64).unwrap_or(0);
     Some(TurnTokens {
         input: n("input_tokens"),
@@ -167,6 +184,7 @@ pub fn codex_turn(text: &str, turn_id: Option<&str>) -> TurnFacts {
     let mut start_at: Option<Timestamp> = None;
     let mut before: Option<TurnTokens> = None;
     let mut last_total: Option<TurnTokens> = None;
+    let mut turn_total = None;
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             continue;
@@ -180,8 +198,13 @@ pub fn codex_turn(text: &str, turn_id: Option<&str>) -> TurnFacts {
         };
         let line_type = v.get("type").and_then(Value::as_str).unwrap_or("");
         let event = p.get("type").and_then(Value::as_str).unwrap_or("");
+        let matches_requested = turn_id.is_some() && turn_id_of(p) == turn_id;
         match (line_type, event) {
             ("event_msg", "task_started" | "turn_started") => {
+                // A late count can follow completion, but not another turn.
+                if turn_id.is_some() && facts.ended {
+                    break;
+                }
                 let id = turn_id_of(p);
                 if turn_id.is_none() || id == turn_id {
                     facts = TurnFacts {
@@ -192,16 +215,37 @@ pub fn codex_turn(text: &str, turn_id: Option<&str>) -> TurnFacts {
                     in_turn = true;
                     start_at = at;
                     before = last_total;
+                    turn_total = None;
                 } else {
                     in_turn = false;
                 }
             }
-            ("event_msg", "task_complete" | "turn_complete") if in_turn => {
+            // A long turn's start may be outside the bounded tail. Only
+            // recover facts from records identifying the requested turn.
+            ("token_usage_record", _)
+                if matches_requested
+                    || (turn_id.is_none()
+                        && in_turn
+                        && turn_id_of(p) == facts.turn_id.as_deref()) =>
+            {
+                if let Some(tokens) = p.get("turn_token_usage").and_then(usage_of) {
+                    turn_total = Some(tokens);
+                }
+                if let Some(model) = p
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .filter(|m| !m.is_empty())
+                {
+                    facts.model = Some(model.to_owned());
+                }
+            }
+            ("event_msg", "task_complete" | "turn_complete") if in_turn || matches_requested => {
                 let id = turn_id_of(p);
                 if id.is_some() && facts.turn_id.is_some() && id != facts.turn_id.as_deref() {
                     continue;
                 }
                 facts.ended = true;
+                facts.turn_id = facts.turn_id.or_else(|| id.map(str::to_owned));
                 facts.duration_ms =
                     p.get("duration_ms")
                         .and_then(Value::as_u64)
@@ -225,7 +269,11 @@ pub fn codex_turn(text: &str, turn_id: Option<&str>) -> TurnFacts {
                 in_turn = false;
             }
             ("event_msg", "token_count") => {
-                if let Some(total) = p.get("info").and_then(usage_of) {
+                if let Some(total) = p
+                    .get("info")
+                    .and_then(|i| i.get("total_token_usage"))
+                    .and_then(usage_of)
+                {
                     last_total = Some(total);
                     if in_turn || (facts.started && facts.ended && facts.tokens.is_none()) {
                         let b = before.unwrap_or_default();
@@ -237,7 +285,9 @@ pub fn codex_turn(text: &str, turn_id: Option<&str>) -> TurnFacts {
                     }
                 }
             }
-            ("turn_context", _) if in_turn || !facts.started => {
+            ("turn_context", _)
+                if in_turn || matches_requested || (turn_id.is_none() && !facts.started) =>
+            {
                 let id = p.get("turn_id").and_then(Value::as_str);
                 if facts.turn_id.is_none() || id.is_none() || id == facts.turn_id.as_deref() {
                     if let Some(m) = p.get("model").and_then(Value::as_str) {
@@ -251,6 +301,7 @@ pub fn codex_turn(text: &str, turn_id: Option<&str>) -> TurnFacts {
             _ => {}
         }
     }
+    facts.tokens = turn_total.or(facts.tokens);
     facts
 }
 

@@ -5,10 +5,9 @@
 //! appended to recent rollouts since the last scan and reports each such turn.
 //!
 //! Bookmarks (rollout path -> bytes read) live in the policy state, so a turn
-//! is reported once across restarts and processes; the first scan of a file
-//! Superba has never seen starts at its end unless the file is new (created
-//! after the previous scan), and turns that ended more than
-//! [`MAX_AGE_MS`] ago are not reported.
+//! is reported once across restarts and processes. The first scan bookmarks
+//! existing files. An older thread that becomes active later may not have a
+//! bookmark yet, so check its tail for turns since the previous scan.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -33,30 +32,35 @@ pub fn scan(sessions_dir: &Path, state: &mut PolicyState, now: Timestamp) -> Vec
     let mut events = Vec::new();
     for path in recent_rollouts(sessions_dir, now) {
         let key = path.to_string_lossy().into_owned();
-        let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        let bookmark = state.watch.get(&key).copied();
-        let created_ms = std::fs::metadata(&path)
-            .and_then(|m| m.created().or_else(|_| m.modified()))
-            .map(|t| Timestamp::from_system_time(t).as_millis())
-            .unwrap_or(0);
-        let offset = match bookmark {
-            Some(o) if o <= len => o,
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        let len = meta.len();
+        let offset = match state.watch.get(&key).copied() {
+            Some(o) if o <= len => Some(o),
             // Truncated / replaced: start over.
-            Some(_) => 0,
-            None if first_scan || created_ms < last_scan_ms => {
+            Some(_) => Some(0),
+            None if first_scan => {
                 state.watch.insert(key, len);
                 continue;
             }
-            None => 0,
+            // An idle thread can predate the watcher. Avoid reading the
+            // whole history or replaying failures from before the last scan.
+            None => meta
+                .created()
+                .ok()
+                .filter(|t| Timestamp::from_system_time(*t).as_millis() >= last_scan_ms)
+                .map(|_| 0),
         };
-        if offset == len {
+        if offset == Some(len) {
             continue;
         }
-        let Ok((text, end)) = enrich::read_from(&path, Some(offset)) else {
+        let Ok((text, end)) = enrich::read_from(&path, offset) else {
             continue;
         };
         state.watch.insert(key, end);
-        events.extend(failed_turns(&path, &text, now));
+        let since = offset.is_none().then_some(last_scan_ms);
+        events.extend(failed_turns_since(&path, &text, now, since));
     }
     events
 }
@@ -74,21 +78,24 @@ fn recent_rollouts(sessions_dir: &Path, now: Timestamp) -> Vec<std::path::PathBu
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            let Ok(meta) = entry.metadata() else {
+            let Ok(kind) = entry.file_type() else {
                 continue;
             };
-            if meta.is_dir() {
-                // YYYY/MM/DD: only the newest directories can hold recent files,
-                // but the modification time of a directory is reliable enough
-                // only for the day level; walk all three levels.
-                if depth < 3 && meta.modified().map(|m| m >= cutoff).unwrap_or(true) {
+            if kind.is_dir() {
+                // Appends to a resumed rollout do not update its YYYY/MM/DD
+                // directories. Only the file's own mtime says it is recent.
+                if depth < 3 {
                     stack.push((path, depth + 1));
                 }
-            } else if meta.modified().map(|m| m >= cutoff).unwrap_or(false)
+            } else if kind.is_file()
                 && path
                     .file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.starts_with("rollout-") && n.ends_with(".jsonl"))
+                && entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|m| m >= cutoff)
             {
                 out.push(path);
             }
@@ -100,6 +107,15 @@ fn recent_rollouts(sessions_dir: &Path, now: Timestamp) -> Vec<std::path::PathBu
 
 /// Turns of one rollout chunk that ended with an error.
 pub fn failed_turns(path: &Path, text: &str, now: Timestamp) -> Vec<NotifyEvent> {
+    failed_turns_since(path, text, now, None)
+}
+
+fn failed_turns_since(
+    path: &Path,
+    text: &str,
+    now: Timestamp,
+    since: Option<i64>,
+) -> Vec<NotifyEvent> {
     let thread_id = path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -126,8 +142,14 @@ pub fn failed_turns(path: &Path, text: &str, now: Timestamp) -> Vec<NotifyEvent>
         let at = v
             .get("timestamp")
             .and_then(Value::as_str)
-            .and_then(parse_rfc3339)
-            .unwrap_or(now);
+            .and_then(parse_rfc3339);
+        // Without a bookmark, an undated line could be years old.
+        if let Some(start) = since
+            && at.is_none_or(|t| t.as_millis() < start)
+        {
+            continue;
+        }
+        let at = at.unwrap_or(now);
         if now.as_millis() - at.as_millis() > MAX_AGE_MS {
             continue;
         }
