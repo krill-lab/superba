@@ -1,15 +1,12 @@
 //! `spb usage [log|stats]` and `spb router stats-line|record|clear`: the request
 //! log of this computer and its statistics, the reply stats line and the
-//! router's recording settings. The log merges the local router's database
-//! (readable while the router is stopped; numbers only, never headers or
-//! bodies) with the model requests
-//! in Codex's session files, so it works without the router; rows from the
-//! session files have no first token, TPS or line. Remote hosts are not in it.
+//! router's recording settings. Tool filters apply across the router log,
+//! Codex and Claude Code session files, and imported usage.
 
 use std::time::Duration;
 
 use superba_core::{
-    ClearRequest, ProfileId, RequestClient, RequestPage, RequestQuery, RequestRow,
+    ClearRequest, ProfileId, RequestClient, RequestHarness, RequestPage, RequestQuery, RequestRow,
     RequestStatusFilter, StatsBucket, StatsGroupBy, StatsLineClient, StatsLineSettings,
     StatsLineStyle, StatsQuery,
 };
@@ -71,6 +68,7 @@ pub(super) async fn log(args: &RouterLogArgs, rt: &Runtime, out: &mut Output) ->
         }),
         limit: args.limit,
         source: args.source.map(Into::into),
+        harnesses: args.tools.clone(),
         ..RequestQuery::default()
     };
     let page = rt.service.router_requests(query).await?;
@@ -87,11 +85,13 @@ async fn render_log(
     if out.json {
         return Ok(());
     }
-    // Session names are looked up locally at display time (never stored).
+    // The local title database only knows Codex sessions. Other tools may
+    // reuse the same ids or cache keys.
     let keys: Vec<String> = page
         .rows
         .iter()
-        .filter_map(|r| r.prompt_cache_key.clone().or_else(|| r.thread_id.clone()))
+        .filter(|r| r.harness == RequestHarness::Codex)
+        .filter_map(|r| r.session_key().map(str::to_owned))
         .collect();
     let names = if keys.is_empty() {
         Default::default()
@@ -99,11 +99,11 @@ async fn render_log(
         rt.service.session_titles(keys).await.unwrap_or_default()
     };
     let session = |r: &RequestRow| {
-        r.prompt_cache_key
-            .as_ref()
-            .or(r.thread_id.as_ref())
+        r.session_key()
+            .filter(|_| r.harness == RequestHarness::Codex)
             .and_then(|k| names.get(k))
             .map(|t| t.title.clone())
+            .filter(|title| !title.trim().is_empty())
             .or_else(|| r.short_key())
             .unwrap_or_else(|| "-".into())
     };
@@ -113,6 +113,7 @@ async fn render_log(
         .map(|r| {
             vec![
                 out.time(r.started_at),
+                out.render(&r.harness.text()),
                 session(r),
                 out.render(&r.status.text()),
                 match r.line_label() {
@@ -159,6 +160,7 @@ async fn render_log(
         "cli.requests.title",
         &[
             "cli.requests.col.date",
+            "cli.requests.col.tool",
             "cli.requests.col.session",
             "cli.requests.col.status",
             "cli.requests.col.provider",
@@ -212,6 +214,7 @@ pub(super) async fn stats(
     by: StatsByArg,
     secs: u64,
     source: Option<superba_core::RequestSource>,
+    tools: &[RequestHarness],
     rt: &Runtime,
     out: &mut Output,
 ) -> Result {
@@ -222,11 +225,14 @@ pub(super) async fn stats(
             from: Some(since(rt, secs)),
             by: match by {
                 StatsByArg::Model => StatsGroupBy::Model,
+                StatsByArg::Tool => StatsGroupBy::Harness,
+                StatsByArg::ToolModel => StatsGroupBy::HarnessModel,
                 StatsByArg::Provider => StatsGroupBy::Provider,
                 StatsByArg::Day => StatsGroupBy::Day,
                 StatsByArg::Session => StatsGroupBy::Session,
             },
             utc_offset_minutes: offset,
+            harnesses: tools.to_vec(),
             source,
             ..StatsQuery::default()
         })
@@ -246,11 +252,24 @@ pub(super) async fn stats(
     };
     let mut rows = Vec::new();
     for b in &stats.buckets {
-        let label = if b.label.is_empty() {
-            "-".to_owned()
-        } else {
-            b.label.clone()
-        };
+        // The wire keys scope ids to a tool with a unit separator. Only
+        // render that key for people, leaving the JSON document unchanged.
+        let label = match by {
+            StatsByArg::Tool => RequestHarness::from_id(&b.key).map(|h| out.render(&h.text())),
+            StatsByArg::ToolModel | StatsByArg::Session => superba_core::split_harness_key(&b.key)
+                .map(|(h, id)| {
+                    let name = if id.is_empty() { "-" } else { id };
+                    format!("{} · {name}", out.render(&h.text()))
+                }),
+            _ => None,
+        }
+        .unwrap_or_else(|| {
+            if b.label.is_empty() {
+                "-".to_owned()
+            } else {
+                b.label.clone()
+            }
+        });
         rows.push(cells(label, b));
         // A provider's lines, indented under it, when it used more than one.
         if b.lines.len() > 1 {
@@ -262,6 +281,8 @@ pub(super) async fn stats(
         &[
             match by {
                 StatsByArg::Model => "cli.requests.col.model",
+                StatsByArg::Tool => "cli.requests.col.tool",
+                StatsByArg::ToolModel => "cli.requests.col.tool_model",
                 StatsByArg::Provider => "cli.requests.col.provider",
                 StatsByArg::Day => "cli.requests.col.date",
                 StatsByArg::Session => "cli.requests.col.session",

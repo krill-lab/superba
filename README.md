@@ -105,10 +105,10 @@ Geist look).
   After recovery, new conversations try the preferred line; an active conversation
   keeps its working backup until it has been idle for 2 hours. Changing the line
   order clears these choices for new requests, without interrupting open streams.
-- **Usage.** Recent requests (Surge-style log with session names, provider,
-  tokens, cache, cost) and statistics on the **Usage** page and with `spb usage`,
-  also without the router: Superba reads the usage Codex writes into its session
-  files (read-only, numbers only). With the router on, requests also show first
+- **Usage.** See requests, session names, providers, tokens, cache and cost
+  on the **Usage** page or with `spb usage`. Local Codex and Claude Code
+  session files provide usage even without the router. Use `--tool` to select
+  tools across sources. With the router on, requests also show first
   token, TPS, the line that answered and the transport, and are listed once.
 - **Safe by default.** Every switch is planned first (nothing is written while
   you look at the plan), shown with a 5-second countdown you can cancel with
@@ -324,6 +324,10 @@ usage history** copies it into Superba's Usage page, where those rows say
 spb import usage ccs --dry-run               # counts, date range, recorded cost; nothing written
 spb import usage ai-toolbox                  # import (again: only what is new)
 spb usage log --since 90d --source ccs       # the imported rows
+spb usage log --tool codex,claude-code       # select tools across sources
+spb usage log --source claude-code           # only local Claude Code transcripts
+spb usage stats --by tool                    # totals for each tool
+spb usage stats --by tool-model              # each tool and its served models
 spb import usage ccs --remove                # take them out again
 ```
 
