@@ -2,6 +2,54 @@
   "format": 1,
   "releases": [
     {
+      "version": "26.1218.151242",
+      "date": 1798838872000,
+      "bundled_codex": "0.180.0-alpha.5.1",
+      "packages": [
+        {
+          "os": "linux",
+          "kind": "deb",
+          "arch": "amd64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1218.151242_amd64.deb",
+          "sha256": "351400df263cf2c7ee3590b8ab3f9cf0dbbd81bcdcf665069441114439b5dcd9",
+          "size": 540922370
+        },
+        {
+          "os": "linux",
+          "kind": "deb",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1218.151242_arm64.deb",
+          "sha256": "d09757e5e166c3a6fb0ad9aca280519d6c27aed18a3189f6af303f499abf3067",
+          "size": 526100018
+        },
+        {
+          "os": "linux",
+          "kind": "rpm",
+          "arch": "aarch64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/aarch64/chatgpt-26.1218.151242-1.aarch64.rpm",
+          "sha256": "ea6a210ec374357d241e45a603b10670255a36fd177eec617644038e8a904e18",
+          "size": 577837293
+        },
+        {
+          "os": "linux",
+          "kind": "rpm",
+          "arch": "x86_64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/x86_64/chatgpt-26.1218.151242-1.x86_64.rpm",
+          "sha256": "925fcda301e91c36a6f49a27942bd374cf4d05bbf5a0ed50f22d73a83849ae20",
+          "size": 594033569
+        },
+        {
+          "os": "macos",
+          "kind": "mac_zip",
+          "arch": "arm64",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1218.151242.zip",
+          "size": 746941524,
+          "signature": "9II8OrqRP9CCrzmnMuUP9DFRxm0KU2IMd5Q4rG6X3boHSHX4ozYeVGRcLYayfZJkmAi7qAAGVumYoCAohVZDDQ=="
+        }
+      ],
+      "store_product_id": "9PLM9XGG6VKS"
+    },
+    {
       "version": "26.1218.102019",
       "date": 1798433651000,
       "bundled_codex": "0.180.0-alpha.5.1",
